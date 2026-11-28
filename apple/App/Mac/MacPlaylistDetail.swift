@@ -172,8 +172,10 @@ struct MacPlaylistDetail: View {
     private func row(_ track: JfItem, index: Int) -> some View {
         HStack(spacing: 10) {
             Text("\(index + 1)").cx(.small).foregroundStyle(.tertiary).monospacedDigit().frame(width: 28, alignment: .trailing)
-            PlayingIndicator(itemId: track.id)
-            ArtworkView(itemId: track.albumId ?? track.id, size: 36)
+            TrackCover(track: track) {
+                RecentPlaylists.touch(playlistItem?.id ?? smartKind ?? "")
+                Task { await state.player?.play(tracks, startIndex: index) }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.name ?? "").cx(.row).lineLimit(1).explicitMark(track.id)
                 Text(track.albumArtist ?? track.artists?.first ?? "").cx(.small).foregroundStyle(.tertiary).lineLimit(1)
@@ -189,7 +191,7 @@ struct MacPlaylistDetail: View {
                 .foregroundStyle(.tertiary).frame(width: 52, alignment: .trailing)
         }
         .contentShape(Rectangle())
-        .desktopTrackRow(track.id)
+        .desktopTrackRow(track.id, selected: selection.contains(track.entryId))
     }
 
     private func extra(_ track: JfItem) -> String {

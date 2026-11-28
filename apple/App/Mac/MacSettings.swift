@@ -366,6 +366,10 @@ private struct AccountTab: View {
     @State private var repeatPassword = ""
     @State private var isChanging = false
     @State private var passwordStatus: (ok: Bool, message: String)?
+    @State private var changingPassword = false
+    @State private var approvingDevice = false
+    /// Read once: the section stays put while headers are edited inside it.
+    @State private var usesProxy = !ProxyConnection.shared.currentHeaders.isEmpty || ClientIdentity.chosen != nil
 
     private var passwordProblem: String? {
         if newPassword.isEmpty { return nil }
@@ -382,13 +386,27 @@ private struct AccountTab: View {
                         Button("Sign Out\u{2026}", role: .destructive) { confirmingSignOut = true }
                     }
                 }
+                CxButtonRow {
+                    EmptyView()
+                } buttons: {
+                    Button("Change Password\u{2026}") { changingPassword = true }
+                    Button("Quick Connect\u{2026}") { approvingDevice = true }
+                        .help(quickConnectEnabled ? "Sign another device in with its code" : "Quick Connect is off on this server")
+                }
             }
 
             // The headers a reverse proxy in front of the server needs, as on the desktop's
-            // Account page (the sign-in screen has the same section).
-            ProxySettingsSection()
-
-            Section {
+            // Account page. Only when the sign-in used them: nobody else has anything to change here.
+            if usesProxy { ProxySettingsSection() }
+        }
+        .formStyle(CxFormStyle())
+        .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+            Button("Sign Out", role: .destructive) { Task { await state.signOut() } }
+        }
+        .sheet(isPresented: $changingPassword, onDismiss: {
+            currentPassword = ""; newPassword = ""; repeatPassword = ""; passwordStatus = nil
+        }) {
+            AccountSheet(title: "Change Password", note: "Changes the password on the server. This device stays signed in; other devices keep their sessions until they sign out.") {
                 CxFieldRow("Current password", text: $currentPassword, prompt: "Required", secure: true)
                 CxFieldRow("New password", text: $newPassword, prompt: "Required", secure: true)
                 CxFieldRow("Repeat new password", text: $repeatPassword, prompt: "Required", secure: true)
@@ -400,38 +418,29 @@ private struct AccountTab: View {
                     }
                 } buttons: {
                     Button(isChanging ? "Changing\u{2026}" : "Change Password") { changePassword() }
+                        .keyboardShortcut(.defaultAction)
                         .disabled(isChanging || newPassword.isEmpty || passwordProblem != nil)
                 }
-            } header: {
-                Text("Password")
-            } footer: {
-                Text("Changes the password on the server. This device stays signed in; other devices keep their sessions until they sign out.")
             }
-
-            if quickConnectEnabled {
-                Section {
-                    CxFieldRow("Code", text: $approveCode, prompt: "The code on the other device")
-                        .accessibilityIdentifier("approveCode")
-                        .onSubmit { approve() }
-                    CxButtonRow {
-                        if let approveStatus {
-                            Text(approveStatus.message).foregroundStyle(approveStatus.ok ? Color.green : Color.red)
-                        }
-                    } buttons: {
-                        Button(isApproving ? "Approving\u{2026}" : "Approve") { approve() }
-                            .disabled(isApproving || QuickConnect.normalizedCode(approveCode) == nil)
+        }
+        .sheet(isPresented: $approvingDevice, onDismiss: { approveCode = ""; approveStatus = nil }) {
+            AccountSheet(title: "Quick Connect", note: quickConnectEnabled
+                         ? "Signs another device in as you. Enter the Quick Connect code it shows."
+                         : "Quick Connect is turned off on this server. An administrator can turn it on in the Jellyfin dashboard under General.") {
+                CxFieldRow("Code", text: $approveCode, prompt: "The code on the other device")
+                    .accessibilityIdentifier("approveCode")
+                    .onSubmit { approve() }
+                    .disabled(!quickConnectEnabled)
+                CxButtonRow {
+                    if let approveStatus {
+                        Text(approveStatus.message).foregroundStyle(approveStatus.ok ? Color.green : Color.red)
                     }
-                } header: {
-                    Text("Approve a Device")
-                } footer: {
-                    Text("Signs another device in as you. Enter the Quick Connect code it shows.")
+                } buttons: {
+                    Button(isApproving ? "Approving\u{2026}" : "Approve") { approve() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!quickConnectEnabled || isApproving || QuickConnect.normalizedCode(approveCode) == nil)
                 }
             }
-
-        }
-        .formStyle(CxFormStyle())
-        .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button("Sign Out", role: .destructive) { Task { await state.signOut() } }
         }
         .task {
             guard let client = state.client else { return }
@@ -480,6 +489,29 @@ private struct AccountTab: View {
     }
 }
 
+/// A small sheet off the Account tab: one settings card, a note under it, and Done.
+private struct AccountSheet<Rows: View>: View {
+    let title: String
+    let note: String
+    @ViewBuilder let rows: Rows
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.display(17, .semibold)).foregroundStyle(Cx.text)
+            Form { Section { rows } footer: { Text(note) } }
+                .formStyle(CxFormStyle(scrolls: false))
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(22)
+        .frame(width: 460)
+        .background(Cx.bg)
+    }
+}
+
 // MARK: - About
 
 private struct AboutTab: View {
@@ -502,7 +534,6 @@ private struct AboutTab: View {
         Form {
             Section {
                 LabeledContent("Version", value: state.appVersion)
-                LabeledContent("Build", value: "Native Mac")
             }
             if Telemetry.available { TelemetrySection() }
             Section {
@@ -521,19 +552,22 @@ private struct AboutTab: View {
             } footer: {
                 Text("Beta builds arrive first and may be rough. A beta build follows the beta channel unless you turn it off here.")
             }
-            Section {
-                LabeledContent("Switch back to the Electron build") {
-                    Button("Switch Back\u{2026}") { confirmingSwitch = true }
-                        .disabled(updates.status == .checking)
+            // Only for someone who came from the Electron build: its settings file is still there.
+            if MacSettingsImport.cameFromElectron {
+                Section {
+                    LabeledContent("Switch back to the Electron build") {
+                        Button("Switch Back\u{2026}") { confirmingSwitch = true }
+                            .disabled(updates.status == .checking)
+                    }
+                } header: {
+                    Text("Electron build")
+                } footer: {
+                    #if DEBUG
+                    Text("Replaces this app with the Electron build and carries your settings across. Debug builds do not write the Electron settings file unless CASCADE_ELECTRON_CONFIG points at one.")
+                    #else
+                    Text("Replaces this app with the Electron build and carries your settings across.")
+                    #endif
                 }
-            } header: {
-                Text("Electron build")
-            } footer: {
-                #if DEBUG
-                Text("Replaces this app with the Electron build and carries your settings across. Debug builds do not write the Electron settings file unless CASCADE_ELECTRON_CONFIG points at one.")
-                #else
-                Text("Replaces this app with the Electron build and carries your settings across.")
-                #endif
             }
         }
         .formStyle(CxFormStyle())

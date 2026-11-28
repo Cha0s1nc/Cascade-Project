@@ -365,7 +365,7 @@ private struct SidebarBrand: View {
                         .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 7))
                         .opacity(hovering ? 1 : 0)
                 }
-                Text("Your Cascade").font(.display(17, .semibold, italic: true)).foregroundStyle(Cx.text).lineLimit(1)
+                Text("Your Cascade").font(.display(17, .semibold)).foregroundStyle(Cx.text).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(8)

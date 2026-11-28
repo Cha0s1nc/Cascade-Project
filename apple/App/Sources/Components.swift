@@ -94,7 +94,9 @@ struct ArtworkView: View {
         } ?? shapeKey.flatMap { ArtworkCache.latest.object(forKey: $0) }
         ZStack {
             if let image {
-                Image(platformImage: image).resizable().aspectRatio(contentMode: .fill)
+                // In an overlay so a non-square cover fills the frame instead of sizing it:
+                // a bare .fill image hands its overflowing size up through a frame-filling one.
+                Color.clear.overlay { Image(platformImage: image).resizable().aspectRatio(contentMode: .fill) }
             } else {
                 Rectangle().fill(.quaternary)
                 Image(systemName: aspect == 1 ? "music.note" : "film")

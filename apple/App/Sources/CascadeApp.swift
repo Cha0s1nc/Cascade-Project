@@ -40,6 +40,9 @@ struct CascadeApp: App {
         Window("Miniplayer", id: "miniplayer") {
             MiniplayerView().environment(state)
         }
+        // The content's fixed 300 pt width is the window's: on automatic, SwiftUI replaced the
+        // max size the window code set, and a wider window showed bare glass beside the cover.
+        .windowResizability(.contentSize)
         WindowGroup("Lyrics Editor", id: "lyrics-editor", for: String.self) { $itemId in
             if let itemId { LyricsEditorView(itemId: itemId).environment(state) }
         }
@@ -64,6 +67,20 @@ struct CascadeApp: App {
 /// Closing the main window quits, as the Electron build does.
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// A click outside the text being edited ends the edit. AppKit leaves a field focused when
+    /// the click lands on something that takes no focus (a card, the page), so it never let go.
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            guard let window = event.window, let editor = window.firstResponder as? NSText else { return event }
+            // A field's shared field editor answers for the NSTextField it edits; a text view for itself.
+            let field = editor.delegate as? NSView ?? editor
+            if !field.visibleRect.contains(field.convert(event.locationInWindow, from: nil)) {
+                window.makeFirstResponder(nil)
+            }
+            return event
+        }
+    }
 }
 #endif
 

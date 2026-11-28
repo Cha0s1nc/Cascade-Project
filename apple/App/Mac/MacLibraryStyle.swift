@@ -414,7 +414,8 @@ struct CxFieldRow: View {
             .foregroundStyle(Cx.text)
             .focused($focused)
             .padding(.horizontal, 6).padding(.vertical, 3)
-            .background(focused ? Cx.surface2 : .clear, in: RoundedRectangle(cornerRadius: 5))
+            // A faint field even at rest, so it reads as something to type in.
+            .background(focused ? Cx.surface2 : Cx.surface2.opacity(0.55), in: RoundedRectangle(cornerRadius: 5))
         }
     }
 }

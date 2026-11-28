@@ -120,14 +120,10 @@ private struct SongsTable: View {
         // when Songs was left for another page.
         let font = Font.cxBody(13 * uiScale)
         Table(items, selection: $selection, sortOrder: $order) {
-            TableColumn("") { track in
-                cell(track, font) { PlayingIndicator(itemId: track.id) }
-            }
-            .width(24)
             TableColumn("Title", value: \.songTitle) { track in
                 cell(track, font) {
                     HStack(spacing: 8) {
-                        ArtworkView(itemId: track.albumId ?? track.id, size: 32)
+                        TrackCover(track: track, size: 32) { play(selected: [track.id], startingAt: track) }
                         Text(track.songTitle).lineLimit(1).explicitMark(track.id)
                     }
                 }

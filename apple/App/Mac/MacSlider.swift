@@ -137,22 +137,26 @@ extension ButtonStyle where Self == HoverButtonStyle {
 }
 
 /// A track row as the desktop draws one (styles/library.css .track-row): a faint rounded wash
-/// under the pointer, quick in (0.12 s) and slow out (0.35 s), and the playing song on a
-/// raised band, its title in the accent color.
+/// under the pointer, quick in (0.12 s) and slow out (0.35 s), and the playing song on a faint
+/// accent band with its title in the accent. One highlight at a time: a selected playing row
+/// keeps only the list's selection, and the pointer's wash is a step quieter than the band.
 private struct DesktopTrackRow: ViewModifier {
     let itemId: String
+    var selected = false
     @Environment(AppState.self) private var state
     @State private var hovering = false
 
     func body(content: Content) -> some View {
         let playing = state.player?.item?.id == itemId
-        // Personality v1 (Flutter's TrackRow): the playing song on surface-2, the line color under the pointer.
         content
-            // Not playing: the hierarchical foreground, which turns white on a selected row.
-            .foregroundStyle(playing ? AnyShapeStyle(Cx.accent) : AnyShapeStyle(.foreground))
+            // The title takes the first level; the artist and the rest keep their own grays
+            // (`.secondary` and `.tertiary` of the accent read as a muddy red).
+            .foregroundStyle(playing ? AnyShapeStyle(Cx.accent) : AnyShapeStyle(.foreground),
+                             playing ? AnyShapeStyle(Cx.text2) : AnyShapeStyle(.secondary),
+                             playing ? AnyShapeStyle(Cx.text3) : AnyShapeStyle(.tertiary))
             .background {
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(playing ? Cx.surface2 : hovering ? Cx.line : .clear)
+                    .fill(selected ? .clear : playing ? Cx.accent.opacity(hovering ? 0.12 : 0.07) : hovering ? Cx.line.opacity(0.7) : .clear)
                     .padding(.horizontal, -6)
             }
             .onHover { on in
@@ -162,5 +166,7 @@ private struct DesktopTrackRow: ViewModifier {
 }
 
 extension View {
-    func desktopTrackRow(_ itemId: String) -> some View { modifier(DesktopTrackRow(itemId: itemId)) }
+    func desktopTrackRow(_ itemId: String, selected: Bool = false) -> some View {
+        modifier(DesktopTrackRow(itemId: itemId, selected: selected))
+    }
 }

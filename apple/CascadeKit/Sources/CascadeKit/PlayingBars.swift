@@ -77,7 +77,9 @@ final class BarSpectrum {
                 im -= x * sines[k * n + i]
             }
             let magnitude = (re * re + im * im).squareRoot() / Float(n)
-            smoothed[k] = 0.75 * smoothed[k] + 0.25 * magnitude
+            // Up at once, down fast: a hit shows on the next buffer and is gone a few later,
+            // where the analyser's even 0.75 lagged both ways and read as sluggish.
+            smoothed[k] = magnitude > smoothed[k] ? magnitude : 0.45 * smoothed[k] + 0.55 * magnitude
             let db = 20 * log10(max(smoothed[k], 1e-10))
             bytes[k] = min(255, max(0, (db + 100) / 70 * 255))
         }

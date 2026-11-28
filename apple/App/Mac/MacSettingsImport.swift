@@ -36,6 +36,12 @@ enum MacSettingsImport {
         }
     }
 
+    /// Whether this profile came from the Electron build: its settings file is still on disk.
+    /// Not the import's done flag, which is set on every first launch, file or not.
+    static var cameFromElectron: Bool {
+        configURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
+
     enum WriteBack: Equatable {
         case written(URL)
         /// A debug build with no explicit file: nothing was written, on purpose.
