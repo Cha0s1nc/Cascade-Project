@@ -136,5 +136,10 @@ struct RootView: View {
                 .transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
         }
+        #if os(macOS)
+        // The splash covers the whole window: the toolbar's buttons and search showed over it.
+        // The window's own buttons stay.
+        .toolbar(splash ? .hidden : .automatic, for: .windowToolbar)
+        #endif
     }
 }

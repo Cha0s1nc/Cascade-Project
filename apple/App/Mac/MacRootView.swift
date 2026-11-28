@@ -20,9 +20,19 @@ struct MacRootView: View {
     /// View > Zoom on top of the Mac's base size.
     private var zoom: Double { storedZoom * MacZoom.base }
     @AppStorage(MacNowPlayingUI.layoutKey) private var npLayout = MacNowPlayingUI.Layout.bar
+    /// Flutter's sidebarMode: open, a rail that slides out under the pointer, or icons only.
+    @AppStorage("cascade.sidebarMode") private var sidebarMode = SidebarMode.expanded
+    @State private var railOut = false
+    @State private var bodyWidth: CGFloat = 1100
+    /// Away from Home, search waits as a pill until clicked or Command-K (the desktop's tucked search).
+    @State private var searchOpen = false
 
     private var libraries: VideoLibrarySelection { state.videoLibraries }
     private var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Under 900 pt the open sidebar leaves the page no room: it slides out instead, and the
+    /// choice is back when the window is wider (Flutter's compactWindow).
+    private var sidebarLayout: SidebarMode { sidebarMode == .expanded && bodyWidth < 900 ? .hover : sidebarMode }
+    private var sidebarOut: Bool { sidebarLayout == .expanded || (sidebarLayout == .hover && railOut) }
 
     var body: some View {
         // The bar sits under the split view, not over it as an inset: the
@@ -31,45 +41,51 @@ struct MacRootView: View {
         VStack(spacing: 0) {
             OfflineBanner()
             HStack(spacing: 0) {
-            NavigationSplitView {
-                sidebar
-                    .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
-            } detail: {
-                // Keyed by section, so each one starts at its own root rather
-                // than inheriting the last section's pushed pages.
-                if isSearching {
-                    TabStack { SearchResultsView(query: query).navigationTitle("Search") }
-                        .id("search")
-                        .transition(.opacity)
-                } else {
-                    // Only the target section's stack sees the item. The section is
-                    // scene storage, which can update a beat after the item: the
-                    // outgoing stack used to take it, and the new one sat on its root.
-                    TabStack(opening: Binding(
-                        get: { pending?.section == section ? pending?.item : nil },
-                        set: { if $0 == nil { pending = nil } })) {
-                            // Rebuilt (so reloaded) when the library changes underneath it: Settings >
-                            // Refresh, a metadata edit, a delete. Pages pushed on top stay put.
-                            section.root.id(state.libraryRevision)
-                        }
-                        .id(section)
-                        .transition(.opacity)
+            ZStack(alignment: .leading) {
+                HStack(spacing: 0) {
+                    // The sidebar's room: a rail's when it slides out, so it goes over the page.
+                    Color.clear.frame(width: sidebarLayout == .expanded ? SidebarMode.openWidth : SidebarMode.railWidth)
+                    // Scrolled content stops at the title bar, as the desktop's page stops at its
+                    // top bar; only the background runs on under it.
+                    detail.clipped()
                 }
+                // A slid-out sidebar dims the page under it (the desktop's .backdrop).
+                Color.black.opacity(sidebarLayout == .hover && railOut ? (MacTheme.shared.isLight ? 0.28 : 0.52) : 0)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                sidebar(collapsed: !sidebarOut)
+                    .frame(width: sidebarOut ? SidebarMode.openWidth : SidebarMode.railWidth)
+                    .clipped()
+                    // Outside the clip, so it runs up under the title bar.
+                    .background(Cx.surface.opacity(0.72).background(Cx.bg).overlay(MacTheme.shared.artTint?.opacity(0.07) ?? .clear)
+                        .animation(.easeInOut(duration: 0.6), value: MacTheme.shared.accentHex).ignoresSafeArea())
+                    .shadow(color: .black.opacity(sidebarLayout == .hover && railOut ? 0.3 : 0), radius: 10, x: 4)
+                    .onHover { on in if sidebarLayout == .hover { railOut = on } }
             }
+            .animation(.timingCurve(0.4, 0, 0.2, 1, duration: 0.18), value: sidebarOut)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bodyWidth = $0 }
             .background {
                 ZStack(alignment: .top) {
                     Cx.bg
-                    // Album-art accent: the cover's wash down every page, not only Home's.
-                    if MacTheme.shared.artTint != nil, section != .home || isSearching {
+                    // Home's wash, from the top of the window. With album-art accent, the cover's
+                    // wash down every page.
+                    if MacTheme.shared.artTint != nil || (section == .home && !isSearching) {
                         Cx.wash.frame(height: 360 * zoom).allowsHitTesting(false)
                     }
                 }
                 .animation(.easeInOut(duration: 0.6), value: MacTheme.shared.accentHex)
+                .ignoresSafeArea()
             }
-            // The title bar on the page's bg, as the Penpot Mac title bar.
-            .toolbarBackground(Cx.bg, for: .windowToolbar)
-            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+            // No bar of its own: the page and its wash run up under it, as the desktop's
+            // title bar sits on the page.
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .background(SeeThroughTitlebar())
             .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { cycleSidebar() } label: { Image(systemName: "sidebar.left") }
+                        .help(sidebarMode.nextHelp)
+                        .accessibilityLabel(sidebarMode.nextHelp)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     // Offline, it opens Downloads; Waterfall and other devices
                     // both need the server.
@@ -82,36 +98,28 @@ struct MacRootView: View {
                 }
                 ToolbarItem(placement: .primaryAction) { AnnouncementsButton() }
                 ToolbarItem(placement: .primaryAction) { ThemePanelButton() }
-                // In the middle of the bar, as on the desktop. A field of its own: .searchable
-                // with .toolbarPrincipal was sent to the overflow menu with Songs' sort and
-                // filter buttons in the bar.
-                ToolbarItem(placement: .principal) {
-                    // Personality v1's field: surface-2, 8 pt corners, the shortcut at the end.
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Cx.text3)
-                        TextField("Search your library", text: $query)
-                            .textFieldStyle(.plain)
-                            .focused($searchFocused)
-                            .onExitCommand { query = ""; searchFocused = false }
-                        if query.isEmpty {
-                            Text("\u{2318}K").foregroundStyle(Cx.text3).accessibilityHidden(true)
+                // In the middle of the bar on Home, as on the desktop; a Search pill beside the
+                // buttons everywhere else. A field of its own: .searchable with .toolbarPrincipal
+                // was sent to the overflow menu with Songs' sort and filter buttons in the bar.
+                if section == .home {
+                    ToolbarItem(placement: .principal) { searchField(width: 440 * min(zoom, 1.5)) }
+                } else {
+                    ToolbarItem(placement: .primaryAction) {
+                        if searchOpen || !query.isEmpty {
+                            searchField(width: 260 * min(zoom, 1.5))
                         } else {
-                            Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                                .buttonStyle(.plain).foregroundStyle(Cx.text3)
-                                .accessibilityLabel("Clear search")
+                            Button(action: openSearch) {
+                                Label("Search", systemImage: "magnifyingglass").labelStyle(.titleAndIcon).cx(.small)
+                            }
+                            .help("Search (\u{2318}K)")
                         }
                     }
-                    .cx(.small)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Cx.surface2, in: RoundedRectangle(cornerRadius: 8))
-                    // Grows with View > Zoom, so the zoomed placeholder is not cut off.
-                    .frame(width: 440 * min(zoom, 1.5))
                 }
             }
             .background {
                 // Command-K, as on the desktop. A zero-size button rather than a
                 // menu command: the main window is the only place it applies.
-                Button("Search") { searchFocused = true }
+                Button("Search", action: openSearch)
                     .keyboardShortcut("k", modifiers: .command)
                     .frame(width: 0, height: 0)
                     .opacity(0)
@@ -171,6 +179,8 @@ struct MacRootView: View {
         // Command-comma and the app menu's Settings come here: one Settings,
         // the sidebar's, rather than a second window with the same tabs.
         .onChange(of: state.settingsRequests) { section = .settings; query = "" }
+        // A tucked field folds back to its pill once it is left empty.
+        .onChange(of: searchFocused) { _, focused in if !focused && query.isEmpty { searchOpen = false } }
         // Leaving a mode strands a section only that mode has; Home and
         // Settings are in both, so they stay.
         .frame(minWidth: 800, minHeight: 560)
@@ -214,19 +224,21 @@ struct MacRootView: View {
     /// the Music / Video mode it belongs to (search and deep links still read the mode).
     /// Rows of its own rather than a sidebar List, whose selection is the system's
     /// highlight, not the accent tint.
-    private var sidebar: some View {
+    private func sidebar(collapsed: Bool) -> some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    SidebarBrand(active: section == .home && !isSearching) { go(.home) }
+                    SidebarBrand(active: section == .home && !isSearching, collapsed: collapsed) { go(.home) }
                     ForEach(MacSection.groups, id: \.title) { group in
                         let rows = group.sections.filter(isVisible)
                         if !rows.isEmpty {
-                            Text(group.title).cx(.caps).foregroundStyle(Cx.text3)
+                            // Kept on the rail, unseen, so the icons stay where they are.
+                            Text(group.title).cx(.caps).foregroundStyle(Cx.text3).lineLimit(1)
+                                .opacity(collapsed ? 0 : 1)
                                 .padding(.leading, 10).padding(.top, 16).padding(.bottom, 6)
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(rows) { item in
-                                SidebarRow(item: item, active: section == item && !isSearching) { go(item) }
+                                SidebarRow(item: item, active: section == item && !isSearching, collapsed: collapsed) { go(item) }
                             }
                         }
                     }
@@ -238,15 +250,73 @@ struct MacRootView: View {
             // everything is, whichever mode is showing.
             VStack(spacing: 2) {
                 ForEach(MacSection.pinned.filter { $0 != .downloads || state.offline != nil }) { item in
-                    SidebarRow(item: item, active: section == item && !isSearching) { go(item) }
+                    SidebarRow(item: item, active: section == item && !isSearching, collapsed: collapsed) { go(item) }
                 }
             }
             .padding(.horizontal, 10).padding(.bottom, 10)
         }
         .scrollContentBackground(.hidden)
-        // Personality v1's sidebar: surface at 72% over the page's bg, under the title bar too.
-        .background(Cx.surface.opacity(0.72).background(Cx.bg).overlay(MacTheme.shared.artTint?.opacity(0.07) ?? .clear)
-            .animation(.easeInOut(duration: 0.6), value: MacTheme.shared.accentHex).ignoresSafeArea())
+        // Personality v1's sidebar background (surface at 72% over the page's bg) is where
+        // it is placed, outside the clip that folds it to a rail.
+    }
+
+    /// The page: search results, or the section's own stack.
+    @ViewBuilder private var detail: some View {
+                // Keyed by section, so each one starts at its own root rather
+                // than inheriting the last section's pushed pages.
+                if isSearching {
+                    TabStack { SearchResultsView(query: query).navigationTitle("Search") }
+                        .id("search")
+                        .transition(.opacity)
+                } else {
+                    // Only the target section's stack sees the item. The section is
+                    // scene storage, which can update a beat after the item: the
+                    // outgoing stack used to take it, and the new one sat on its root.
+                    TabStack(opening: Binding(
+                        get: { pending?.section == section ? pending?.item : nil },
+                        set: { if $0 == nil { pending = nil } })) {
+                            // Rebuilt (so reloaded) when the library changes underneath it: Settings >
+                            // Refresh, a metadata edit, a delete. Pages pushed on top stay put.
+                            section.root.id(state.libraryRevision)
+                        }
+                        .id(section)
+                        .transition(.opacity)
+                }
+    }
+
+    /// Open, then a rail that slides out, then a plain rail (Flutter's _cycleSidebar).
+    private func cycleSidebar() {
+        sidebarMode = sidebarMode.next
+        railOut = false
+    }
+
+    private func openSearch() {
+        searchOpen = true
+        // A turn later: a tucked field is not there to focus until the pill has become one.
+        Task { @MainActor in searchFocused = true }
+    }
+
+    /// Personality v1's field: surface-2, 8 pt corners, the shortcut at the end.
+    private func searchField(width: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Cx.text3)
+            TextField("Search your library", text: $query)
+                .textFieldStyle(.plain)
+                .focused($searchFocused)
+                .onExitCommand { query = ""; searchFocused = false }
+            if query.isEmpty {
+                Text("\u{2318}K").foregroundStyle(Cx.text3).accessibilityHidden(true)
+            } else {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(Cx.text3)
+                    .accessibilityLabel("Clear search")
+            }
+        }
+        .cx(.small)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(Cx.surface2, in: RoundedRectangle(cornerRadius: 8))
+        // Grows with View > Zoom, so the zoomed placeholder is not cut off.
+        .frame(width: width)
     }
 
     private func go(_ item: MacSection) {
@@ -359,6 +429,7 @@ private typealias HomeOrVideoHome = MacHomeView
 /// The Cascade logo as the Home row, labeled Your Cascade (Flutter's _HomeBrand).
 private struct SidebarBrand: View {
     let active: Bool
+    var collapsed = false
     let action: () -> Void
     @State private var hovering = false
 
@@ -375,8 +446,11 @@ private struct SidebarBrand: View {
                         .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 7))
                         .opacity(hovering ? 1 : 0)
                 }
-                Text("Your Cascade").font(.display(17, .semibold)).foregroundStyle(Cx.text).lineLimit(1)
-                Spacer(minLength: 0)
+                if !collapsed {
+                    Text("Your Cascade").font(.display(17, .semibold)).foregroundStyle(Cx.text).lineLimit(1)
+                        .transition(.opacity)
+                    Spacer(minLength: 0)
+                }
             }
             .padding(8)
             .background(active ? Cx.accentTint : hovering ? Cx.line : .clear, in: RoundedRectangle(cornerRadius: 9))
@@ -385,6 +459,7 @@ private struct SidebarBrand: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
+        .help(collapsed ? "Your Cascade" : "")
         .accessibilityLabel("Home")
         .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -394,6 +469,7 @@ private struct SidebarBrand: View {
 private struct SidebarRow: View {
     let item: MacSection
     let active: Bool
+    var collapsed = false
     let action: () -> Void
     @State private var hovering = false
 
@@ -404,8 +480,11 @@ private struct SidebarRow: View {
                     .font(.system(size: 14))
                     .frame(width: 16)
                     .foregroundStyle(active ? Cx.accent : hovering ? Cx.text : Cx.text2)
-                Text(item.title).cx(.row).foregroundStyle(Cx.text).lineLimit(1)
-                Spacer(minLength: 0)
+                if !collapsed {
+                    Text(item.title).cx(.row).foregroundStyle(Cx.text).lineLimit(1)
+                        .transition(.opacity)
+                    Spacer(minLength: 0)
+                }
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(active ? Cx.accentTint : hovering ? Cx.line : .clear, in: RoundedRectangle(cornerRadius: 7))
@@ -414,6 +493,53 @@ private struct SidebarRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
+        .help(collapsed ? item.title : "")
+        .accessibilityLabel(item.title)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
+
+/// Flutter's sidebarMode values, under the same names.
+enum SidebarMode: String {
+    case expanded, hover, rail
+
+    static let openWidth: CGFloat = 210
+    /// Room for the brand's 30 pt logo with its padding.
+    static let railWidth: CGFloat = 66
+
+    var next: SidebarMode {
+        switch self {
+        case .expanded: .hover
+        case .hover: .rail
+        case .rail: .expanded
+        }
+    }
+
+    /// What the sidebar button does next (Flutter's tooltips).
+    var nextHelp: String {
+        switch self {
+        case .expanded: "Sidebar: slide out on hover"
+        case .hover: "Sidebar: icons only"
+        case .rail: "Sidebar: expanded"
+        }
+    }
+}
+
+/// The title bar drew a band of the window's color with a separator under it, so the page,
+/// its wash and the sidebar stopped short of the top. SwiftUI's toolbar background setting
+/// leaves both, so the window is told directly.
+private struct SeeThroughTitlebar: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+        }
+    }
+}
+

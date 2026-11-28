@@ -55,7 +55,7 @@ struct MacHomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { ($0.size.width - 72 * zoom).rounded() } action: { width = $0 }
         }
-        .background(alignment: .top) { Cx.wash.frame(height: 360 * zoom).allowsHitTesting(false) }
+        // The wash down the top is MacRootView's, from the top of the window under the title bar.
         .navigationTitle("Home")
         .task(id: state.config?.libraryIds) { await load() }
         .task(id: "\(libraries.movieIds)|\(libraries.showIds)|\(state.videoRevision)") { await loadVideo() }
