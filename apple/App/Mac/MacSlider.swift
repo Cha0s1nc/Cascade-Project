@@ -27,8 +27,10 @@ struct MacSlider: View {
     @State private var dragging = false
     @State private var commitTask: Task<Void, Never>?
     @FocusState private var focused: Bool
-    /// Focus came from a click or drag, not Tab: no ring then, as Apple Music.
-    @State private var clicked = false
+    /// Focus came from the keyboard. Only then the ring, as Apple Music: SwiftUI also hands
+    /// focus to the first focusable view when a window opens or a sheet closes, and the ring
+    /// showed on the player bar's sliders with no Tab pressed.
+    @State private var keyboard = false
 
     var body: some View {
         GeometryReader { bar in
@@ -53,7 +55,7 @@ struct MacSlider: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         dragging = true
-                        clicked = true
+                        keyboard = false
                         onChange(min(1, max(0, drag.location.x / max(bar.size.width, 1))))
                     }
                     .onEnded { drag in
@@ -67,9 +69,9 @@ struct MacSlider: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onChange(of: focused) { _, now in if !now { clicked = false } }
+        .onChange(of: focused) { _, now in keyboard = now && NSApp.currentEvent?.type == .keyDown }
         .overlay {
-            if focused && !clicked {
+            if focused && keyboard {
                 RoundedRectangle(cornerRadius: 4).stroke(Cx.accent.opacity(0.7), lineWidth: 2).padding(-3)
             }
         }
@@ -83,6 +85,7 @@ struct MacSlider: View {
             case .home: next = 0
             default: next = 1
             }
+            keyboard = true
             // Handled here, so the video overlay's own arrow keys never also act on the press.
             onChange(next)
             if let onCommit {
@@ -136,13 +139,14 @@ extension ButtonStyle where Self == HoverButtonStyle {
     static var hover: HoverButtonStyle { HoverButtonStyle() }
 }
 
-/// A track row as the desktop draws one (styles/library.css .track-row): a faint rounded wash
-/// under the pointer, quick in (0.12 s) and slow out (0.35 s), and the playing song on a faint
-/// accent band with its title in the accent. One highlight at a time: a selected playing row
-/// keeps only the list's selection, and the pointer's wash is a step quieter than the band.
+/// A track row as the desktop draws one (styles/library.css .track-row): a faint gray wash
+/// under the pointer, quick in (0.12 s) and slow out (0.35 s), the playing song on a faint
+/// accent band with its title in the accent, and a selected row on a stronger accent fill.
+/// One fill at a time, selection first. In a selectable List (`selected` not nil) the row
+/// draws the selection itself and turns off the system's, which is blue or gray, never ours.
 private struct DesktopTrackRow: ViewModifier {
     let itemId: String
-    var selected = false
+    var selected: Bool?
     @Environment(AppState.self) private var state
     @State private var hovering = false
 
@@ -156,9 +160,12 @@ private struct DesktopTrackRow: ViewModifier {
                              playing ? AnyShapeStyle(Cx.text3) : AnyShapeStyle(.tertiary))
             .background {
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(selected ? .clear : playing ? Cx.accent.opacity(hovering ? 0.12 : 0.07) : hovering ? Cx.line.opacity(0.7) : .clear)
+                    .fill(selected == true ? Cx.accent.opacity(hovering ? 0.28 : 0.22)
+                          : playing ? Cx.accent.opacity(hovering ? 0.12 : 0.07)
+                          : hovering ? Cx.line.opacity(0.7) : .clear)
                     .padding(.horizontal, -6)
             }
+            .background { if selected != nil { SystemSelectionOff() } }
             .onHover { on in
                 withAnimation(.easeOut(duration: on ? 0.12 : 0.35)) { hovering = on }
             }
@@ -166,7 +173,26 @@ private struct DesktopTrackRow: ViewModifier {
 }
 
 extension View {
-    func desktopTrackRow(_ itemId: String, selected: Bool = false) -> some View {
+    func desktopTrackRow(_ itemId: String, selected: Bool? = nil) -> some View {
         modifier(DesktopTrackRow(itemId: itemId, selected: selected))
+    }
+}
+
+/// Finds the List's table above a row and stops it drawing its own selection.
+// ponytail: reaches into SwiftUI's NSTableView; if a macOS release stops backing List with
+// one, the system highlight just comes back under the row's own fill.
+private struct SystemSelectionOff: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            var view = superview
+            while let v = view, !(v is NSTableView) { view = v.superview }
+            if let table = view as? NSTableView, table.selectionHighlightStyle != .none {
+                table.selectionHighlightStyle = .none
+            }
+        }
     }
 }

@@ -170,28 +170,12 @@ struct MacPlaylistDetail: View {
     }
 
     private func row(_ track: JfItem, index: Int) -> some View {
-        HStack(spacing: 10) {
-            Text("\(index + 1)").cx(.small).foregroundStyle(.tertiary).monospacedDigit().frame(width: 28, alignment: .trailing)
-            TrackCover(track: track) {
-                RecentPlaylists.touch(playlistItem?.id ?? smartKind ?? "")
-                Task { await state.player?.play(tracks, startIndex: index) }
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.name ?? "").cx(.row).lineLimit(1).explicitMark(track.id)
-                Text(track.albumArtist ?? track.artists?.first ?? "").cx(.small).foregroundStyle(.tertiary).lineLimit(1)
-            }
-            Spacer()
-            Text(track.album ?? "").cx(.small).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
-            if extraTitle != nil {
-                Text(extra(track)).cx(.small).foregroundStyle(.tertiary).monospacedDigit().frame(width: 100, alignment: .trailing)
-                    // The full explanation: Jellyfin has no per-playlist add date.
-                    .help(isReal ? "When this song was added to the server library, not to this playlist" : "")
-            }
-            Text(track.runTimeTicks.map { clock(seconds(fromTicks: $0)) } ?? "").cx(.small).monospacedDigit()
-                .foregroundStyle(.tertiary).frame(width: 52, alignment: .trailing)
+        TrackListRow(track: track, number: index + 1, selected: selection.contains(track.entryId),
+                     extra: extraTitle == nil ? nil : extra(track),
+                     extraHelp: isReal ? "When this song was added to the server library, not to this playlist" : "") {
+            RecentPlaylists.touch(playlistItem?.id ?? smartKind ?? "")
+            Task { await state.player?.play(tracks, startIndex: index) }
         }
-        .contentShape(Rectangle())
-        .desktopTrackRow(track.id, selected: selection.contains(track.entryId))
     }
 
     private func extra(_ track: JfItem) -> String {
@@ -412,5 +396,37 @@ struct MacPlaylistDetail: View {
             state.deleteSmartPlaylist(id: id)
             dismiss()
         }
+    }
+}
+
+/// The desktop's track row (styles/library.css --track-cols): number, cover, title over artist,
+/// album, an optional extra column, time. Playlists and Songs both, so the two read the same.
+struct TrackListRow: View {
+    let track: JfItem
+    let number: Int
+    var selected = false
+    var extra: String?
+    var extraHelp = ""
+    let play: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("\(number)").cx(.small).foregroundStyle(.tertiary).monospacedDigit().frame(width: 28, alignment: .trailing)
+            TrackCover(track: track, play: play)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track.name ?? "").cx(.row).lineLimit(1).explicitMark(track.id)
+                Text(track.songArtist).cx(.small).foregroundStyle(.tertiary).lineLimit(1)
+            }
+            Spacer()
+            Text(track.album ?? "").cx(.small).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 220, alignment: .leading)
+            if let extra {
+                Text(extra).cx(.small).foregroundStyle(.tertiary).monospacedDigit().frame(width: 100, alignment: .trailing)
+                    .help(extraHelp)
+            }
+            Text(track.runTimeTicks.map { clock(seconds(fromTicks: $0)) } ?? "").cx(.small).monospacedDigit()
+                .foregroundStyle(.tertiary).frame(width: 52, alignment: .trailing)
+        }
+        .contentShape(Rectangle())
+        .desktopTrackRow(track.id, selected: selected)
     }
 }
