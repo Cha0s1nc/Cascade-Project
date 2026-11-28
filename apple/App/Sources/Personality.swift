@@ -47,10 +47,19 @@ enum Cx {
     /// The active sidebar row and selected chips: the accent at 14%.
     @MainActor static var accentTint: Color { accent.opacity(0.14) }
 
-    /// The blue wash down from the top of a page (Penpot's "Spray").
-    static let wash = LinearGradient(colors: [Color(dark: 0x2B6CB0, light: 0x2B6CB0, darkOpacity: 0.38, lightOpacity: 0.18),
-                                              Color(dark: 0x2B6CB0, light: 0x2B6CB0, darkOpacity: 0, lightOpacity: 0)],
-                                     startPoint: .top, endPoint: .bottom)
+    /// The blue wash down from the top of a page (Penpot's "Spray"), in the cover's color
+    /// on the Mac while album-art accent is on.
+    @MainActor static var wash: LinearGradient {
+        #if os(macOS)
+        if let tint = MacTheme.shared.artTint {
+            return LinearGradient(colors: [tint.opacity(MacTheme.shared.isLight ? 0.18 : 0.30), tint.opacity(0)],
+                                  startPoint: .top, endPoint: .bottom)
+        }
+        #endif
+        return LinearGradient(colors: [Color(dark: 0x2B6CB0, light: 0x2B6CB0, darkOpacity: 0.38, lightOpacity: 0.18),
+                                       Color(dark: 0x2B6CB0, light: 0x2B6CB0, darkOpacity: 0, lightOpacity: 0)],
+                              startPoint: .top, endPoint: .bottom)
+    }
 }
 
 /// The type tokens (Penpot set "Cascade"). Display styles use font.display (Hanken

@@ -56,7 +56,16 @@ struct MacRootView: View {
                         .transition(.opacity)
                 }
             }
-            .background(Cx.bg)
+            .background {
+                ZStack(alignment: .top) {
+                    Cx.bg
+                    // Album-art accent: the cover's wash down every page, not only Home's.
+                    if MacTheme.shared.artTint != nil, section != .home || isSearching {
+                        Cx.wash.frame(height: 360 * zoom).allowsHitTesting(false)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.6), value: MacTheme.shared.accentHex)
+            }
             // The title bar on the page's bg, as the Penpot Mac title bar.
             .toolbarBackground(Cx.bg, for: .windowToolbar)
             .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
@@ -236,7 +245,8 @@ struct MacRootView: View {
         }
         .scrollContentBackground(.hidden)
         // Personality v1's sidebar: surface at 72% over the page's bg, under the title bar too.
-        .background(Cx.surface.opacity(0.72).background(Cx.bg).ignoresSafeArea())
+        .background(Cx.surface.opacity(0.72).background(Cx.bg).overlay(MacTheme.shared.artTint?.opacity(0.07) ?? .clear)
+            .animation(.easeInOut(duration: 0.6), value: MacTheme.shared.accentHex).ignoresSafeArea())
     }
 
     private func go(_ item: MacSection) {

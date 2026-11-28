@@ -71,6 +71,10 @@ final class MacTheme {
         }
         fontPreset = preset
         fontCustom = custom
+        // On by default here, where nothing is saved yet. Not CascadeKit's default: the server
+        // style's "set their own colors" test (ServerStyle.colorsSet) is shared with the
+        // desktop and Flutter, and reads a stored albumArt as a choice.
+        if d.string(forKey: "cascade.theme") == nil { settings.albumArt = true }
     }
 
     func setFont(preset: String, custom: String) {
@@ -91,6 +95,9 @@ final class MacTheme {
         return isLight ? HexColor.readableOnLight(end) : end
     }
     var accent: Color { Color(hex: accentHex) }
+    /// The cover's accent while album-art accent is on and has one: page washes, the sidebar
+    /// and the player bar take a tint of it. Nil otherwise, and they keep their own colors.
+    var artTint: Color? { settings.albumArt && art != nil ? accent : nil }
     /// The heart's pink when a song is a favorite, in the player bar, the overlay and the miniplayer.
     static let favorite = Color(red: 1, green: 0.42, blue: 0.54)
 

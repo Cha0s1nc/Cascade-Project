@@ -143,7 +143,8 @@ struct PlayerBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .background(Cx.surface)
+        .background(Cx.surface.overlay(MacTheme.shared.artTint?.opacity(0.07) ?? .clear)
+            .animation(.easeInOut(duration: 0.6), value: MacTheme.shared.accentHex))
         .overlay(alignment: .top) { Cx.line.frame(height: 1) }
         // The whole bar, but a control's own click wins over this one, so only what is not a
         // control opens Now Playing.
