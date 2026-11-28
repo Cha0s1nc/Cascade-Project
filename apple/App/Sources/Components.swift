@@ -512,7 +512,10 @@ private struct SkeletonPulse: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(dim ? 0.45 : 1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // minHeight 0: the rows are taller than a short window, and without it the
+            // placeholder kept its full height and pushed the Mac's player bar out of the window.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+            .clipped()
             .allowsHitTesting(false)
             .accessibilityLabel("Loading")
             .onAppear {

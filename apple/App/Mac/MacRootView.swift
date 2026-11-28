@@ -47,7 +47,9 @@ struct MacRootView: View {
                     Color.clear.frame(width: sidebarLayout == .expanded ? SidebarMode.openWidth : SidebarMode.railWidth)
                     // Scrolled content stops at the title bar, as the desktop's page stops at its
                     // top bar; only the background runs on under it.
-                    detail.clipped()
+                    // Never taller than the room it has: a page that would not shrink (a loading
+                    // placeholder did) pushed the player bar out of the bottom of the window.
+                    detail.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
                 }
                 // A slid-out sidebar dims the page under it (the desktop's .backdrop).
                 Color.black.opacity(sidebarLayout == .hover && railOut ? (MacTheme.shared.isLight ? 0.28 : 0.52) : 0)
