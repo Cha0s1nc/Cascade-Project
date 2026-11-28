@@ -176,6 +176,11 @@ struct MacRootView: View {
         .task(id: state.config?.userId) {
             await libraries.load(client: state.client, userId: state.config?.userId)
         }
+        // The Style menu with nothing playing to show it beside.
+        .sheet(item: Binding(get: { MacNowPlayingUI.shared.standaloneStyle },
+                             set: { MacNowPlayingUI.shared.standaloneStyle = $0 })) { tab in
+            StandaloneStyleMenu(tab: tab).environment(state)
+        }
         // Command-comma and the app menu's Settings come here: one Settings,
         // the sidebar's, rather than a second window with the same tabs.
         .onChange(of: state.settingsRequests) { section = .settings; query = "" }

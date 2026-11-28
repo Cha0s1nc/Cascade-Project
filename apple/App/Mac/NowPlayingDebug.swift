@@ -10,7 +10,8 @@ import CascadeKit
 /// play: plays 24 songs from the library. load: queues them paused at the fourth, as a
 /// restored queue (nothing plays; it does save the queue as the last one). open: opens the overlay. lyrics, queue: the right
 /// half. side: the side lyrics panel. light, dark: the mode. art: album-art accent on. idle:
-/// no-op placeholder to read as "leave it". theme: nothing (the popover needs a click).
+/// no-op placeholder to read as "leave it". theme: nothing (the popover needs a click). style: the
+/// Style menu on its Lyrics tab (beside the lyrics with a song, as a sheet without one).
 @MainActor
 enum NowPlayingDebug {
     static func run(_ state: AppState) async {
@@ -36,6 +37,7 @@ enum NowPlayingDebug {
             case "dark": MacTheme.shared.settings.mode = .dark
             case "art": MacTheme.shared.settings.albumArt = true
             case "history": ui.historyOpen = true
+            case "style": ui.editStyle(.lyrics, state: state)
             default: break
             }
             try? await Task.sleep(for: .milliseconds(400))

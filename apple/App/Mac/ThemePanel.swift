@@ -2,102 +2,120 @@ import SwiftUI
 import CascadeKit
 
 /// Toolbar button (and the overlay header's) opening the Theme panel: the desktop's theme
-/// popover, a Theme page with Colors and Lyrics a push away.
+/// popover, with Mode, Colors, Font and Share a look, and its Style button into the Style menu.
 struct ThemePanelButton: View {
+    @Environment(AppState.self) private var state
     @State private var open = false
 
     var body: some View {
         Button { open.toggle() } label: { Image(systemName: "paintpalette") }
-            .help("Theme and lyrics")
-            .accessibilityLabel("Theme and lyrics")
-            .popover(isPresented: $open, arrowEdge: .bottom) { ThemePanel() }
+            .help("Theme")
+            .accessibilityLabel("Theme")
+            .popover(isPresented: $open, arrowEdge: .bottom) {
+                ThemePanel {
+                    open = false
+                    MacNowPlayingUI.shared.editStyle(.nowPlaying, state: state)
+                }
+            }
     }
 }
 
-/// The panel itself: Mode and Font on the main page, Colors and Lyrics one push away.
+/// The panel itself (the desktop's #theme-picker): Mode and Font on the main page, Colors one
+/// push away, Share a look, and the Style button.
 struct ThemePanel: View {
+    let openStyle: () -> Void
+
     var body: some View {
         NavigationStack {
-            ThemeMainPage()
+            Form {
+                Section("Mode") { ThemeModePicker() }
+                Section {
+                    NavigationLink {
+                        Form { ThemeColorSections() }
+                            .formStyle(.grouped)
+                            .navigationTitle("Colors")
+                    } label: {
+                        HStack {
+                            Circle()
+                                .fill(LinearGradient(colors: [Color(hex: MacTheme.shared.settings.gradStart), MacTheme.shared.accent],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .frame(width: 14, height: 14)
+                            Text("Colors")
+                        }
+                    }
+                }
+                Section("Font") { ThemeFontPicker() }
+                SharePresetSection()
+                Section {
+                    // The desktop's .tp-style-btn: Now Playing, the lyrics and crossfade live in
+                    // the Style menu, beside the lyrics they change.
+                    Button(action: openStyle) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Style")
+                                Text("Now Playing, lyrics and crossfade").scaledFont(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Theme")
         }
         .frame(width: 340, height: 480)
     }
 }
 
-// MARK: - Main page
+// MARK: - Shared rows (the Theme panel and the Style menu)
 
-private struct ThemeMainPage: View {
+struct ThemeModePicker: View {
     @Bindable private var theme = MacTheme.shared
-    @State private var custom = MacTheme.shared.fontCustom
-    @AppStorage(MacNowPlayingUI.layoutKey) private var npLayout = MacNowPlayingUI.Layout.bar
-    @AppStorage("cascade.showArtStack") private var showArtStack = true
 
     var body: some View {
-        Form {
-            Section("Mode") {
-                Picker("Mode", selection: $theme.settings.mode) {
-                    Text("Dark").tag(ThemeSettings.Mode.dark)
-                    Text("Light").tag(ThemeSettings.Mode.light)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-            Section {
-                NavigationLink {
-                    ThemeColorsPage()
-                } label: {
-                    HStack {
-                        Circle()
-                            .fill(LinearGradient(colors: [Color(hex: theme.settings.gradStart), theme.accent],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 14, height: 14)
-                        Text("Colors")
-                    }
-                }
-                NavigationLink("Lyrics") { ThemeLyricsPage() }
-            }
-            Section("Font") {
-                Picker("Font", selection: Binding(
-                    get: { theme.fontPreset },
-                    set: { theme.setFont(preset: $0, custom: custom) })) {
-                    ForEach(AppFont.presets, id: \.id) { Text($0.label).tag($0.id) }
-                }
-                .labelsHidden()
-                if theme.fontPreset == "custom" {
-                    TextField("Font family name", text: $custom)
-                        .noAutocaps()
-                        .autocorrectionDisabled()
-                        .onChange(of: custom) { _, new in theme.setFont(preset: "custom", custom: new) }
-                    if !custom.isEmpty, AppFont.sanitize(custom).isEmpty {
-                        Text("Letters, numbers, spaces and hyphens only.").scaledFont(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section("Now Playing") {
-                Picker("Layout", selection: $npLayout) {
-                    Text("Player bar stays").tag(MacNowPlayingUI.Layout.bar)
-                    Text("Controls under the art").tag(MacNowPlayingUI.Layout.under)
-                }
-                // Flutter's key and wording, so the apps share it.
-                Toggle("Show what's next behind the art", isOn: $showArtStack)
-            }
-            SharePresetSection()
+        Picker("Mode", selection: $theme.settings.mode) {
+            Text("Dark").tag(ThemeSettings.Mode.dark)
+            Text("Light").tag(ThemeSettings.Mode.light)
         }
-        .formStyle(.grouped)
-        .navigationTitle("Theme")
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 }
 
-// MARK: - Colors
+struct ThemeFontPicker: View {
+    @Bindable private var theme = MacTheme.shared
+    @State private var custom = MacTheme.shared.fontCustom
 
-private struct ThemeColorsPage: View {
+    var body: some View {
+        Picker("Font", selection: Binding(
+            get: { theme.fontPreset },
+            set: { theme.setFont(preset: $0, custom: custom) })) {
+            ForEach(AppFont.presets, id: \.id) { Text($0.label).tag($0.id) }
+        }
+        .labelsHidden()
+        if theme.fontPreset == "custom" {
+            TextField("Font family name", text: $custom)
+                .noAutocaps()
+                .autocorrectionDisabled()
+                .onChange(of: custom) { _, new in theme.setFont(preset: "custom", custom: new) }
+            if !custom.isEmpty, AppFont.sanitize(custom).isEmpty {
+                Text("Letters, numbers, spaces and hyphens only.").scaledFont(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// The gradient, its presets, and album art accent.
+struct ThemeColorSections: View {
     @Bindable private var theme = MacTheme.shared
 
     var body: some View {
         let locked = theme.settings.albumArt
-        Form {
-            if theme.colorsLocked { ServerStyleNote(what: "colors") }
-            Group {
+        if theme.colorsLocked { ServerStyleNote(what: "colors") }
+        Group {
             Section("Gradient") {
                 HStack {
                     colorWell("Start", hex: $theme.settings.gradStart)
@@ -114,35 +132,12 @@ private struct ThemeColorsPage: View {
                 Toggle(isOn: $theme.settings.albumArt) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Album art accent")
-                        Text("Match the colors to the current album's art").scaledFont(.caption).foregroundStyle(.secondary)
+                        Text("Match the colors to the current album's art, across the app").scaledFont(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
-
-            Section("Now Playing background") {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text("Background dim")
-                        Spacer()
-                        Text(theme.tuning.bgDim, format: .number.precision(.fractionLength(2)))
-                            .monospacedDigit().foregroundStyle(.secondary)
-                    }
-                    Slider(value: Binding(get: { theme.tuning.bgDim }, set: { theme.tuning.bgDim = NPTuning.clampBgDim($0) }),
-                           in: NPTuning.bgDimRange)
-                    Text("Light mode with album art accent").scaledFont(.caption).foregroundStyle(.secondary)
-                }
-                Toggle(isOn: $theme.tuning.bgBlend) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Blend background with art")
-                        Text("Light mode with album art accent").scaledFont(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            }
-            .disabled(theme.colorsLocked)
         }
-        .formStyle(.grouped)
-        .navigationTitle("Colors")
+        .disabled(theme.colorsLocked)
     }
 
     private func colorWell(_ name: String, hex: Binding<String>) -> some View {
@@ -179,11 +174,37 @@ private struct ThemeColorsPage: View {
     }
 }
 
-// MARK: - Lyrics
+/// Now Playing's background dim and blend, which apply with album art accent in Light.
+struct NowPlayingBackgroundSection: View {
+    @Bindable private var theme = MacTheme.shared
+
+    var body: some View {
+        Section("Background") {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Background dim")
+                    Spacer()
+                    Text(theme.tuning.bgDim, format: .number.precision(.fractionLength(2)))
+                        .monospacedDigit().foregroundStyle(.secondary)
+                }
+                Slider(value: Binding(get: { theme.tuning.bgDim }, set: { theme.tuning.bgDim = NPTuning.clampBgDim($0) }),
+                       in: NPTuning.bgDimRange)
+                Text("Light mode with album art accent").scaledFont(.caption).foregroundStyle(.secondary)
+            }
+            Toggle(isOn: $theme.tuning.bgBlend) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Blend background with art")
+                    Text("Light mode with album art accent").scaledFont(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .disabled(theme.colorsLocked)
+    }
+}
 
 /// Every lyric knob (StyleTuning, which keeps the desktop's lyric-style.ts keys), by section,
 /// with a reset for each and one for all. The first page of presets is the iOS sheet's.
-private struct ThemeLyricsPage: View {
+struct LyricKnobSections: View {
     @Bindable private var tuning = StyleTuning.shared
 
     /// A debug build, or the `.cascade-debug` sentinel: nobody else bakes defaults.
@@ -200,13 +221,8 @@ private struct ThemeLyricsPage: View {
     }
 
     var body: some View {
-        Form {
-            if tuning.lyricsLocked { ServerStyleNote(what: "lyrics look") }
-            Section {
-                Text("Full-screen lyrics in Now Playing. Changes show right away.")
-                    .scaledFont(.caption).foregroundStyle(.secondary)
-            }
-            Group {
+        if tuning.lyricsLocked { ServerStyleNote(what: "lyrics look") }
+        Group {
             ForEach(StyleTuning.presetGroups) { group in
                 Section {
                     presetPicker(group)
@@ -233,11 +249,8 @@ private struct ThemeLyricsPage: View {
                     .disabled(tuning.changes.isEmpty)
                 }
             }
-            }
-            .disabled(tuning.lyricsLocked)
         }
-        .formStyle(.grouped)
-        .navigationTitle("Lyrics")
+        .disabled(tuning.lyricsLocked)
     }
 
     /// The group's choices, plus Custom while its knobs match none.

@@ -33,6 +33,26 @@ final class MacNowPlayingUI {
         if !state.nowPlayingOpen { withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = true } }
     }
     var sidePanelOpen = false
+
+    /// The Style menu's tab while it is open beside the lyrics (Flutter's np.editing).
+    var editing: StyleTab?
+    /// The Style menu as a sheet, with nothing playing to show it beside.
+    var standaloneStyle: StyleTab?
+
+    /// Opens the Style menu on a tab: inside Now Playing on its lyrics with a song playing,
+    /// on its own otherwise (Flutter's openStyleMenu).
+    func editStyle(_ tab: StyleTab, state: AppState) {
+        guard state.player?.item != nil else { standaloneStyle = tab; return }
+        withAnimation(.easeInOut(duration: 0.3)) {
+            editing = tab
+            rightPanel = .lyrics
+        }
+        if !state.nowPlayingOpen { withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = true } }
+    }
+
+    func stopEditing() {
+        withAnimation(.easeInOut(duration: 0.3)) { editing = nil }
+    }
     /// The playing song's favorite as toggled here, until the next song: the player bar, the
     /// overlay and their menus share it, so a heart toggled in one is right in the others.
     var favorite: (id: String, on: Bool)?

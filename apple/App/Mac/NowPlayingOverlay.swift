@@ -114,7 +114,10 @@ private struct OverlayContent: View {
     var body: some View {
         ZStack {
             background
-            if bar {
+            if let tab = ui.editing {
+                editor(tab)
+                    .transition(.opacity)
+            } else if bar {
                 barLayout
             } else {
                 VStack(spacing: 0) {
@@ -149,6 +152,8 @@ private struct OverlayContent: View {
         // Pausing brings the controls back. Playing restarts the hide timer only when they are
         // showing: a song starting by itself (a crossfade, the next track) leaves hidden
         // controls hidden, so the cover slice plays over a clean screen (the desktop does the same).
+        // Closing Now Playing closes the Style menu with it; the next open is the song again.
+        .onDisappear { ui.editing = nil }
         .onChange(of: player.isPaused) { _, paused in
             if paused { if idle { withAnimation(.easeInOut(duration: 0.2)) { idle = false } } }
             else if !idle { wake += 1 }
@@ -168,8 +173,72 @@ private struct OverlayContent: View {
         wake += 1
     }
 
+    /// Esc and the chevrons: the Style menu first, when it is open, then Now Playing.
     private func close() {
+        if ui.editing != nil { return ui.stopEditing() }
         withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = false }
+    }
+
+    // MARK: Style menu
+
+    /// The Style menu inside Now Playing, as the desktop's and Flutter's _editor: the cover and
+    /// transport in a narrow column, the menu, then the live lyrics it changes (the cover, on
+    /// Crossfade, whose settings are about it).
+    private func editor(_ tab: StyleTab) -> some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                VStack(spacing: 14) {
+                    Button { ui.stopEditing() } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)) }
+                        .buttonStyle(.hover)
+                        .help("Close the Style menu (Esc)")
+                        .accessibilityLabel("Close the Style menu")
+                        .padding(.top, 14)
+                    Spacer()
+                    ArtworkView(itemId: artId, size: 48).clipShape(RoundedRectangle(cornerRadius: 8))
+                    Button { Task { await player.previous() } } label: { Image(systemName: "backward.fill") }
+                        .buttonStyle(.hover).accessibilityLabel("Previous")
+                    Button { player.togglePlayPause() } label: {
+                        Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Cx.ink)
+                            .frame(width: 36, height: 36)
+                            .background(Cx.accent, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(player.isPaused ? "Play" : "Pause")
+                    Button { Task { await player.next() } } label: { Image(systemName: "forward.fill") }
+                        .buttonStyle(.hover).accessibilityLabel("Next")
+                    Spacer()
+                }
+                .frame(width: 72)
+                StyleMenu(tab: Binding(get: { tab }, set: { ui.editing = $0 }), live: true)
+                    .frame(width: min(460, max(380, geo.size.width * 0.34)))
+                    .background(Cx.surface.opacity(0.78))
+                    .overlay(alignment: .leading) { Cx.line.frame(width: 1) }
+                    .overlay(alignment: .trailing) { Cx.line.frame(width: 1) }
+                Group {
+                    if tab == .crossfade {
+                        art(side: min(geo.size.height * 0.5, 360 * zoom))
+                    } else {
+                        VStack(spacing: 8) {
+                            LyricsPanelHeader()
+                            MacLyricsBody(player: player)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(EdgeInsets(top: 40, leading: 32, bottom: 24, trailing: 24))
+                .background(scrim)
+            }
+        }
+    }
+
+    /// Opens the Style menu here (the desktop's brush in Now Playing).
+    private var styleButton: some View {
+        Button { ui.editStyle(.nowPlaying, state: state) } label: { Image(systemName: "paintbrush") }
+            .buttonStyle(.hover)
+            .help("Style")
+            .accessibilityLabel("Style")
     }
 
     // MARK: Background
@@ -237,6 +306,8 @@ private struct OverlayContent: View {
             .padding(.top, 12)
         }
         .overlay(alignment: .topTrailing) {
+            HStack(spacing: 4) {
+            styleButton.font(.system(size: 13 * zoom, weight: .semibold)).foregroundStyle(Cx.text2)
             Button(action: close) {
                 Image(systemName: "chevron.down").font(.system(size: 13 * zoom, weight: .semibold))
                     .foregroundStyle(Cx.text2)
@@ -246,6 +317,7 @@ private struct OverlayContent: View {
             .buttonStyle(.hover)
             .help("Close Now Playing (Esc)")
             .accessibilityLabel("Close Now Playing")
+            }
             .padding(.top, 12).padding(.trailing, 16)
         }
     }
@@ -270,7 +342,11 @@ private struct OverlayContent: View {
             .accessibilityLabel("Close Now Playing")
             HStack {
                 Spacer()
-                ThemePanelButton().buttonStyle(.hover).foregroundStyle(ink.opacity(0.6))
+                HStack(spacing: 6) {
+                    styleButton
+                    ThemePanelButton().buttonStyle(.hover)
+                }
+                .foregroundStyle(ink.opacity(0.6))
             }
             .padding(.trailing, 20)
         }
