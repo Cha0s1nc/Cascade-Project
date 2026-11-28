@@ -1,5 +1,11 @@
 name: Cascade
 
+# Apple silicon only, on every platform: no Intel Mac slice and no x86_64
+# simulator slice. Release builds would otherwise be universal.
+settings:
+  base:
+    ARCHS: arm64
+
 packages:
   CascadeKit:
     path: CascadeKit
