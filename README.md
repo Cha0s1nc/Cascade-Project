@@ -1,14 +1,11 @@
 # Cascade
 
-**Website:** [cascade.chaosinc.xyz](https://cascade.chaosinc.xyz), with screenshots, downloads for your platform and what's new.
-
----
 
 ## What it is
 
-Cascade is a media streaming app, originally prioritized for music streaming. It plays movies and TV shows too, alongside the music library, in one app (think iTunes). While this is mainly for Jellyfin, there's also a completely local option to use a folder on your computer instead of a full Jellyfin server (in case you wanted something a little fancier than VLC or whatever. Love you VLC)
+Cascade is a media streaming app, originally prioritized for music streaming. It plays movies and TV shows, alongside the music library, in one app (think iTunes). While this is mainly for Jellyfin, there's also a completely local option to use a folder on your computer instead of a full Jellyfin server (in case you wanted something a little fancier than VLC or whatever. Love you VLC) Currently working on a full Flutter rewrite, v1 (labelled as 2.5 bc of how my updates work) is out currently, and Electron will be phased out by 3.0 - replaced by Swift and Flutter builds.
 
-**Fair warning**: this app is mostly vibecoded. I do verify whatever Claude creates myself, but I'm not an asshole who wants to hide his usage of AI. If you don't like that, then feel free not to use this app.
+**Fair warning**: this app is mostly vibecoded. I do test and verify whatever Claude creates, but I'm not an asshole who wants to hide his usage of AI. If you don't like that, then feel free not to use this app.
 
 ---
 
@@ -40,7 +37,8 @@ Download the latest release for your platform from [cascade.chaosinc.xyz](https:
 
 - **Mac** - open the `.dmg` and drag the app to your Applications folder. `Cascade-<version>-arm64.dmg` is the Electron app, the default and the one that updates itself. A native Swift Mac app is on its way, starting as a beta and published as `Cascade-Native-<version>.dmg` beside it; when a release has it, Settings, About, **Try the native Mac app** in the Electron app switches over in place. Both are Apple Silicon only.
 - **Windows** - run the `.exe` installer
-- **Linux** - run the `.AppImage` directly, or install the `.deb` / `.rpm`
+- **Linux** - run the `.AppImage` directly, or install the `.deb` / `.rpm` 
+    **NOTE** For Linux builds, I am going to start uploading to Flathub and making a Flatpak instead of the other file formats, there will also be a tarball for more advanced users as well.
 
 On first launch, enter your Jellyfin server URL, username, and password. Cascade signs in, keeps only the session token Jellyfin gives it (never your password), and loads your library automatically.
 
