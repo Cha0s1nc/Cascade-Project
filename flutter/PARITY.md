@@ -109,6 +109,8 @@ Not phase items in the plan, but built since and worth tracking.
 - Crossfade and the cover: built - the cover toss holds partway through a crossfade (the next cover's corner showing behind the old one) and finishes as it ends; a pause holds the crossfade, both songs and the cover, until play
 - Speed: built - library grids sort once per list and choice, saved lists decode off the UI thread, small covers decode at their size
 
+- macOS target: partial (2026-11-29) - flutter/macos (macOS 15, arm64, bundle id xyz.chaosinc.cascade.flutter while it is tested beside the Swift app), the real traffic lights in Cascade's bar, Command shortcuts, media controls, Discord and the desktop settings path wired; release build runs against the main server; see docs/apple-flutter-plan.md for what is still missing (updater, menu bar, miniplayer, Swift settings import)
+
 ## Differences from the desktop app, on purpose
 
 Kept apart from the parity lines above, so 3.0's parity check does not count them as gaps.

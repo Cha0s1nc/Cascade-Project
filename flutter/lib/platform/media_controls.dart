@@ -16,7 +16,9 @@ Future<void> attachMediaControls(Player p) async {
     if (Platform.isWindows) await _windows(p);
     // Linux: MPRIS through audio_service_mpris, the same handler as Android.
     // It names the player after the channel id, so Linux's reads "Cascade".
-    if (Platform.isAndroid || Platform.isLinux) {
+    // macOS: Now Playing, Control Center and the media keys, through
+    // audio_service's own Darwin code.
+    if (Platform.isAndroid || Platform.isLinux || Platform.isMacOS) {
       await AudioService.init(
         builder: () => _ServiceHandler(p),
         config: Platform.isLinux ? const AudioServiceConfig(androidNotificationChannelId: 'Cascade') : _androidConfig,

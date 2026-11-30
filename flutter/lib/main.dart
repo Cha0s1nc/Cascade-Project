@@ -63,7 +63,7 @@ Future<void> main(List<String> args) async {
   await downloads.load();
   final cacheDir = Directory('${(await getApplicationSupportDirectory()).path}/cache');
   player.localFile = (s) => downloads.fileOf(s.id);
-  if (Platform.isWindows || Platform.isLinux) DiscordPresence(player, player.settings);
+  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) DiscordPresence(player, player.settings);
   runApp(CascadeApp(player: player, session: await Jellyfin.restore(), downloads: downloads, cacheDir: cacheDir));
   if (benchmarkArgs(args) case final bench?) _autoBenchmark(player, bench);
 }

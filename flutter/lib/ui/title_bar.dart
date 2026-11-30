@@ -15,11 +15,13 @@ import 'package:cascade/ui/widgets.dart';
 /// Whether the window is ours to draw (desktop builds, not tests or Android).
 bool inlineTitleBar = false;
 
-/// Hide the OS title bar. Called once from main on Windows and Linux.
+/// Hide the OS title bar. Called once from main on Windows, Linux and macOS.
+/// The Mac keeps its own traffic lights, over the left end of Cascade's bar
+/// (Electron's titleBarStyle hidden); elsewhere Cascade draws the buttons.
 Future<void> setUpWindow() async {
-  if (!(Platform.isWindows || Platform.isLinux)) return;
+  if (!(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) return;
   await windowManager.ensureInitialized();
-  await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
+  await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: Platform.isMacOS);
   await windowManager.setMinimumSize(_minSize);
   inlineTitleBar = true;
 }
@@ -93,7 +95,11 @@ class _RoundedWindowState extends State<RoundedWindow> with WindowListener {
 }
 
 /// Width the window buttons take on the right of the bar.
-double get windowButtonsWidth => !inlineTitleBar ? 0 : (Platform.isWindows ? 138 : 108);
+double get windowButtonsWidth => !inlineTitleBar || Platform.isMacOS ? 0 : (Platform.isWindows ? 138 : 108);
+
+/// Room at the left end of the bar for the Mac's traffic lights, as the desktop app's 80 px
+/// padding there (Cascade's bar adds its own 12).
+double get windowButtonsLeading => inlineTitleBar && Platform.isMacOS ? 78 : 0;
 
 /// Drags the window from empty space; double click maximizes.
 class TitleBarDrag extends StatelessWidget {
@@ -140,7 +146,8 @@ class _WindowButtonsState extends State<WindowButtons> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
-    if (!inlineTitleBar) return const SizedBox.shrink();
+    // The Mac draws its own, at the other end of the bar (windowButtonsLeading).
+    if (!inlineTitleBar || Platform.isMacOS) return const SizedBox.shrink();
     if (Platform.isWindows) {
       return Row(
         mainAxisSize: MainAxisSize.min,

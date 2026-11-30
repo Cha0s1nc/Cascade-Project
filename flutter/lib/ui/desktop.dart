@@ -1,5 +1,6 @@
 // Windows and Linux layout: the in-line title bar, the sidebar, the page and
 // the player bar. The pages themselves are in ui/pages/.
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/gestures.dart';
@@ -144,8 +145,8 @@ class _DesktopShellState extends State<DesktopShell> {
 
   Widget _shell(BuildContext context) => CallbackShortcuts(
     bindings: {
-      const SingleActivator(LogicalKeyboardKey.keyK, control: true): _search.requestFocus,
-      const SingleActivator(LogicalKeyboardKey.keyF, control: true): _search.requestFocus,
+      cmd(LogicalKeyboardKey.keyK): _search.requestFocus,
+      cmd(LogicalKeyboardKey.keyF): _search.requestFocus,
       const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _back,
       const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): _nav.forward,
       const SingleActivator(LogicalKeyboardKey.escape): _np.close,
@@ -267,7 +268,7 @@ class _DesktopShellState extends State<DesktopShell> {
                   child: full
                       ? null
                       : Padding(
-                          padding: const EdgeInsets.only(left: 12),
+                          padding: EdgeInsets.only(left: 12 + windowButtonsLeading),
                           child: Row(
                             spacing: 4,
                             children: [
@@ -444,7 +445,7 @@ class SearchField extends StatelessWidget {
                     child: Center(
                       widthFactor: 1,
                       child: Text(
-                        'Ctrl K',
+                        Platform.isMacOS ? '\u2318K' : 'Ctrl K',
                         style: ts(11, w: FontWeight.w500, c: K.text3),
                       ),
                     ),
@@ -1165,14 +1166,18 @@ class VolumeControl extends StatelessWidget {
 }
 
 /// Space plays and pauses, Ctrl+Left/Right skip, Ctrl+Up/Down change the
-/// volume, as on the desktop. Space is left to text fields.
+/// volume, as on the desktop (Command on the Mac, as in Apple Music). Space is
+/// left to text fields.
 Map<ShortcutActivator, VoidCallback> playbackShortcuts(Player p) => {
   const SingleActivator(LogicalKeyboardKey.space): p.toggle,
-  const SingleActivator(LogicalKeyboardKey.arrowRight, control: true): p.next,
-  const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): p.prev,
-  const SingleActivator(LogicalKeyboardKey.arrowUp, control: true): () => p.setVolume(min(1, p.volume + 0.05)),
-  const SingleActivator(LogicalKeyboardKey.arrowDown, control: true): () => p.setVolume(max(0, p.volume - 0.05)),
+  cmd(LogicalKeyboardKey.arrowRight): p.next,
+  cmd(LogicalKeyboardKey.arrowLeft): p.prev,
+  cmd(LogicalKeyboardKey.arrowUp): () => p.setVolume(min(1, p.volume + 0.05)),
+  cmd(LogicalKeyboardKey.arrowDown): () => p.setVolume(max(0, p.volume - 0.05)),
 };
+
+/// [key] with Ctrl, or with Command on the Mac.
+SingleActivator cmd(LogicalKeyboardKey key) => SingleActivator(key, control: !Platform.isMacOS, meta: Platform.isMacOS);
 
 /// A scroll area whose scrollbar always shows when there is more than fits
 /// (the sidebar on a short window), with its own controller.

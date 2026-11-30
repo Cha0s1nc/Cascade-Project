@@ -563,6 +563,7 @@ class _VideoScreenState extends State<VideoScreen> {
           children: [
             Row(
               children: [
+                if (!_full) SizedBox(width: windowButtonsLeading),
                 IconBtn(Icons.arrow_back_rounded, 'Back (keeps playing in a small window)', _minimize, color: Colors.white, size: 22),
                 const SizedBox(width: 8),
                 Expanded(

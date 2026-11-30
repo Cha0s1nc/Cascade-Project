@@ -69,6 +69,8 @@ class Jellyfin {
       ? 'Android'
       : Platform.isLinux
       ? 'Linux'
+      : Platform.isMacOS
+      ? 'macOS'
       : Platform.operatingSystem;
 
   Map<String, String> get headers => {

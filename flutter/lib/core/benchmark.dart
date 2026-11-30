@@ -51,6 +51,18 @@ double? cpuSeconds() {
     final f = stat.substring(stat.lastIndexOf(')') + 2).split(' ');
     return (int.parse(f[11]) + int.parse(f[12])) / 100;
   }
+  if (Platform.isMacOS) {
+    // struct rusage from getrusage(RUSAGE_SELF): ru_utime then ru_stime, each
+    // a timeval (64-bit seconds, then microseconds padded to 8 bytes).
+    final r = calloc<Uint8>(144);
+    try {
+      if (_getrusage(0, r) != 0) return null;
+      double timeval(int at) => (r + at).cast<Int64>().value + (r + at + 8).cast<Int32>().value / 1e6;
+      return timeval(0) + timeval(16);
+    } finally {
+      calloc.free(r);
+    }
+  }
   if (Platform.isWindows) {
     final t = calloc<Uint64>(4);
     try {
@@ -173,6 +185,8 @@ String get _arch => switch (Abi.current()) {
   Abi.windowsX64 || Abi.linuxX64 || Abi.macosX64 || Abi.androidX64 => 'x64',
   final a => '$a',
 };
+
+final int Function(int, Pointer<Uint8>) _getrusage = DynamicLibrary.process().lookupFunction<Int32 Function(Int32, Pointer<Uint8>), int Function(int, Pointer<Uint8>)>('getrusage');
 
 final DynamicLibrary _kernel32 = DynamicLibrary.open('kernel32.dll');
 final int Function() _getCurrentProcess = _kernel32.lookupFunction<IntPtr Function(), int Function()>('GetCurrentProcess');

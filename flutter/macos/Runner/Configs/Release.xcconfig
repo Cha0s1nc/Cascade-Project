@@ -1,0 +1,6 @@
+#include "../../Flutter/Flutter-Release.xcconfig"
+#include "Warnings.xcconfig"
+
+// Apple silicon only, as the Swift app (58f91c0); libmpv ships arm64 only here.
+ARCHS = arm64
+ONLY_ACTIVE_ARCH = YES

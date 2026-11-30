@@ -82,7 +82,11 @@ Map<String, Object?> electronExport(SharedPreferences p, Map config) {
 /// Where the desktop app's config.json goes when it has none yet.
 File electronConfigTarget() {
   final env = Platform.environment;
-  final base = Platform.isWindows ? env['APPDATA']! : (env['XDG_CONFIG_HOME'] ?? '${env['HOME']}/.config');
+  final base = Platform.isWindows
+      ? env['APPDATA']!
+      : Platform.isMacOS
+      ? '${env['HOME']}/Library/Application Support'
+      : (env['XDG_CONFIG_HOME'] ?? '${env['HOME']}/.config');
   if (env['CASCADE_ELECTRON_CONFIG'] case final path? when path.isNotEmpty) return File(path);
   return electronConfigFile() ?? File('$base${Platform.pathSeparator}cascade${Platform.pathSeparator}config.json'); // the desktop app's own folder name
 }
@@ -97,6 +101,8 @@ File? electronConfigFile() {
       ? [env['APPDATA']]
       : Platform.isLinux
       ? [env['XDG_CONFIG_HOME'] ?? '${env['HOME']}/.config']
+      : Platform.isMacOS
+      ? ['${env['HOME']}/Library/Application Support']
       : const <String?>[];
   for (final base in bases.whereType<String>()) {
     for (final name in ['Cascade', 'cascade']) {

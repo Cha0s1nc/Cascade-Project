@@ -732,11 +732,11 @@ Widget moreButton(BuildContext context, bool shown, void Function(Offset at) ope
 Future<void> showShortcuts(BuildContext context) {
   final mod = Platform.isMacOS ? 'Cmd' : 'Ctrl';
   const groups = <(String, List<(String, String)>)>[
-    ('Playback', [('Space', 'Play or pause'), ('Ctrl + Right, Ctrl + Left', 'Next or previous song'), ('Ctrl + Up, Ctrl + Down', 'Volume up or down')]),
+    ('Playback', [('Space', 'Play or pause'), ('MOD + Right, MOD + Left', 'Next or previous song'), ('MOD + Up, MOD + Down', 'Volume up or down')]),
     (
       'Getting around',
       [
-        ('Ctrl + K, Ctrl + F', 'Search'),
+        ('MOD + K, MOD + F', 'Search'),
         ('Alt + Left, Alt + Right', 'Back or forward'),
         ('Esc', 'Close Now Playing, or clear the search'),
         ('Tab, Shift + Tab', 'Move between controls'),

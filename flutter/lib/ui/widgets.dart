@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -346,6 +347,122 @@ class Cover extends StatelessWidget {
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
+  );
+}
+
+/// A cover blurred to a wash of its colors, for Now Playing's background.
+///
+/// Blurred once, small, into an image that is then only scaled: an
+/// [ImageFilter.blur] over the full-size cover was redone every frame while
+/// anything on screen moved (Impeller keeps no raster cache), which measured
+/// 26 points of a core and 380 MB on a Mac (docs/apple-flutter-plan.md, phase 0).
+/// Until the image is ready, and without one, the cover's own gradient shows.
+class BlurredCover extends StatefulWidget {
+  const BlurredCover(this.colors, {super.key, this.image, this.scale = 1.3});
+  final List<Color> colors;
+  final String? image;
+
+  /// Grown past the edges, as the old full-size blur was, so the wash fills
+  /// the frame from its middle rather than its border.
+  final double scale;
+
+  /// The decoded width, and the blur as a share of it: the old 70 pt blur
+  /// over a cover about 1,800 pt wide.
+  static const decodeWidth = 96;
+  static const blurShare = 0.04;
+
+  @override
+  State<BlurredCover> createState() => _BlurredCoverState();
+}
+
+class _BlurredCoverState extends State<BlurredCover> {
+  ui.Image? _blurred;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  String? _for;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(BlurredCover old) {
+    super.didUpdateWidget(old);
+    if (old.image != widget.image) _resolve();
+  }
+
+  void _resolve() {
+    final url = widget.image;
+    if (url == _for) return;
+    _for = url;
+    _stopListening();
+    if (url == null) return _set(null);
+    final local = _local(url);
+    final ImageProvider base = local != null ? FileImage(File(local)) : NetworkImage(url, headers: LibraryScope.read(context).headers);
+    final stream = ResizeImage(base, width: BlurredCover.decodeWidth, allowUpscaling: false).resolve(createLocalImageConfiguration(context));
+    final listener = ImageStreamListener(
+      (info, _) {
+        final blurred = _blur(info.image);
+        info.dispose();
+        if (mounted && _for == url) {
+          _set(blurred);
+        } else {
+          blurred.dispose();
+        }
+      },
+      onError: (_, _) {
+        if (mounted && _for == url) _set(null);
+      },
+    );
+    stream.addListener(listener);
+    _stream = stream;
+    _listener = listener;
+  }
+
+  /// The image under the blur, the same size, its edges clamped so the wash
+  /// does not darken toward them.
+  static ui.Image _blur(ui.Image source) {
+    final w = source.width, h = source.height;
+    final sigma = max(w, h) * BlurredCover.blurShare;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImage(source, Offset.zero, Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(w, h);
+    picture.dispose();
+    return image;
+  }
+
+  void _set(ui.Image? image) {
+    final old = _blurred;
+    setState(() => _blurred = image);
+    old?.dispose();
+  }
+
+  void _stopListening() {
+    if (_stream != null && _listener != null) _stream!.removeListener(_listener!);
+    _stream = null;
+    _listener = null;
+  }
+
+  @override
+  void dispose() {
+    _stopListening();
+    _blurred?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Transform.scale(
+    scale: widget.scale,
+    child: _blurred == null
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: widget.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+            ),
+          )
+        : RawImage(image: _blurred, fit: BoxFit.cover, filterQuality: FilterQuality.medium),
   );
 }
 

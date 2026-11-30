@@ -2,6 +2,8 @@
 // right-hand buttons elsewhere (the glass and the shortcut), widening to fill
 // the bar while in use; the sidebar button
 // cycles expanded, a rail that slides out under the mouse, and a plain rail.
+import 'dart:io';
+
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/main.dart';
@@ -31,7 +33,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(search().width, lessThan(90), reason: 'elsewhere, idle, a small pill');
     expect(search().right, greaterThan(1440 - 260), reason: 'beside the right-hand buttons');
-    expect(find.text('Ctrl K'), findsOneWidget, reason: 'with the shortcut showing');
+    expect(find.text(Platform.isMacOS ? '\u2318K' : 'Ctrl K'), findsOneWidget, reason: 'with the shortcut showing');
     await tester.tap(find.byType(TextField).first);
     await tester.pumpAndSettle();
     expect(search().width, 720, reason: 'in use it fills the free middle of the bar, up to 720');

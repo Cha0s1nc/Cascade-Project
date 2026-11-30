@@ -6,7 +6,6 @@
 // and hides the controls until the mouse moves.
 import 'dart:math';
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -161,11 +160,7 @@ class ArtBackground extends StatelessWidget {
           layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: song == null
               ? const SizedBox.expand()
-              : ImageFiltered(
-                  key: ValueKey(song!.id.isEmpty ? song!.title : song!.id),
-                  imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70, tileMode: TileMode.decal),
-                  child: Transform.scale(scale: 1.3, child: Cover(song!.art, image: song!.image, radius: 0)),
-                ),
+              : BlurredCover(song!.art, image: song!.image, key: ValueKey(song!.id.isEmpty ? song!.title : song!.id)),
         ),
         ColoredBox(color: K.root.withValues(alpha: dim)),
         DecoratedBox(
