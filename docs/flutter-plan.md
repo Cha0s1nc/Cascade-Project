@@ -5,6 +5,7 @@
 Decided 2026-11-03:
 
 - **What:** a Flutter Cascade for Windows, Linux and Android, in `flutter/`. The Swift app in `apple/` stays the Apple client.
+- **Changed 2026-11-29:** Flutter is also the Mac app; Swift stays on iOS and tvOS (option B in `docs/apple-flutter-plan.md`).
 - **Alongside Electron, not replacing it.** Electron stays the main desktop app with no retirement date. That means three copies of the app logic for a while (TypeScript, Swift, Dart), which is why the shared test fixtures below matter.
 - **Full parity first.** Nobody is expected to rely on the Flutter app until it does everything Electron does. Each phase still lands runnable and checked on the test devices, so problems surface as they happen, not at the end.
 
