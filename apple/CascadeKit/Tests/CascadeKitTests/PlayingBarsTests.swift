@@ -35,7 +35,8 @@ import Foundation
         let tone = (0..<4096).map { Float(sin(2 * Double.pi * 200 * Double($0) / 44_100)) * 0.5 }
         var out = SIMD8<Float>()
         for _ in 0..<20 { out = tone.withUnsafeBufferPointer { spectrum.measure($0.baseAddress!, count: $0.count) } }
-        #expect(out[0] > 0.5)
+        // About half height: a -6 dBFS tone in the -45 to 0 dB window, not pinned.
+        #expect(out[0] > 0.3 && out[0] < 0.9)
         #expect(out[PlayingBars.count - 1] < out[0])
     }
 }

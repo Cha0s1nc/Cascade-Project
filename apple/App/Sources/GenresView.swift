@@ -115,7 +115,7 @@ struct GenreDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 CxPageHeader(title: genre.name ?? "Genre", voice: albums.isEmpty ? nil : cxCount(albums.count, "album")) {
                     PillButton("Play", symbol: "play.fill", primary: true) { Task { await start(shuffled: false) } }
-                    PillButton("Shuffle", symbol: "shuffle") { Task { await start(shuffled: true) } }
+                    PillButton("Shuffle", symbol: "shuffle", expands: true) { Task { await start(shuffled: true) } }
                 } below: {}
                 .disabled(isStarting || albums.isEmpty)
                 CxSectionTitle(title: "Albums", top: 0)

@@ -40,7 +40,7 @@ struct AlbumsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 CxPageHeader(title: "Albums", voice: voice) {
                     sortMenu(chip: true)
-                    PillButton("Shuffle", symbol: "shuffle") { Task { await shuffleAlbums() } }
+                    PillButton("Shuffle", symbol: "shuffle", expands: true) { Task { await shuffleAlbums() } }
                         .disabled(items.isEmpty)
                 } below: {
                     FilterChips(filter: $prefs.filter, itemType: "MusicAlbum")

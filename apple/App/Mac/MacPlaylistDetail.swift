@@ -92,12 +92,12 @@ struct MacPlaylistDetail: View {
                        artId: playlistItem?.id ?? tracks.first?.albumId, meta: meta) {
             Group {
                 PillButton("Play", symbol: "play.fill", primary: true) { play(shuffled: false) }
-                PillButton("Shuffle", symbol: "shuffle") { play(shuffled: true) }
+                PillButton("Shuffle", symbol: "shuffle", expands: true) { play(shuffled: true) }
                 if let playlistItem { CxLikeButton(item: playlistItem) }
                 CxIconButton(symbol: "arrow.clockwise", help: "Refresh") { Task { await load() } }
                 if isReal {
-                    CxIconButton(symbol: "pencil", help: "Name, picture, description and public") { openProps() }
-                    CxIconButton(symbol: "trash", help: state.canDelete ? "Delete playlist" : "Needs delete permission") {
+                    CxIconButton(symbol: "pencil", help: "Name, picture, description and public", label: "Edit Details") { openProps() }
+                    CxIconButton(symbol: "trash", help: state.canDelete ? "Delete playlist" : "Needs delete permission", label: "Delete") {
                         confirmingDelete = true
                     }
                     .disabled(!state.canDelete)

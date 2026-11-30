@@ -16,7 +16,7 @@ extension SongsView {
                          field: Binding(get: { sortField }, set: { sortField = $0; sortDirection = $0.defaultDirection }),
                          direction: Binding(get: { sortDirection }, set: { sortDirection = $0 }), chip: true)
                 PillButton("Play", symbol: "play.fill", primary: true) { Task { await playAll(shuffled: false) } }
-                PillButton("Shuffle", symbol: "shuffle") { Task { await playAll(shuffled: true) } }
+                PillButton("Shuffle", symbol: "shuffle", expands: true) { Task { await playAll(shuffled: true) } }
             } below: {
                 FilterChips(filter: $filter, itemType: "Audio")
             }

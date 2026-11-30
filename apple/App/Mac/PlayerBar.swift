@@ -30,7 +30,7 @@ struct PlayerBar: View {
                 .frame(width: coverAside ? 0 : nil, alignment: .leading)
                 .opacity(coverAside ? 0 : 1)
                 .scaleEffect(coverAside ? 0.6 : 1, anchor: .leading)
-                .animation(.easeInOut(duration: 0.32), value: coverAside)
+                .animation(Motion.settle(Motion.slow), value: coverAside)
                 .accessibilityHidden(coverAside)
                 .accessibilityLabel("Open Now Playing")
                 // The desktop's right-click on the bar's cover: the Now Playing menu.
@@ -170,7 +170,7 @@ struct PlayerBar: View {
     /// Opens Now Playing; with the player bar staying under it, the bar closes it again.
     private func openNowPlaying() {
         guard player.item != nil else { return }
-        withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = npLayout == .bar ? !state.nowPlayingOpen : true }
+        withAnimation(Motion.nowPlaying) { state.nowPlayingOpen = npLayout == .bar ? !state.nowPlayingOpen : true }
     }
 }
 

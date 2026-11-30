@@ -18,19 +18,21 @@ final class MacNowPlayingUI {
     /// player bar stays (bar, the default, as the Penpot Mac board) or the controls move
     /// under the art over the whole window (under). Flutter's Focus is not built here
     /// yet; a stored "focus" reads as bar.
-    enum Layout: String { case bar, under }
+    enum Layout: String { case bar, under, focus }
     static let layoutKey = "cascade.nowPlayingLayout"
+    /// Player bar stays: hide the window's title bar (search, devices, theme) while Now Playing is open.
+    static let hidesTitleBarKey = "cascade.npHidesTitleBar"
 
     /// Opens Now Playing on a panel, or closes it if that panel is already showing
     /// (Flutter's np.show): the player bar's Lyrics and Queue buttons.
     func show(_ panel: RightPanel, state: AppState) {
         guard state.player?.item != nil else { return }
         if state.nowPlayingOpen && rightPanel == panel {
-            withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = false }
+            withAnimation(Motion.nowPlaying) { state.nowPlayingOpen = false }
             return
         }
-        withAnimation(.easeInOut(duration: 0.3)) { rightPanel = panel }
-        if !state.nowPlayingOpen { withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = true } }
+        withAnimation(Motion.outCubic(Motion.slow)) { rightPanel = panel }
+        if !state.nowPlayingOpen { withAnimation(Motion.nowPlaying) { state.nowPlayingOpen = true } }
     }
     var sidePanelOpen = false
 
@@ -43,15 +45,15 @@ final class MacNowPlayingUI {
     /// on its own otherwise (Flutter's openStyleMenu).
     func editStyle(_ tab: StyleTab, state: AppState) {
         guard state.player?.item != nil else { standaloneStyle = tab; return }
-        withAnimation(.easeInOut(duration: 0.3)) {
+        withAnimation(Motion.editor(Motion.slow)) {
             editing = tab
             rightPanel = .lyrics
         }
-        if !state.nowPlayingOpen { withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = true } }
+        if !state.nowPlayingOpen { withAnimation(Motion.nowPlaying) { state.nowPlayingOpen = true } }
     }
 
     func stopEditing() {
-        withAnimation(.easeInOut(duration: 0.3)) { editing = nil }
+        withAnimation(Motion.editor(Motion.base)) { editing = nil }
     }
     /// The playing song's favorite as toggled here, until the next song: the player bar, the
     /// overlay and their menus share it, so a heart toggled in one is right in the others.

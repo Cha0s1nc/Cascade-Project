@@ -292,7 +292,7 @@ private struct HomeCard: View {
                             Task { await state.player?.play(played, startIndex: 0) }
                         }
                     }
-                    PillButton("Shuffle", symbol: "shuffle") {
+                    PillButton("Shuffle", symbol: "shuffle", expands: true) {
                         guard let player else { return }
                         if !player.shuffle { player.toggleShuffle() }
                         if mode == .last { Task { await player.play(played, startIndex: 0) } }

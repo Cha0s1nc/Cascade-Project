@@ -39,7 +39,7 @@ struct ArtistDetailView: View {
                     PillButton("Play", symbol: "play.fill", primary: true) {
                         Task { await state.player?.play(await allSongs(), startIndex: 0) }
                     }
-                    PillButton("Shuffle", symbol: "shuffle") { Task { await playShuffled(await allSongs(), on: state.player) } }
+                    PillButton("Shuffle", symbol: "shuffle", expands: true) { Task { await playShuffled(await allSongs(), on: state.player) } }
                     CxLikeButton(item: artist)
                 }
                 VStack(alignment: .leading, spacing: 0) {

@@ -11,7 +11,9 @@ import CascadeKit
 /// restored queue (nothing plays; it does save the queue as the last one). open: opens the overlay. lyrics, queue: the right
 /// half. side: the side lyrics panel. light, dark: the mode. art: album-art accent on. idle:
 /// no-op placeholder to read as "leave it". theme: nothing (the popover needs a click). style: the
-/// Style menu on its Lyrics tab (beside the lyrics with a song, as a sheet without one).
+/// Style menu on its Lyrics tab (beside the lyrics with a song, as a sheet without one); stylePresets: on
+/// Presets. sweep: 300 Line gap changes through the knob path at 60 a second, printing how long they took
+/// (`[sweep] ... took`); still: the same wait with no change, the baseline. How the Style menu lag was measured.
 @MainActor
 enum NowPlayingDebug {
     static func run(_ state: AppState) async {
@@ -38,6 +40,22 @@ enum NowPlayingDebug {
             case "art": MacTheme.shared.settings.albumArt = true
             case "history": ui.historyOpen = true
             case "style": ui.editStyle(.lyrics, state: state)
+            case "stylePresets": ui.editStyle(.presets, state: state)
+            case "sweep", "still":
+                // still: the same wait with nothing changed, the baseline to compare a sweep with.
+                let moves = step == "sweep"
+                // A slider drag's worth of knob changes (300 at 60 a second, as a drag sends them),
+                // then how long they really took: a busy main thread stretches the 5 s.
+                let tuning = StyleTuning.shared
+                let saved = tuning.values.lineGap
+                let clock = ContinuousClock()
+                let started = clock.now
+                for i in 0..<300 {
+                    if moves { tuning.setFromKnob(\.lineGap, 6 + Double(i % 60) * 0.3) }
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+                tuning.values.lineGap = saved
+                FileHandle.standardError.write(Data("[\(step)] 300 knob changes took \(started.duration(to: clock.now)) (4.8 s if nothing waited)\n".utf8))
             default: break
             }
             try? await Task.sleep(for: .milliseconds(400))

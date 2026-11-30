@@ -38,7 +38,7 @@ struct AlbumDetailView: View {
                         Task { await state.player?.play(tracks, startIndex: 0) }
                     }
                     .disabled(tracks.isEmpty)
-                    PillButton("Shuffle", symbol: "shuffle") { Task { await playShuffled(tracks, on: state.player) } }
+                    PillButton("Shuffle", symbol: "shuffle", expands: true) { Task { await playShuffled(tracks, on: state.player) } }
                         .disabled(tracks.isEmpty)
                     CxLikeButton(item: album)
                     CxIconButton(symbol: "text.badge.plus", help: "Add to Playlist") { addingToPlaylist = true }

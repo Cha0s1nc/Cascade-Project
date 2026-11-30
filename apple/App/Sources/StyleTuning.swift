@@ -219,7 +219,23 @@ final class StyleTuning {
 
     private static let storeKey = "cascade.styleTuning"
 
-    var values: Values { didSet { if !layering { save() } } }
+    var values: Values {
+        didSet {
+            if !layering { save() }
+            if !fromKnob { revision += 1 }
+        }
+    }
+    /// Bumped by every change but a knob row's own, so the Mac's knob rows (which keep their own
+    /// number and do not watch `values`, see ThemePanel's KnobRow) read theirs again.
+    private(set) var revision = 0
+    @ObservationIgnored private var fromKnob = false
+
+    /// A knob row's write: the row already shows it, so no `revision` for every row to re-read.
+    func setFromKnob(_ path: WritableKeyPath<Values, Double>, _ x: Double) {
+        fromKnob = true
+        values[keyPath: path] = x
+        fromKnob = false
+    }
 
     /// The server's lyrics look (CascadeKit's ServerStyle), layered over the
     /// stored changes by applyServerStyle and never saved into them.

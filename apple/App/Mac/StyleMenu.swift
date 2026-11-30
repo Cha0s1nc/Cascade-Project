@@ -28,17 +28,18 @@ struct StyleMenu: View {
     var onClose: (() -> Void)?
     @AppStorage(MacNowPlayingUI.layoutKey) private var npLayout = MacNowPlayingUI.Layout.bar
     @AppStorage("cascade.showArtStack") private var showArtStack = true
+    @AppStorage(MacNowPlayingUI.hidesTitleBarKey) private var npHidesTitleBar = true
     @AppStorage(MacZoom.key) private var zoom = 1.0
+    @AppStorage(GlassButtonStyle.key) private var buttonStyle = GlassButtonStyle.overlay
+    @AppStorage("cascade.compactTitleBar") private var compactTitleBar = true
     @Environment(AppState.self) private var state
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Picker("Tab", selection: $tab) {
-                    ForEach(StyleTab.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                // Not a segmented Picker: AppKit's won't shrink below its widest label, so it ran
+                // past both edges of the 380-460 pt column beside the lyrics.
+                PillTabs(items: StyleTab.allCases, selection: $tab, title: \.title)
                 if let onClose {
                     Button(action: onClose) { Image(systemName: "xmark") }
                         .buttonStyle(.hover)
@@ -55,7 +56,7 @@ struct StyleMenu: View {
                     .padding(.horizontal, 20).padding(.bottom, 4)
             }
             Form { content }
-                .formStyle(.grouped)
+                .formStyle(CxFormStyle())
                 .scrollContentBackground(.hidden)
                 .id(tab)
         }
@@ -68,6 +69,19 @@ struct StyleMenu: View {
             ThemeColorSections()
             Section("Font") { ThemeFontPicker() }
             Section {
+                Picker("Buttons", selection: $buttonStyle) {
+                    ForEach(GlassButtonStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Text("How page buttons show their names: over their neighbors, making room, or always")
+            }
+            Section {
+                Toggle("Compact title bar", isOn: $compactTitleBar)
+            } footer: {
+                Text("One short row with the window buttons in it, as on the desktop app")
+            }
+            Section {
                 Picker("Interface size", selection: $zoom) {
                     ForEach(MacZoom.steps, id: \.self) { Text("\(Int((($0) * 100).rounded()))%").tag($0) }
                 }
@@ -79,9 +93,13 @@ struct StyleMenu: View {
                 Picker("Layout", selection: $npLayout) {
                     Text("Player bar stays").tag(MacNowPlayingUI.Layout.bar)
                     Text("Controls under the art").tag(MacNowPlayingUI.Layout.under)
+                    Text("Focus").tag(MacNowPlayingUI.Layout.focus)
                 }
                 // Flutter's key and wording, so the apps share it.
                 Toggle("Show what's next behind the art", isOn: $showArtStack)
+                if npLayout == .bar {
+                    Toggle("Hide the title bar", isOn: $npHidesTitleBar)
+                }
             }
             NowPlayingBackgroundSection()
         case .lyrics:

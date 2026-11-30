@@ -29,6 +29,15 @@ struct ItemDestination: View {
 }
 
 extension View {
+    /// On the Mac, TabStack draws its own flat Back in place of the system's glass one.
+    @ViewBuilder func macBackHidden() -> some View {
+        #if os(macOS)
+        navigationBarBackButtonHidden(true)
+        #else
+        self
+        #endif
+    }
+
     /// Every tab's stack routes the same way, declared once at its root.
     ///
     /// Each screen used to push its own detail with
@@ -36,9 +45,9 @@ extension View {
     /// album the same way from inside that. Stacked like that, SwiftUI could
     /// show two back buttons. Values and one destination per type cannot.
     func appNavigation() -> some View {
-        navigationDestination(for: JfItem.self) { ItemDestination(item: $0).cxPageBackground() }
+        navigationDestination(for: JfItem.self) { ItemDestination(item: $0).cxPageBackground().macBackHidden() }
             .navigationDestination(for: AppRoute.self) { route in
-                routeView(route).cxPageBackground()
+                routeView(route).cxPageBackground().macBackHidden()
             }
     }
 

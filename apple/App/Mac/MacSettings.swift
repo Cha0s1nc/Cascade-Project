@@ -78,11 +78,7 @@ struct MacSettingsView: View {
     }
 
     @SceneStorage("mac.settingsTab") private var tab: Tab = .library
-    @FocusState private var tabsFocused: Bool
-    @State private var hovered: Tab?
     @State private var width: CGFloat = 0
-    @Namespace private var pill
-    @Environment(\.uiScale) private var zoom
 
     /// Personality v1, as Flutter's SettingsPanel: the tabs in a pill track whose accent pill
     /// slides to the chosen one, then the tab's grouped settings at most 760 pt wide, on the
@@ -119,22 +115,42 @@ struct MacSettingsView: View {
         }
     }
 
-    /// Arrow keys move between tabs while the strip has focus, as the desktop's
-    /// tab list does; Command-1 to 6 jump straight to one.
     private var tabBar: some View {
+        PillTabs(items: Tab.allCases, selection: $tab, title: \.title, symbol: \.symbol, commandNumbers: true)
+            .padding(.top, 22).padding(.bottom, 12)
+    }
+}
+
+/// Flutter's PillTabs (controls.dart): the tabs in a pill track whose accent pill slides to the
+/// chosen one. Settings' tab strip and the Style menu's. Arrow keys move between tabs while the
+/// strip has focus, as the desktop's tab list does; with `commandNumbers`, Command-1 to 9 jump
+/// straight to one. Labels shrink rather than run past a narrow column (Flutter's FittedBox).
+struct PillTabs<Item: Hashable>: View {
+    let items: [Item]
+    @Binding var selection: Item
+    let title: (Item) -> String
+    var symbol: ((Item) -> String)? = nil
+    var commandNumbers = false
+    @FocusState private var focused: Bool
+    @State private var hovered: Item?
+    @Namespace private var pill
+    @Environment(\.uiScale) private var zoom
+
+    var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(Tab.allCases.enumerated()), id: \.element) { index, item in
-                let on = tab == item
+            ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                let on = selection == item
                 Button {
-                    withAnimation(.spring(duration: 0.35, bounce: 0.15)) { tab = item }
-                    tabsFocused = true
+                    withAnimation(Motion.settle(Motion.slow)) { selection = item }
+                    focused = true
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: item.symbol).font(.system(size: 12 * zoom, weight: .semibold))
-                        Text(item.title).font(.cxBody(12.5 * zoom, .semibold))
+                        if let symbol { Image(systemName: symbol(item)).font(.system(size: 12 * zoom, weight: .semibold)) }
+                        Text(title(item)).font(.cxBody(12.5 * zoom, .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .foregroundStyle(on ? Cx.ink : hovered == item ? Cx.text : Cx.text2)
-                    .padding(.horizontal, 14 * zoom).padding(.vertical, 6 * zoom)
+                    .padding(.horizontal, (symbol == nil ? 10 : 14) * zoom).padding(.vertical, 6 * zoom)
                     .background {
                         if on {
                             Capsule().fill(Cx.accent)
@@ -146,27 +162,25 @@ struct MacSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { hovered = $0 ? item : (hovered == item ? nil : hovered) }
-                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                .accessibilityLabel(item.title)
+                .keyboardShortcut(commandNumbers && index < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command) : nil)
+                .accessibilityLabel(title(item))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(3)
         .background(Cx.surface, in: Capsule())
         .overlay(Capsule().strokeBorder(Cx.line))
-        .padding(.top, 22).padding(.bottom, 12)
         .frame(maxWidth: .infinity)
         .focusable()
-        .focused($tabsFocused)
+        .focused($focused)
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) { move(-1) }
         .onKeyPress(.rightArrow) { move(1) }
     }
 
     private func move(_ delta: Int) -> KeyPress.Result {
-        let all = Tab.allCases
-        guard let i = all.firstIndex(of: tab) else { return .ignored }
-        withAnimation(.spring(duration: 0.35, bounce: 0.15)) { tab = all[(i + delta + all.count) % all.count] }
+        guard let i = items.firstIndex(of: selection) else { return .ignored }
+        withAnimation(Motion.settle(Motion.slow)) { selection = items[(i + delta + items.count) % items.count] }
         return .handled
     }
 }

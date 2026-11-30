@@ -337,6 +337,16 @@ struct TabStack<Content: View>: View {
                 .appNavigation()
                 .cxPageBackground()
         }
+        #if os(macOS)
+        // On the stack, not a page, so it outlives the page it pops. The system Back is
+        // hidden on pushed pages (appNavigation) since its glass bubble can't be turned off.
+        .toolbar {
+            if !path.isEmpty {
+                FlatToolbarButton(symbol: "chevron.left", help: "Back",
+                                  shortcut: KeyboardShortcut("[", modifiers: .command)) { path.removeLast() }
+            }
+        }
+        #endif
         .environment(\.openItem) { path.append($0) }
         .onAppear { shown = true; take() }
         .onChange(of: opening?.wrappedValue) { if shown { take() } }
@@ -385,7 +395,7 @@ struct ArtistLink: View {
         let (show, push) = (showLibraryItem, openItem)
         Task { @MainActor in
             guard let artist = try? await client.item(id: id) else { return }
-            if state.nowPlayingOpen { withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = false } }
+            if state.nowPlayingOpen { withAnimation(Motion.nowPlaying) { state.nowPlayingOpen = false } }
             if let show { show(artist) } else { push?(artist) }
         }
     }

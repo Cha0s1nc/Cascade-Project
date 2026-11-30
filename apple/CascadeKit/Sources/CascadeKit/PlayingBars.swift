@@ -1,9 +1,9 @@
 import Foundation
 
 /// The playing-row bars, from real audio: the desktop's eqLevels (src/core/eq.ts) and the
-/// Web Audio analyser it reads (fftSize 64, Blackman window, 0.75 smoothing, -100 to -30 dB
-/// as 0 to 255), so both apps' bars move the same way. TapContext runs the spectrum on the
-/// audio thread, so nothing here allocates.
+/// Web Audio analyser it reads (fftSize 64, Blackman window), with its own smoothing and dB
+/// window (BarSpectrum). TapContext runs the spectrum on the audio thread, so nothing here
+/// allocates.
 public enum PlayingBars {
     public static let count = 7
     /// A dead-flat bar reads as broken, not quiet.
@@ -36,6 +36,11 @@ public enum PlayingBars {
 /// Built once per tap; `measure` is called from the audio thread.
 final class BarSpectrum {
     static let size = 64
+    /// The dB window drawn as an empty to a full bar. The analyser's -100 to -30 had the bars
+    /// pinned to the top over 90% of the time on real tracks, since music's 64-point bins sit
+    /// near -20 dB. This one keeps the active bars around a quarter high, kicks near two thirds.
+    static let floorDb: Float = -45
+    static let topDb: Float = 0
     private let window = UnsafeMutablePointer<Float>.allocate(capacity: size)
     private let cosines = UnsafeMutablePointer<Float>.allocate(capacity: size * size / 2)
     private let sines = UnsafeMutablePointer<Float>.allocate(capacity: size * size / 2)
@@ -81,7 +86,7 @@ final class BarSpectrum {
             // where the analyser's even 0.75 lagged both ways and read as sluggish.
             smoothed[k] = magnitude > smoothed[k] ? magnitude : 0.45 * smoothed[k] + 0.55 * magnitude
             let db = 20 * log10(max(smoothed[k], 1e-10))
-            bytes[k] = min(255, max(0, (db + 100) / 70 * 255))
+            bytes[k] = min(255, max(0, (db - Self.floorDb) / (Self.topDb - Self.floorDb) * 255))
         }
         return PlayingBars.levels(UnsafeBufferPointer(start: bytes, count: n / 2))
     }

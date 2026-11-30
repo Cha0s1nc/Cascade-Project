@@ -313,7 +313,7 @@ struct NowPlayingView: View {
             let idle = controlsWake == 0 ? t.controlsIdleSeconds : t.controlsWokenIdleSeconds
             try? await Task.sleep(for: .seconds(idle))
             guard !Task.isCancelled, lyricsShowing else { return }
-            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = true }
+            withAnimation(.linear(duration: Motion.long)) { controlsHidden = true }
         }
         .onAppear(perform: updateRouteName)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
@@ -684,7 +684,7 @@ struct NowPlayingView: View {
     /// Where the controls went: one centred button that brings them back.
     private var showControlsButton: some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.35)) { controlsHidden = false }
+            withAnimation(.linear(duration: Motion.long)) { controlsHidden = false }
             controlsWake += 1
         } label: {
             Image(systemName: "chevron.compact.up")

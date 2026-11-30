@@ -204,17 +204,13 @@ struct NowPlayingBackgroundSection: View {
 
 /// Every lyric knob (StyleTuning, which keeps the desktop's lyric-style.ts keys), by section,
 /// with a reset for each and one for all. The first page of presets is the iOS sheet's.
+///
+/// Nothing here but the preset pickers and the reset buttons watches `values`: when this list
+/// did, one knob tick redrew it and SwiftUI measured all 39 sliders again, which was most of the
+/// Style menu's lag (a sweep of 300 ticks: 25 s with the list, 15 s without, in a debug build).
+/// The rows keep their own number and hear about other changes through `revision`.
 struct LyricKnobSections: View {
     @Bindable private var tuning = StyleTuning.shared
-
-    /// A debug build, or the `.cascade-debug` sentinel: nobody else bakes defaults.
-    private static let canBake: Bool = {
-        #if DEBUG
-        true
-        #else
-        DebugPanel.sentinelExists()
-        #endif
-    }()
 
     private var sections: [String] {
         StyleTuning.knobs.map(\.section).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
@@ -225,7 +221,7 @@ struct LyricKnobSections: View {
         Group {
             ForEach(StyleTuning.presetGroups) { group in
                 Section {
-                    presetPicker(group)
+                    PresetPicker(group: group)
                 } header: {
                     Text(group.title)
                 } footer: {
@@ -237,26 +233,21 @@ struct LyricKnobSections: View {
                     ForEach(StyleTuning.knobs.filter { $0.section == section }, id: \.key) { KnobRow(knob: $0) }
                 }
             }
-            Section {
-                Button("Reset all lyric settings", role: .destructive) { tuning.values = .init() }
-                    .disabled(tuning.changes.isEmpty)
-                // For `npm run tuning -- bake`, which writes it into tuning-defaults.json.
-                if Self.canBake {
-                    Button("Copy Changes for npm run tuning") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(tuning.bakeText, forType: .string)
-                    }
-                    .disabled(tuning.changes.isEmpty)
-                }
-            }
+            Section { ResetAllRows() }
         }
         .disabled(tuning.lyricsLocked)
     }
+}
 
-    /// The group's choices, plus Custom while its knobs match none.
-    private func presetPicker(_ group: StyleTuning.PresetGroup) -> some View {
+/// A group's presets, plus Custom while its knobs match none. Its own view, so only it follows
+/// every knob change.
+private struct PresetPicker: View {
+    let group: StyleTuning.PresetGroup
+    @Bindable private var tuning = StyleTuning.shared
+
+    var body: some View {
         let current = tuning.preset(in: group)?.name ?? "Custom"
-        return Picker(group.title, selection: Binding(
+        Picker(group.title, selection: Binding(
             get: { current },
             set: { name in
                 if let preset = group.presets.first(where: { $0.name == name }) { tuning.apply(preset) }
@@ -269,38 +260,102 @@ struct LyricKnobSections: View {
     }
 }
 
-/// One knob: its value (accented once changed) over a slider, and a button that puts it back.
-private struct KnobRow: View {
-    let knob: StyleTuning.Knob
+private struct ResetAllRows: View {
     @Bindable private var tuning = StyleTuning.shared
 
+    /// A debug build, or the `.cascade-debug` sentinel: nobody else bakes defaults.
+    private static let canBake: Bool = {
+        #if DEBUG
+        true
+        #else
+        DebugPanel.sentinelExists()
+        #endif
+    }()
+
     var body: some View {
-        let value = tuning.values[keyPath: knob.path]
+        Button("Reset all lyric settings", role: .destructive) { tuning.values = .init() }
+            .disabled(tuning.changes.isEmpty)
+        // For `npm run tuning -- bake`, which writes it into tuning-defaults.json.
+        if Self.canBake {
+            Button("Copy Changes for npm run tuning") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(tuning.bakeText, forType: .string)
+            }
+            .disabled(tuning.changes.isEmpty)
+        }
+    }
+}
+
+/// One knob: its value (accented once changed) over a slider, and a button that puts it back.
+///
+/// The row keeps its own number and never reads `values` in its body, so a tick redraws this row
+/// alone. A drag reaches StyleTuning at most every 1/20 s, since each write re-lays out every
+/// lyric line beside the menu and saves to UserDefaults; the last position always lands. A change
+/// from anywhere else (a preset, Reset all, the server's style) bumps `revision`, which the row
+/// does watch, and it reads its number again.
+private struct KnobRow: View {
+    let knob: StyleTuning.Knob
+    @State private var value: Double
+    @State private var lastPush = Date.distantPast
+    @State private var pending: Task<Void, Never>?
+
+    init(knob: StyleTuning.Knob) {
+        self.knob = knob
+        _value = State(initialValue: StyleTuning.shared.values[keyPath: knob.path])
+    }
+
+    var body: some View {
         let standard = StyleTuning.Values()[keyPath: knob.path]
         let changed = value != standard
+        let digits = knob.step < 0.01 ? 3 : knob.step < 1 ? 2 : 0
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(knob.label)
                 Spacer()
-                Text(value, format: .number.precision(.fractionLength(knob.step < 0.01 ? 3 : knob.step < 1 ? 2 : 0)))
+                Text(value, format: .number.precision(.fractionLength(digits)))
                     .monospacedDigit()
                     .foregroundStyle(changed ? MacTheme.shared.accent : .secondary)
                 Button {
-                    tuning.values[keyPath: knob.path] = standard
+                    commit(standard)
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }
                 .buttonStyle(.borderless)
                 .opacity(changed ? 1 : 0)
                 .disabled(!changed)
-                .help("Reset to \(standard.formatted(.number.precision(.fractionLength(knob.step < 0.01 ? 3 : knob.step < 1 ? 2 : 0))))")
+                .help("Reset to \(standard.formatted(.number.precision(.fractionLength(digits))))")
                 .accessibilityLabel("Reset \(knob.label)")
             }
             .scaledFont(.subheadline)
-            Slider(value: $tuning.values[dynamicMember: knob.path], in: knob.range, step: knob.step)
+            Slider(value: Binding(get: { value }, set: { value = $0; push($0) }), in: knob.range, step: knob.step) { editing in
+                // The last position of a drag, even if it landed inside the 1/20 s wait.
+                if !editing { commit(value) }
+            }
+            // Without it AppKit keeps room for a label that is not there, and the slider sat indented.
+            .labelsHidden()
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { tuning.values[keyPath: knob.path] = standard }
+        .onTapGesture(count: 2) { commit(standard) }
+        .onChange(of: StyleTuning.shared.revision) { value = StyleTuning.shared.values[keyPath: knob.path] }
+    }
+
+    private func commit(_ x: Double) {
+        pending?.cancel()
+        pending = nil
+        lastPush = .now
+        value = x
+        StyleTuning.shared.setFromKnob(knob.path, x)
+    }
+
+    /// ponytail: a fixed 20 Hz cap, not a measured budget. Raise it if the preview looks steppy.
+    private func push(_ x: Double) {
+        pending?.cancel()
+        let wait = 0.05 - Date.now.timeIntervalSince(lastPush)
+        if wait <= 0 { commit(x); return }
+        pending = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(wait))
+            if !Task.isCancelled { commit(x) }
+        }
     }
 }
 

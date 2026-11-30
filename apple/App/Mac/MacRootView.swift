@@ -22,6 +22,8 @@ struct MacRootView: View {
     @AppStorage(MacNowPlayingUI.layoutKey) private var npLayout = MacNowPlayingUI.Layout.bar
     /// Flutter's sidebarMode: open, a rail that slides out under the pointer, or icons only.
     @AppStorage("cascade.sidebarMode") private var sidebarMode = SidebarMode.expanded
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("cascade.compactTitleBar") private var compactTitleBar = true
     @State private var railOut = false
     @State private var bodyWidth: CGFloat = 1100
     /// Away from Home, search waits as a pill until clicked or Command-K (the desktop's tucked search).
@@ -81,13 +83,9 @@ struct MacRootView: View {
             // No bar of its own: the page and its wash run up under it, as the desktop's
             // title bar sits on the page.
             .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-            .background(SeeThroughTitlebar())
+            .background(SeeThroughTitlebar(compact: compactTitleBar))
             .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    Button { cycleSidebar() } label: { Image(systemName: "sidebar.left") }
-                        .help(sidebarMode.nextHelp)
-                        .accessibilityLabel(sidebarMode.nextHelp)
-                }
+                FlatToolbarButton(symbol: "sidebar.left", help: sidebarMode.nextHelp, action: cycleSidebar)
                 ToolbarItem(placement: .primaryAction) {
                     // Offline, it opens Downloads; Waterfall and other devices
                     // both need the server.
@@ -155,15 +153,15 @@ struct MacRootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: state.restoreOffer?.id)
-        // A short crossfade between sidebar sections and in and out of search, where the
-        // page used to swap in a single frame.
-        .animation(.easeOut(duration: 0.18), value: section)
-        .animation(.easeOut(duration: 0.18), value: isSearching)
+        // Flutter's fade through between sidebar sections and in and out of search
+        // (Motion.page), where the page used to swap in a single frame.
+        .animation(Motion.settle(Motion.slow), value: section)
+        .animation(Motion.settle(Motion.slow), value: isSearching)
         .overlay {
             // Full-window layers over the split view and the player bar: Now Playing, then a
             // video above everything.
             // Controls under the art: Now Playing takes the whole window, player bar included.
-            if npLayout == .under { NowPlayingOverlay(bar: false) }
+            if npLayout != .bar { NowPlayingOverlay(bar: false) }
             MacVideoHost()
         }
         // A message from the server's admin, over all of it.
@@ -274,7 +272,7 @@ struct MacRootView: View {
                 if isSearching {
                     TabStack { SearchResultsView(query: query).navigationTitle("Search") }
                         .id("search")
-                        .transition(.opacity)
+                        .transition(Motion.page(reduceMotion: reduceMotion))
                 } else {
                     // Only the target section's stack sees the item. The section is
                     // scene storage, which can update a beat after the item: the
@@ -287,7 +285,7 @@ struct MacRootView: View {
                             section.root.id(state.libraryRevision)
                         }
                         .id(section)
-                        .transition(.opacity)
+                        .transition(Motion.page(reduceMotion: reduceMotion))
                 }
     }
 
@@ -532,20 +530,74 @@ enum SidebarMode: String {
     }
 }
 
+/// A title-bar icon button drawn flat with the app's hover, as the desktop's title bar draws
+/// them, instead of in a macOS 26 glass bubble that merged with its neighbor into a pill.
+/// TabStack's Back uses it too, in place of the system one (hidden on pushed pages).
+struct FlatToolbarButton: ToolbarContent {
+    let symbol: String
+    let help: String
+    var shortcut: KeyboardShortcut? = nil
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        if #available(macOS 26, *) {
+            item.sharedBackgroundVisibility(.hidden)
+        } else {
+            item
+        }
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Button(action: action) {
+                Image(systemName: symbol).font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Cx.text2).frame(width: 24, height: 22)
+            }
+            .buttonStyle(.hover)
+            .keyboardShortcut(shortcut)
+            .help(help)
+            .accessibilityLabel(help)
+        }
+    }
+}
+
 /// The title bar drew a band of the window's color with a separator under it, so the page,
 /// its wash and the sidebar stopped short of the top. SwiftUI's toolbar background setting
 /// leaves both, so the window is told directly.
+///
+/// Compact is the desktop's slimmer bar (Electron hides the system title bar and draws a 38 px one
+/// with the traffic lights inside it): the same toolbar in one short row instead of the taller
+/// standard one. Style menu > Appearance > Compact title bar.
 private struct SeeThroughTitlebar: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Probe() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    var compact: Bool
+
+    func makeNSView(context: Context) -> NSView { Probe(compact: compact) }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard let probe = nsView as? Probe else { return }
+        probe.compact = compact
+        probe.apply()
+    }
 
     final class Probe: NSView {
+        var compact: Bool
+        init(compact: Bool) {
+            self.compact = compact
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { fatalError("not used") }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            apply()
+        }
+
+        func apply() {
             guard let window else { return }
             window.styleMask.insert(.fullSizeContentView)
             window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = .none
+            let style: NSWindow.ToolbarStyle = compact ? .unifiedCompact : .unified
+            if window.toolbarStyle != style { window.toolbarStyle = style }
         }
     }
 }

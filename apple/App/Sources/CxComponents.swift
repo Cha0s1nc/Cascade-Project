@@ -100,32 +100,76 @@ struct PillButton: View {
     var primary = false
     /// Stretch to the width offered: the phone's Play and Shuffle share a row.
     var wide = false
+    /// On the Mac, a glass circle whose label opens under the pointer (the desktop's .gbtn), as
+    /// Shuffle is there. Play (primary) is always a glass button there, open.
+    var expands = false
     let action: () -> Void
     @State private var hovering = false
 
-    init(_ title: String, symbol: String? = nil, primary: Bool = false, wide: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String? = nil, primary: Bool = false, wide: Bool = false, expands: Bool = false,
+         action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.primary = primary
         self.wide = wide
+        self.expands = expands
         self.action = action
     }
 
     var body: some View {
-        Button(action: action) {
-            Group {
-                if let symbol { Label(title, systemImage: symbol) } else { Text(title) }
+        #if os(macOS)
+        if let symbol, !wide, primary || expands {
+            // Too narrow for Play's label, it is a glass circle like the rest.
+            ViewThatFits(in: .horizontal) {
+                GlassButton(title: title, symbol: symbol, primary: primary, action: action)
+                GlassButton(title: title, symbol: symbol, primary: primary, iconOnly: true, action: action)
             }
-                .cx(.strong)
-                .foregroundStyle(primary ? Cx.ink : Cx.text)
-                .padding(.horizontal, 16).padding(.vertical, wide ? 14 : 9)
-                .frame(maxWidth: wide ? .infinity : nil)
-                .background(primary ? Cx.accent : hovering ? Cx.hover : Cx.surface2, in: Capsule())
-                .brightness(primary && hovering ? 0.06 : 0)
-                .contentShape(Capsule())
+        } else {
+            plain
+        }
+        #else
+        plain
+        #endif
+    }
+
+    private var plain: some View {
+        Button(action: action) {
+            // Too narrow for the label (a small window, a big zoom), a button with an icon turns
+            // into a round icon button, as a card's play button, instead of wrapping its word.
+            if let symbol {
+                ViewThatFits(in: .horizontal) {
+                    pill(Label(title, systemImage: symbol))
+                    Image(systemName: symbol)
+                        .cx(.strong)
+                        .foregroundStyle(primary ? Cx.ink : Cx.text)
+                        .frame(width: 38, height: 38)
+                        .background(fill, in: Circle())
+                        .brightness(primary && hovering ? 0.06 : 0)
+                        .contentShape(Circle())
+                }
+            } else {
+                pill(Text(title))
+            }
         }
         .buttonStyle(.plain)
         .cxHover { hovering = $0 }
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
+    private var fill: Color { primary ? Cx.accent : hovering ? Cx.hover : Cx.surface2 }
+
+    private func pill(_ label: some View) -> some View {
+        label
+            .cx(.strong)
+            .lineLimit(1)
+            .fixedSize(horizontal: !wide, vertical: false)
+            .foregroundStyle(primary ? Cx.ink : Cx.text)
+            .padding(.horizontal, 16).padding(.vertical, wide ? 14 : 9)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .background(fill, in: Capsule())
+            .brightness(primary && hovering ? 0.06 : 0)
+            .contentShape(Capsule())
     }
 }
 
@@ -134,11 +178,18 @@ struct CxIconButton: View {
     let symbol: String
     let help: String
     var tint: Color?
+    /// The Mac's opened label, when `help` is too long to read as one.
+    var label: String? = nil
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.uiScale) private var zoom
 
     var body: some View {
+        #if os(macOS)
+        // The desktop's header icons are glass buttons too, their label opening on hover.
+        GlassButton(title: label ?? help, symbol: symbol, tint: tint, action: action)
+            .help(help)
+        #else
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16 * zoom, weight: .medium))
@@ -151,6 +202,7 @@ struct CxIconButton: View {
         .cxHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)
+        #endif
     }
 }
 

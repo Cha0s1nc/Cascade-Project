@@ -373,13 +373,63 @@ struct CxFormStyle: FormStyle {
         .tint(nil)
     }
 
-    private func sections(_ configuration: Configuration) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(sections: configuration.content) { section in
-                CxFormSection(section: section)
+    /// Lazy when it scrolls: a plain VStack laid every row out again whenever anything in the
+    /// window moved, and the Style menu's 39 sliders are AppKit controls that get measured
+    /// afresh each time. That was most of the menu's lag beside the live lyrics.
+    @ViewBuilder private func sections(_ configuration: Configuration) -> some View {
+        if scrolls {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                ForEach(sections: configuration.content) { section in
+                    CxFormSection(section: section)
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(sections: configuration.content) { section in
+                    CxFormSection(section: section)
+                }
             }
         }
     }
+}
+
+/// The desktop's tooltip (#tooltip in controls.css): a small pill in surface 2 with a hairline
+/// border, shown the moment the pointer arrives rather than after macOS's delay, and faded in
+/// over 0.12 s. Above its host, not below as on the desktop: a later row or section draws over
+/// anything that hangs below, and nothing here can lift it out.
+struct CxTip: ViewModifier {
+    let text: String
+    @State private var shown = false
+    @Environment(\.uiScale) private var zoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onHover { shown = $0 }
+            .overlay(alignment: .top) {
+                Text(text)
+                    .font(.cxBody(11 * zoom, .medium))
+                    .foregroundStyle(Cx.text)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Cx.surface2, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Cx.line))
+                    .shadow(color: .black.opacity(0.4), radius: 7, y: 4)
+                    .alignmentGuide(.top) { $0[.bottom] + 6 }
+                    .opacity(shown ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shown)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .zIndex(shown ? 10 : 0)
+            .accessibilityHint(text)
+    }
+}
+
+extension View {
+    func cxTip(_ text: String) -> some View { modifier(CxTip(text: text)) }
 }
 
 /// A text field inline in a settings row, as System Settings draws one: the label at the

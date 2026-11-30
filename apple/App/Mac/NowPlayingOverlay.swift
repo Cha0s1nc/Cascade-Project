@@ -30,8 +30,9 @@ struct NowPlayingOverlay: View {
                 }
             }
         }
-        // In the window body, it slides up from behind the player bar rather than over it.
-        .clipped()
+        // In the window body, it slides up from behind the player bar rather than over it. Only
+        // the bottom edge clips: with the title bar hidden the background runs up under it.
+        .clipShape(OpenTop())
         .translationHost(ui.translator)
         #if DEBUG
         .task { await NowPlayingDebug.run(state) }
@@ -62,7 +63,7 @@ struct NowPlayingOverlay: View {
         .sheet(isPresented: Binding(get: { ui.linkingSpotify }, set: { ui.linkingSpotify = $0 })) {
             if let track = state.player?.item { SpotifyLinkSheet(track: track).environment(state) }
         }
-        .animation(.easeInOut(duration: 0.38), value: state.nowPlayingOpen)
+        .animation(Motion.nowPlaying, value: state.nowPlayingOpen)
     }
 
     private func syncTranslator() {
@@ -87,17 +88,13 @@ private struct OverlayContent: View {
     /// every track change.
     @State private var playedOverride: Bool?
     @State private var addingToPlaylist = false
-    /// The controls fold away after 3 s without a sign of life, while something is playing; the
-    /// progress row stays, so a glance still says where you are.
+    /// Focus's controls fade after 3 s without a sign of life while something is playing
+    /// (Flutter's _idle); the hairline of progress stays.
     @State private var idle = false
-    /// Buttons, icons and the bar grow with the cover, so a big window on a
-    /// high-resolution screen does not leave them tiny under it.
-    @State private var controlScale: CGFloat = 1
-    private var u: CGFloat { controlScale }
-    /// 1 up to a 360 pt cover, then in step with it, to at most 1.8.
-    static func scale(forCover side: CGFloat) -> CGFloat { min(1.8, max(1, side / 360)) }
     @State private var wake = 0
     @State private var artHovering = false
+    @AppStorage(MacNowPlayingUI.layoutKey) private var layout = MacNowPlayingUI.Layout.bar
+    @AppStorage(MacNowPlayingUI.hidesTitleBarKey) private var hidesTitleBar = true
 
     private var artId: String? { player.item?.albumId ?? player.item?.id }
     private var light: Bool { theme.isLight }
@@ -113,20 +110,17 @@ private struct OverlayContent: View {
 
     var body: some View {
         ZStack {
-            background
+            // Up under the title bar, which Now Playing hides (or shows through, see hidesTitleBar).
+            background.ignoresSafeArea(edges: .top)
             if let tab = ui.editing {
                 editor(tab)
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
             } else if bar {
-                barLayout
+                splitLayout(under: false)
+            } else if layout == .focus {
+                focusLayout
             } else {
-                VStack(spacing: 0) {
-                    header
-                    HStack(spacing: 0) {
-                        leftColumn
-                        rightPanel
-                    }
-                }
+                splitLayout(under: true)
             }
             // Esc closes it, as the chevron does. A hidden button, so it works without focus.
             Button("", action: close).keyboardShortcut(.escape, modifiers: []).opacity(0).frame(width: 0, height: 0)
@@ -137,7 +131,9 @@ private struct OverlayContent: View {
         // The window's toolbar (search, devices, theme) is the library's, not Now Playing's:
         // hidden while the full-window layout is open, as the video player does. The
         // traffic lights stay. Player bar stays keeps it, as the Penpot Mac board does.
-        .background { if !bar { ToolbarHider() } }
+        // Player bar stays hides it too unless the Style menu says to keep it (Now Playing >
+        // Hide the title bar); the full-window layouts always do.
+        .background { if !bar || hidesTitleBar { ToolbarHider() } }
         .onContinuousHover { _ in poke() }
         .simultaneousGesture(TapGesture().onEnded { poke() })
         .task(id: wake) {
@@ -147,7 +143,7 @@ private struct OverlayContent: View {
             guard !player.isPaused else { return }
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, !player.isPaused else { return }
-            withAnimation(.easeInOut(duration: 0.35)) { idle = true }
+            withAnimation(.linear(duration: Motion.long)) { idle = true }
         }
         // Pausing brings the controls back. Playing restarts the hide timer only when they are
         // showing: a song starting by itself (a crossfade, the next track) leaves hidden
@@ -155,7 +151,7 @@ private struct OverlayContent: View {
         // Closing Now Playing closes the Style menu with it; the next open is the song again.
         .onDisappear { ui.editing = nil }
         .onChange(of: player.isPaused) { _, paused in
-            if paused { if idle { withAnimation(.easeInOut(duration: 0.2)) { idle = false } } }
+            if paused { if idle { withAnimation(.linear(duration: Motion.long)) { idle = false } } }
             else if !idle { wake += 1 }
         }
         .task(id: player.item?.id) {
@@ -169,14 +165,14 @@ private struct OverlayContent: View {
     }
 
     private func poke() {
-        if idle { withAnimation(.easeInOut(duration: 0.2)) { idle = false } }
+        if idle { withAnimation(.linear(duration: Motion.long)) { idle = false } }
         wake += 1
     }
 
     /// Esc and the chevrons: the Style menu first, when it is open, then Now Playing.
     private func close() {
         if ui.editing != nil { return ui.stopEditing() }
-        withAnimation(.easeInOut(duration: 0.38)) { state.nowPlayingOpen = false }
+        withAnimation(Motion.nowPlaying) { state.nowPlayingOpen = false }
     }
 
     // MARK: Style menu
@@ -216,6 +212,7 @@ private struct OverlayContent: View {
                     .background(Cx.surface.opacity(0.78))
                     .overlay(alignment: .leading) { Cx.line.frame(width: 1) }
                     .overlay(alignment: .trailing) { Cx.line.frame(width: 1) }
+                    .modifier(MenuSlideIn())
                 Group {
                     if tab == .crossfade {
                         art(side: min(geo.size.height * 0.5, 360 * zoom))
@@ -256,15 +253,15 @@ private struct OverlayContent: View {
         }
     }
 
-    // MARK: Player bar stays
+    // MARK: Layouts
 
-    /// The Penpot "Mac / Now Playing" board, as Flutter's _split: the art stack, title,
-    /// artist and album, and the quality line on the left (5 parts), lyrics or the queue on
-    /// the right (7 parts). The transport stays in the player bar, whose Lyrics and Queue
-    /// buttons pick the panel; Esc, the chevron or the bar itself closes it.
-    private var barLayout: some View {
+    /// Flutter's _split, for Player bar stays and Controls under the art alike: the art stack,
+    /// title, artist and album, and the quality line on the left (5 parts), lyrics or the queue
+    /// on the right (7 parts). Under the art adds the transport under them (width: the cover
+    /// plus 60) and the Lyrics/Queue switcher top right, since the player bar is gone.
+    private func splitLayout(under: Bool) -> some View {
         GeometryReader { geo in
-            let side = max(160, min(340 * zoom, geo.size.height * 0.42))
+            let side = max(160, min(340 * zoom, geo.size.height * (under ? 0.36 : 0.42)))
             let inner = geo.size.width * 0.9 - 32
             HStack(spacing: 32) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -273,28 +270,12 @@ private struct OverlayContent: View {
                         ArtStack(song: player.item ?? JfItem(id: ""), next: upNext, size: side, showsFront: false)
                         art(side: side)
                     }
-                    Button(action: viewAlbum) {
-                        Text(player.item?.name ?? "Nothing playing").cx(.title).foregroundStyle(Cx.text)
-                            .lineLimit(2).multilineTextAlignment(.leading)
-                            .explicitMark(player.item?.id ?? "")
-                    }
-                    .buttonStyle(.plain)
-                    .help("View album")
-                    .padding(.top, 26)
-                    HStack(spacing: 0) {
-                        ArtistLink(name: player.item?.albumArtist ?? player.item?.artists?.first ?? "",
-                                   id: (player.item?.albumArtists?.first ?? player.item?.artistItems?.first)?.id)
-                            .lineLimit(1)
-                        if let album = player.item?.album {
-                            Text(" \u{00B7} ").foregroundStyle(Cx.text3)
-                            Button(album, action: viewAlbum).buttonStyle(.plain).lineLimit(1)
-                        }
-                    }
-                    .font(.cxBody(14 * zoom))
-                    .foregroundStyle(Cx.text2)
-                    .padding(.top, 6)
+                    titleBlock.padding(.top, 26)
                     QualityLine(player: player).padding(.top, 14)
                     if let error = player.error { Text(error).cx(.small).foregroundStyle(.red).padding(.top, 10) }
+                    if under {
+                        underControls(compact: false).frame(width: side + 60).padding(.top, 26)
+                    }
                     Spacer(minLength: 0)
                 }
                 .frame(width: inner * 5 / 12, alignment: .leading)
@@ -303,10 +284,60 @@ private struct OverlayContent: View {
             }
             .padding(.leading, geo.size.width * 0.06)
             .padding(.trailing, geo.size.width * 0.04)
-            .padding(.top, 12)
+            // Under the art fills the window, so it clears the traffic lights as Flutter's clears its title bar.
+            .padding(.top, under ? 64 : 12)
+            .padding(.bottom, under ? 24 : 0)
         }
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 4) {
+        .overlay(alignment: .topTrailing) { topRight(switcher: under).padding(.top, under ? 16 : 12).padding(.trailing, under ? 20 : 16) }
+    }
+
+    /// Flutter's _focus: the lyrics alone, big, with the song in a corner, a hairline of progress
+    /// along the bottom, and compact controls that fade out when the pointer rests.
+    private var focusLayout: some View {
+        ZStack {
+            VStack(spacing: 8) {
+                LyricsPanelHeader().opacity(idle ? 0 : 1)
+                MacLyricsBody(player: player)
+                    // Flutter's 54 pt over the usual 30.
+                    .environment(\.lyricScale, 1.8)
+            }
+            .frame(maxWidth: 1100)
+            .padding(EdgeInsets(top: 52, leading: 80, bottom: 72, trailing: 80))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: 12) {
+                ArtworkView(itemId: artId, size: 44).clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(player.item?.name ?? "").font(.cxBody(14 * zoom, .semibold)).foregroundStyle(Cx.text).lineLimit(1)
+                    Text(player.item?.albumArtist ?? player.item?.artists?.first ?? "").font(.cxBody(12 * zoom)).foregroundStyle(Cx.text2).lineLimit(1)
+                }
+            }
+            .padding(.leading, 24).padding(.top, 40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            topRight(switcher: false)
+                .opacity(idle ? 0 : 1)
+                .padding(.top, 16).padding(.trailing, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            VStack(spacing: 0) {
+                underControls(compact: true).frame(width: 520).opacity(idle ? 0 : 1).padding(.bottom, 12)
+                GeometryReader { g in
+                    let ratio = player.durationSeconds > 0 ? min(1, max(0, player.positionSeconds / player.durationSeconds)) : 0
+                    ZStack(alignment: .leading) {
+                        Cx.text.opacity(0.1)
+                        Cx.accent.frame(width: g.size.width * ratio)
+                    }
+                }
+                .frame(height: 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .animation(.linear(duration: Motion.long), value: idle)
+    }
+
+    /// Top right: Lyrics and Queue when nothing else switches them (Flutter's _TopRight), the
+    /// Style brush, and the close chevron (Flutter closes from its title bar, which this hides).
+    private func topRight(switcher: Bool) -> some View {
+        HStack(spacing: 8) {
+            if switcher { panelSwitcher }
             styleButton.font(.system(size: 13 * zoom, weight: .semibold)).foregroundStyle(Cx.text2)
             Button(action: close) {
                 Image(systemName: "chevron.down").font(.system(size: 13 * zoom, weight: .semibold))
@@ -317,111 +348,90 @@ private struct OverlayContent: View {
             .buttonStyle(.hover)
             .help("Close Now Playing (Esc)")
             .accessibilityLabel("Close Now Playing")
+        }
+    }
+
+    private var panelSwitcher: some View {
+        HStack(spacing: 0) {
+            ForEach([(MacNowPlayingUI.RightPanel.lyrics, "Lyrics", "quote.bubble"), (.queue, "Queue", "list.bullet")], id: \.1) { panel, label, icon in
+                let on = ui.rightPanel == panel
+                Button {
+                    withAnimation(Motion.outCubic(Motion.slow)) { ui.rightPanel = panel }
+                } label: {
+                    Label(label, systemImage: icon)
+                        .font(.cxBody(12 * zoom, .medium))
+                        .foregroundStyle(on ? Cx.accent : Cx.text2)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(on ? Cx.accentTint : .clear, in: RoundedRectangle(cornerRadius: 8))
+                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .help(panel == .lyrics && on && !showingLyrics ? "No lyrics for this song. They show again for the next song that has them." : label)
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
-            .padding(.top, 12).padding(.trailing, 16)
+        }
+        .padding(3)
+        .background(Cx.surface.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    /// The title (opens the album, underlined under the pointer), then artist and album.
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            NPLink(action: player.item?.albumId == nil ? nil : { viewAlbum() }) { (on: Bool) in
+                Text(player.item?.name ?? "Nothing playing").underline(on, color: Cx.text3)
+                    .cx(.title).foregroundStyle(Cx.text)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                    .explicitMark(player.item?.id ?? "")
+            }
+            HStack(spacing: 0) {
+                ArtistLink(name: player.item?.albumArtist ?? player.item?.artists?.first ?? "",
+                           id: (player.item?.albumArtists?.first ?? player.item?.artistItems?.first)?.id)
+                    .lineLimit(1)
+                if let album = player.item?.album {
+                    Text(" \u{00B7} ").foregroundStyle(Cx.text3)
+                    NPLink(action: { viewAlbum() }) { (on: Bool) in
+                        Text(album).foregroundStyle(on ? Cx.text : Cx.text2).lineLimit(1)
+                    }
+                }
+            }
+            .font(.cxBody(14 * zoom))
+            .foregroundStyle(Cx.text2)
         }
     }
 
     private var upNext: [JfItem] { Array(player.queue.items.dropFirst(player.queue.index + 1)) }
 
-    // MARK: Header
-
-    private var header: some View {
-        ZStack {
-            Button(action: close) {
-                HStack(spacing: 7) {
-                    Image(systemName: "chevron.down").font(.system(size: 12 * u, weight: .bold))
-                    Text("Now Playing").font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(ink.opacity(0.6))
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.hover)
-            .help("Close Now Playing (Esc)")
-            .accessibilityLabel("Close Now Playing")
-            HStack {
-                Spacer()
-                HStack(spacing: 6) {
-                    styleButton
-                    ThemePanelButton().buttonStyle(.hover)
-                }
-                .foregroundStyle(ink.opacity(0.6))
-            }
-            .padding(.trailing, 20)
-        }
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .background(scrim)
-    }
-
-    // MARK: Left column
-
-    private var leftColumn: some View {
-        GeometryReader { geo in
-            let side = max(180, min(geo.size.width - 80, geo.size.height * (idle ? 0.58 : 0.5)))
-            VStack(spacing: 18) {
-                Spacer(minLength: 0)
-                art(side: side)
-                VStack(spacing: 3) {
-                    Text(player.item?.name ?? "Nothing playing").font(.title3.weight(.semibold)).lineLimit(1)
-                        .explicitMark(player.item?.id ?? "")
-                    ArtistLink(name: player.item?.albumArtist ?? player.item?.artists?.first ?? "",
-                               id: (player.item?.albumArtists?.first ?? player.item?.artistItems?.first)?.id)
-                        .foregroundStyle(ink.opacity(0.7)).lineLimit(1)
-                }
-                if let error = player.error { Text(error).scaledFont(.caption).foregroundStyle(.red) }
-                controls.frame(maxWidth: min(side + 80, 460 * u))
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 28)
-            .frame(width: geo.size.width, height: geo.size.height)
-            .onChange(of: side, initial: true) { controlScale = Self.scale(forCover: side) }
-        }
-        .frame(maxWidth: .infinity)
-        .background(scrim)
-        .animation(.easeInOut(duration: 0.35), value: idle)
-    }
-
-    /// The cover, with Favorite, Add to Playlist and View Album over it while the pointer is on it.
+    /// The cover; under the pointer it dims and Favorite, Add to Playlist and View Album come up
+    /// (Flutter's _ArtActions).
     private func art(side: CGFloat) -> some View {
         ArtworkView(itemId: artId, size: side, fillsFrame: true, animated: true)
             .frame(width: side, height: side)
             .overlay { CoverSliceOverlay(player: player, size: side).clipShape(ProportionalRoundedRectangle()) }
             .overlay { LoadingCoverOverlay(active: player.isWaitingToPlay, large: true).clipShape(ProportionalRoundedRectangle()) }
-            .brightness(artHovering ? -0.25 : 0)
-            .saturation(artHovering ? 0.7 : 1)
             .overlay {
-                HStack(spacing: 14) {
-                    // Both write to the server.
-                    if !state.isOffline {
-                        artButton(isFavorite ? "heart.fill" : "heart", label: isFavorite ? "Unfavorite" : "Favorite",
-                                  tint: isFavorite ? MacTheme.favorite : .white, action: toggleFavorite)
-                        artButton("text.badge.plus", label: "Add to playlist") { addingToPlaylist = true }
+                ZStack {
+                    Color.black.opacity(0.45)
+                    HStack(spacing: 14) {
+                        // Both write to the server.
+                        if !state.isOffline {
+                            ArtAction(symbol: isFavorite ? "heart.fill" : "heart", label: isFavorite ? "Unfavorite" : "Favorite",
+                                      tint: isFavorite ? MacTheme.favorite : .white, action: toggleFavorite)
+                            ArtAction(symbol: "plus", label: "Add to playlist") { addingToPlaylist = true }
+                        }
+                        ArtAction(symbol: "opticaldisc", label: "View album", action: viewAlbum)
                     }
-                    artButton("square.stack", label: "View album", action: viewAlbum)
                 }
+                .clipShape(ProportionalRoundedRectangle())
                 .opacity(artHovering ? 1 : 0)
+                .allowsHitTesting(artHovering)
             }
             .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
             .onHover { artHovering = $0 }
-            .animation(.easeOut(duration: 0.2), value: artHovering)
+            .animation(.easeOut(duration: Motion.base), value: artHovering)
             // Apple's artwork breathes with playback: full size while playing, eased back a
             // little when paused.
             .scaleEffect(player.isPaused ? 0.94 : 1)
             .animation(.spring(duration: 0.45, bounce: 0.25), value: player.isPaused)
-    }
-
-    private func artButton(_ symbol: String, label: String, tint: Color = .white, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 18 * u, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 48 * u, height: 48 * u)
-                .background(Circle().fill(.ultraThinMaterial))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
     }
 
     private func toggleFavorite() { ui.toggleFavorite(player.item, client: state.client) }
@@ -440,116 +450,105 @@ private struct OverlayContent: View {
 
     // MARK: Controls
 
-    private var controls: some View {
-        VStack(spacing: 10) {
-            progress
-            if !idle {
-                VStack(spacing: 14) {
-                    transport
-                    volume
-                    secondary
-                }
-                .transition(.opacity)
-            }
-        }
-    }
-
     @State private var scrubbing: Double?
 
-    @ViewBuilder private var progress: some View {
-        if player.isRadio {
-            // A live stream has no length to scrub.
-            Text("LIVE").font(.caption2.weight(.bold)).foregroundStyle(ink.opacity(0.8))
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().stroke(ink.opacity(0.5)))
-        } else {
-            scrubber
-        }
-    }
-
-    private var scrubber: some View {
-        HStack(spacing: 8) {
-            Text(clock(scrubbing.map { $0 * player.durationSeconds } ?? player.positionSeconds))
-                .font(.caption2.monospacedDigit()).foregroundStyle(ink.opacity(0.6))
-            MacSlider(value: scrubbing ?? (player.durationSeconds > 0 ? player.positionSeconds / player.durationSeconds : 0),
-                      step: 5 / max(player.durationSeconds, 1), bigStep: 30 / max(player.durationSeconds, 1), height: 4 * u,
-                      fill: ink, label: "Seek",
-                      valueText: { "\(clock($0 * player.durationSeconds)) of \(clock(player.durationSeconds))" },
-                      onChange: { scrubbing = $0 },
-                      onCommit: { ratio in
-                          Task {
-                              await player.seek(to: ratio * player.durationSeconds)
-                              scrubbing = nil
-                          }
-                      })
-            Text(clock(player.durationSeconds)).font(.caption2.monospacedDigit()).foregroundStyle(ink.opacity(0.6))
-        }
-    }
-
-    private var transport: some View {
-        HStack(spacing: 26 * u) {
-            Button { player.toggleShuffle() } label: { Image(systemName: "shuffle").font(.system(size: 16 * u)).overlay(alignment: .bottom) { OnDot(isOn: player.shuffle) } }
-                .foregroundStyle(player.shuffle ? MacTheme.shared.accent : ink.opacity(0.7))
+    /// Flutter's _UnderControls: times either side of a thin bar, then shuffle, previous, the
+    /// play circle, next and repeat; then Like and More at the left, volume at the right.
+    /// Compact (Focus) drops the last row and a size off the play circle.
+    private func underControls(compact: Bool) -> some View {
+        VStack(spacing: 0) {
+            if player.isRadio {
+                // A live stream has no length to scrub.
+                Text("LIVE").font(.caption2.weight(.bold)).foregroundStyle(ink.opacity(0.8))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Capsule().stroke(ink.opacity(0.5)))
+            } else {
+                HStack(spacing: 0) {
+                    Text(clock(scrubbing.map { $0 * player.durationSeconds } ?? player.positionSeconds))
+                        .frame(width: 40, alignment: .leading)
+                    MacSlider(value: scrubbing ?? (player.durationSeconds > 0 ? player.positionSeconds / player.durationSeconds : 0),
+                              step: 5 / max(player.durationSeconds, 1), bigStep: 30 / max(player.durationSeconds, 1), height: 4,
+                              fill: ink, label: "Seek",
+                              valueText: { "\(clock($0 * player.durationSeconds)) of \(clock(player.durationSeconds))" },
+                              onChange: { scrubbing = $0 },
+                              onCommit: { ratio in
+                                  Task {
+                                      await player.seek(to: ratio * player.durationSeconds)
+                                      scrubbing = nil
+                                  }
+                              })
+                    Text(clock(player.durationSeconds))
+                        .frame(width: 40, alignment: .trailing)
+                }
+                .font(.cxBody(11 * zoom).monospacedDigit())
+                .foregroundStyle(Cx.text3)
+            }
+            HStack(spacing: 20) {
+                Button { player.toggleShuffle() } label: {
+                    Image(systemName: "shuffle").font(.system(size: 17 * zoom, weight: .semibold))
+                        .overlay(alignment: .bottom) { OnDot(isOn: player.shuffle) }
+                }
+                .foregroundStyle(player.shuffle ? Cx.accent : Cx.text2)
+                .help("Shuffle")
                 .accessibilityLabel("Shuffle")
                 .accessibilityValue(player.shuffle ? "On" : "Off")
-            Button { Task { await player.previous() } } label: { Image(systemName: "backward.fill").font(.system(size: 22 * u)) }
-                .accessibilityLabel("Previous")
-            Button { player.togglePlayPause() } label: {
-                Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 22 * u))
-                    .foregroundStyle(HexColor.prefersDarkInk(over: theme.accentHex) ? Color.black : Color.white)
-                    .frame(width: 52 * u, height: 52 * u)
-                    .background(Circle().fill(MacTheme.shared.accent))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(player.isPaused ? "Play" : "Pause")
-            Button { Task { await player.next() } } label: { Image(systemName: "forward.fill").font(.system(size: 22 * u)) }
-                .accessibilityLabel("Next")
-            Button { player.cycleRepeat() } label: {
-                Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat").font(.system(size: 16 * u))
-                    .overlay(alignment: .bottom) { OnDot(isOn: player.repeatMode != .none) }
-            }
-            .foregroundStyle(player.repeatMode == .none ? ink.opacity(0.7) : MacTheme.shared.accent)
-            .accessibilityLabel("Repeat")
-            .accessibilityValue(player.repeatMode == .one ? "One" : player.repeatMode == .all ? "All" : "Off")
-        }
-        .buttonStyle(.hover)
-    }
-
-    private var volume: some View {
-        HStack(spacing: 10) {
-            Button { player.setMuted(!player.isMuted) } label: {
-                Image(systemName: player.isMuted ? "speaker.slash.fill" : "speaker.fill")
+                Button { Task { await player.previous() } } label: { Image(systemName: "backward.fill").font(.system(size: 24 * zoom)) }
+                    .foregroundStyle(Cx.text)
+                    .help("Previous")
+                    .accessibilityLabel("Previous")
+                Button { player.togglePlayPause() } label: {
+                    let d = (compact ? 48 : 60) * zoom
+                    Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: d * 0.4))
+                        .foregroundStyle(HexColor.prefersDarkInk(over: theme.accentHex) ? Color.black : Color.white)
+                        .frame(width: d, height: d)
+                        .background(Circle().fill(Cx.accent))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(player.isPaused ? "Play" : "Pause")
+                Button { Task { await player.next() } } label: { Image(systemName: "forward.fill").font(.system(size: 24 * zoom)) }
+                    .foregroundStyle(Cx.text)
+                    .help("Next")
+                    .accessibilityLabel("Next")
+                Button { player.cycleRepeat() } label: {
+                    Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat").font(.system(size: 17 * zoom, weight: .semibold))
+                        .overlay(alignment: .bottom) { OnDot(isOn: player.repeatMode != .none) }
+                }
+                .foregroundStyle(player.repeatMode == .none ? Cx.text2 : Cx.accent)
+                .help("Repeat")
+                .accessibilityLabel("Repeat")
+                .accessibilityValue(player.repeatMode == .one ? "One" : player.repeatMode == .all ? "All" : "Off")
             }
             .buttonStyle(.hover)
-            .accessibilityLabel(player.isMuted ? "Unmute" : "Mute")
-            MacSlider(value: Double(player.isMuted ? 0 : player.volume), height: 4 * u, fill: ink.opacity(0.6), label: "Volume") {
-                if player.isMuted { player.setMuted(false) }
-                player.setVolume(Float($0))
+            .padding(.top, 8)
+            if !compact {
+                HStack(spacing: 6) {
+                    if !state.isOffline {
+                        Button(action: toggleFavorite) {
+                            Image(systemName: isFavorite ? "heart.fill" : "heart").font(.system(size: 16 * zoom))
+                        }
+                        .foregroundStyle(isFavorite ? MacTheme.favorite : Cx.text2)
+                        .help(isFavorite ? "Unfavorite" : "Favorite")
+                        .accessibilityLabel(isFavorite ? "Unfavorite" : "Favorite")
+                    }
+                    moreMenu.foregroundStyle(Cx.text2)
+                    Spacer()
+                    Button { player.setMuted(!player.isMuted) } label: {
+                        Image(systemName: player.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 14 * zoom))
+                    }
+                    .foregroundStyle(Cx.text2)
+                    .help(player.isMuted ? "Unmute" : "Mute")
+                    .accessibilityLabel(player.isMuted ? "Unmute" : "Mute")
+                    MacSlider(value: Double(player.isMuted ? 0 : player.volume), height: 4, fill: Cx.text2, label: "Volume") {
+                        if player.isMuted { player.setMuted(false) }
+                        player.setVolume(Float($0))
+                    }
+                    .frame(width: 110)
+                }
+                .buttonStyle(.hover)
+                .padding(.top, 10)
             }
-            Image(systemName: "speaker.wave.3.fill")
-        }
-        .scaledFont(.caption)
-        .foregroundStyle(ink.opacity(0.6))
-    }
-
-    private var secondary: some View {
-        HStack {
-            moreMenu
-            Spacer()
-            Button {
-                withAnimation(.easeInOut(duration: 0.3)) { ui.rightPanel = wantsLyricsPanel ? .queue : .lyrics }
-            } label: {
-                Image(systemName: wantsLyricsPanel ? "quote.bubble.fill" : "quote.bubble")
-                    .font(.system(size: 17 * u))
-                    .frame(width: 36, height: 30)
-                    .background(Circle().fill(wantsLyricsPanel ? ink.opacity(0.18) : .clear))
-            }
-            .buttonStyle(.hover)
-            .help(wantsLyricsPanel && !showingLyrics ? "No lyrics for this song. They show again for the next song that has them." : "Lyrics")
-            .accessibilityLabel("Lyrics")
-            .accessibilityValue(showingLyrics ? "Showing" : wantsLyricsPanel ? "No lyrics for this song" : "")
         }
     }
 
@@ -576,13 +575,14 @@ private struct OverlayContent: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 17 * u))
-                .frame(width: 36, height: 30)
+            Image(systemName: "ellipsis").font(.system(size: 16 * zoom))
+                .frame(width: 30, height: 26)
         }
         .menuStyle(.button)
         .buttonStyle(.hover)
         .menuIndicator(.hidden)
         .fixedSize()
+        .help("More")
         .accessibilityLabel("More")
     }
 
@@ -595,7 +595,7 @@ private struct OverlayContent: View {
                 // Room for the close chevron in the corner.
                 .padding(.trailing, bar ? 30 : 0)
                 .opacity(showingLyrics ? 0 : 1)
-                .offset(x: showingLyrics ? -40 : 0)
+                .offset(x: showingLyrics ? 40 : 0)
                 .allowsHitTesting(!showingLyrics)
             VStack(spacing: 8) {
                 LyricsPanelHeader()
@@ -605,7 +605,7 @@ private struct OverlayContent: View {
                     .padding(.horizontal, 12)
             }
             .opacity(showingLyrics ? 1 : 0)
-            .offset(x: showingLyrics ? 0 : 40)
+            .offset(x: showingLyrics ? 0 : -40)
             .allowsHitTesting(showingLyrics)
         }
         .frame(maxWidth: .infinity)
@@ -742,5 +742,73 @@ private struct ToolbarHider: NSViewRepresentable {
         if let wasVisible = coordinator.wasVisible { coordinator.window?.toolbar?.isVisible = wasVisible }
         coordinator.titleObservation = nil
         if let titleWas = coordinator.titleWas { coordinator.window?.titleVisibility = titleWas }
+    }
+}
+
+/// A title or album name that opens its page, as Flutter's _Link: the caller styles it by hover.
+private struct NPLink<Label: View>: View {
+    let action: (() -> Void)?
+    @ViewBuilder let label: (Bool) -> Label
+    @State private var hovering = false
+
+    var body: some View {
+        if let action {
+            Button(action: action) { label(hovering) }
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .pointerStyle(.link)
+        } else {
+            label(false)
+        }
+    }
+}
+
+/// One of the cover's hover buttons (Flutter's _ArtActions btn): a 48 pt white-glass circle
+/// that brightens and grows a little under the pointer.
+private struct ArtAction: View {
+    let symbol: String
+    let label: String
+    var tint: Color = .white
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(.white.opacity(hovering ? 0.28 : 0.16)))
+                .contentShape(Circle())
+                .scaleEffect(hovering ? 1.06 : 1)
+                .animation(.easeOut(duration: Motion.fast), value: hovering)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .cxTip(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The Style menu's column arriving beside the lyrics, as Flutter's editor: it waits the first
+/// fifth of Motion.long, then fades in from 32 pt to the left on the editor curve.
+private struct MenuSlideIn: ViewModifier {
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(x: shown || reduceMotion ? 0 : -32)
+            .onAppear {
+                withAnimation(Motion.editor(Motion.long * 0.78).delay(Motion.long * 0.22)) { shown = true }
+            }
+    }
+}
+
+/// A clip for the bottom edge only (and the sides): the top stays open, so a background that
+/// runs up under the hidden title bar is not cut off there.
+private struct OpenTop: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY - 400, width: rect.width, height: rect.height + 400))
     }
 }

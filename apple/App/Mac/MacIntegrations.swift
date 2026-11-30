@@ -5,32 +5,56 @@ import CascadeKit
 struct DiscordSettingsSection: View {
     @State private var enabled = MacIntegrations.discordEnabled
     @State private var clientId = MacIntegrations.discordClientId
+    // Open from the start when a custom ID is saved, so it is never hidden while in use.
+    @State private var showsAdvanced = !MacIntegrations.discordClientId.isEmpty
 
     var body: some View {
         let discord = MacIntegrations.discord
-        Section("Discord") {
-            Toggle("Show what I'm playing on Discord", isOn: $enabled)
-                .onChange(of: enabled) { _, on in
-                    UserDefaults.standard.set(on, forKey: MacIntegrations.discordEnabledKey)
-                    MacIntegrations.applyDiscordSettings()
-                }
-            HStack {
-                Text("Status")
+        Section {
+            HStack(spacing: 8) {
+                Text("Discord Status")
+                Image(systemName: "info.circle").foregroundStyle(Cx.text3)
+                    .cxTip("Shows on Discord what you're listening to/watching")
                 Spacer()
-                Circle().fill(discord.connected ? Color.green : Color.secondary.opacity(0.5)).frame(width: 8, height: 8)
-                Text(discord.connected ? "Connected" : "Not connected").foregroundStyle(.secondary)
-            }
-            CxFieldRow("Client ID", text: $clientId, prompt: DiscordClient.defaultClientId)
-                .onSubmit {
-                    let id = clientId.trimmingCharacters(in: .whitespaces)
-                    // Same shape the desktop accepts: digits only.
-                    if id.isEmpty || (id.count >= 5 && id.count <= 32 && id.allSatisfy(\.isNumber)) {
-                        UserDefaults.standard.set(id, forKey: MacIntegrations.discordClientIdKey)
-                        MacIntegrations.applyDiscordSettings()
-                    } else { clientId = MacIntegrations.discordClientId }
+                // The status only means something while it is on.
+                if enabled {
+                    Circle().fill(discord.connected ? Color.green : Color.secondary.opacity(0.5)).frame(width: 7, height: 7)
+                    Text(discord.connected ? "Connected" : "Not connected").font(.cxBody(11.5)).foregroundStyle(Cx.text3)
                 }
-            Text("Leave the client ID empty to use Cascade's own application. Discord has to be running on this Mac.")
-                .scaledFont(.caption).foregroundStyle(.secondary)
+                Toggle("Discord Status", isOn: $enabled)
+                    .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Cx.accent)
+            }
+            .onChange(of: enabled) { _, on in
+                UserDefaults.standard.set(on, forKey: MacIntegrations.discordEnabledKey)
+                MacIntegrations.applyDiscordSettings()
+            }
+            Button { withAnimation { showsAdvanced.toggle() } } label: {
+                HStack {
+                    Text("Advanced")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(showsAdvanced ? 90 : 0))
+                        .foregroundStyle(Cx.text3)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showsAdvanced ? "Expanded" : "Collapsed")
+            if showsAdvanced {
+                CxFieldRow("Client ID", text: $clientId, prompt: "Leave empty to use Cascade's")
+                    .onSubmit {
+                        let id = clientId.trimmingCharacters(in: .whitespaces)
+                        // Same shape the desktop accepts: digits only.
+                        if id.isEmpty || (id.count >= 5 && id.count <= 32 && id.allSatisfy(\.isNumber)) {
+                            UserDefaults.standard.set(id, forKey: MacIntegrations.discordClientIdKey)
+                            MacIntegrations.applyDiscordSettings()
+                        } else { clientId = MacIntegrations.discordClientId }
+                    }
+            }
+        } header: {
+            Text("Discord")
+        } footer: {
+            Text("Discord has to be running on this Mac.")
         }
     }
 }

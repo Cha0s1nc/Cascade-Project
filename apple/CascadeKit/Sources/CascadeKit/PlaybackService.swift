@@ -181,6 +181,13 @@ public final class PlaybackService {
     @ObservationIgnored private var player = AVQueuePlayer()
     @ObservationIgnored private var otherDeck = AVQueuePlayer()
     @ObservationIgnored private var stallWatches: [NSKeyValueObservation] = []
+    /// The playing item and where it was when its deck started waiting for data. See watchStall.
+    @ObservationIgnored private var stallStart: (item: ObjectIdentifier, position: Double)?
+    @ObservationIgnored private var stallWatchdog: Task<Void, Never>?
+    /// Reloads of one track after its stream died, so a stream that keeps dying stops instead of looping.
+    @ObservationIgnored private var recoveries = (itemId: "", count: 0)
+    /// How long a track may wait for data before it is reloaded where it stopped.
+    private static let stallLimit: Duration = .seconds(20)
     /// The AVPlayerItem that belongs to `item`. Tracked here rather than read
     /// from player.currentItem, because a queue player moves that on its own,
     /// and an end notification from any other item (a track already skipped
@@ -587,6 +594,14 @@ public final class PlaybackService {
         dropPreload()
         // From here the old item's end, if it lands, is not ours to act on.
         currentPlayerItem = nil
+        // The old song stops now, not when the new one is ready: on a slow server or a busy
+        // main thread that wait ran to seconds, with the old song playing on under the new
+        // one's title and no longer answering to anything (its item is no longer ours).
+        endCrossfade()
+        player.pause()
+        stallWatchdog?.cancel()
+        stallWatchdog = nil
+        stallStart = nil
 
         let token = nextToken()
         self.item = item
@@ -652,7 +667,8 @@ public final class PlaybackService {
         }
 
         guard token == loadToken else { return }
-        if autoplay { player.play() }
+        // Not `autoplay` alone: a pause pressed while this loaded is the newer word.
+        if autoplay, !isPaused { player.play() }
         updateNowPlaying()
         Task { await loadArtwork() }
         syncPreload()
@@ -909,6 +925,16 @@ public final class PlaybackService {
         // Only the end of the item we are playing counts. A late one from a
         // track already skipped past would otherwise skip this one too.
         guard let ended, let currentPlayerItem, ended == ObjectIdentifier(currentPlayerItem) else { return }
+        // Reached its end straight out of a stall, well short of its length: AVPlayer skipped the
+        // rest rather than play it, so it is reloaded where it stopped instead of moving on.
+        // In the item's own time: a transcode's item starts at streamStartTicks, not at 0.
+        let length = currentPlayerItem.duration.seconds
+        if let start = stallStart, start.item == ended, !isRadio, length.isFinite,
+           length - (start.position - CascadeKit.seconds(fromTicks: streamStartTicks)) > 3 {
+            stallStart = nil
+            return await recover("ended after a stall at \(Int(start.position)) of \(Int(durationSeconds)) s", at: start.position)
+        }
+        stallStart = nil
         // A live stream "ending" almost always means the connection dropped,
         // not that the station finished: tune in again rather than run the
         // queue-advance logic below, which assumes a finite track. A second's
@@ -1634,6 +1660,8 @@ public final class PlaybackService {
     private func seekPlayer(to seconds: Double) async {
         await player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
                           toleranceBefore: .zero, toleranceAfter: .zero)
+        // A wait that began before a seek ends somewhere else on purpose, not by a skip.
+        stallStart = nil
     }
 
     /// After a network switch: a song stuck waiting on the old network starts again where it was
@@ -1647,6 +1675,70 @@ public final class PlaybackService {
     private func syncStalled() {
         let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
         if waiting != isStalled { isStalled = waiting }
+        watchStall(waiting)
+    }
+
+    /// A stream that waits too long used to "press on" silently: AVPlayer gives up on the
+    /// segments it was waiting for (HLS answers too slowly while a transcode catches up, or the
+    /// server dropped the encode) and either plays on past them or the item fails, while the app
+    /// still shows playing. Both now reload the track where it stopped: a wait longer than
+    /// stallLimit, and a wait that ends further on than it began (the skip).
+    private func watchStall(_ waiting: Bool) {
+        // Paused (or nothing loaded) starts the watch over, so Play after a pause mid-stall arms it again.
+        guard let playing = currentPlayerItem, !isPaused else {
+            stallWatchdog?.cancel()
+            stallWatchdog = nil
+            stallStart = nil
+            return
+        }
+        let id = ObjectIdentifier(playing)
+        if waiting {
+            guard stallStart?.item != id else { return }
+            stallStart = (id, livePositionSeconds)
+            stallWatchdog?.cancel()
+            stallWatchdog = Task { [weak self] in
+                try? await Task.sleep(for: Self.stallLimit)
+                guard !Task.isCancelled, let self, self.isStalled, !self.isPaused,
+                      self.currentPlayerItem === playing else { return }
+                await self.recover("waited \(Self.stallLimit) for audio")
+            }
+            return
+        }
+        stallWatchdog?.cancel()
+        stallWatchdog = nil
+        // The queue player already moved on to the next item: handleTrackEnded judges that one.
+        guard player.currentItem === playing else { return }
+        guard let start = stallStart, start.item == id else { stallStart = nil; return }
+        stallStart = nil
+        let jump = livePositionSeconds - start.position
+        // ponytail: 1.5 s is under one HLS segment (Jellyfin cuts 3 to 6 s) and over a normal resume's drift.
+        if !isRadio, jump > 1.5 {
+            Task { await recover("skipped \(String(format: "%.1f", jump)) s of audio after a stall", at: start.position) }
+        }
+    }
+
+    /// Reloads the playing track at `position` (or where it is), up to three times per track;
+    /// then pauses with a message, so the app never shows playing over silence. Play tries again.
+    private func recover(_ why: String, at position: Double? = nil) async {
+        guard let item, !isPaused, currentPlayerItem != nil else { return }
+        if recoveries.itemId != item.id { recoveries = (item.id, 0) }
+        recoveries.count += 1
+        let at = position ?? livePositionSeconds
+        guard recoveries.count <= 3 else {
+            debugLog("stream: giving up on \(item.name ?? "?") (\(why))")
+            recoveries.count = 0
+            stallWatchdog?.cancel()
+            isPaused = true
+            endCrossfade()
+            player.pause()
+            updateNowPlaying()
+            reportNow()
+            error = "The stream stopped sending audio, so playback is paused. Press play to try again."
+            return
+        }
+        debugLog("stream: reload \(recoveries.count) of \(item.name ?? "?") at \(Int(at)) s (\(why))")
+        if isRadio { return await loadRadio(item) }
+        await load(item, startTicks: ticks(fromSeconds: at))
     }
 
     private func observePlayer() {
@@ -1709,14 +1801,17 @@ public final class PlaybackService {
     /// Only the playing item's failure is the user's problem. A preload that
     /// dies while buffering is just dropped, and the end of this track falls
     /// back to load(), which reports properly if it fails again.
-    private func handleItemFailed(_ failed: ObjectIdentifier?, _ message: String) {
+    private func handleItemFailed(_ failed: ObjectIdentifier?, _ message: String) async {
         if let preload, failed == ObjectIdentifier(preload.playerItem) {
             dropPreload()
             return
         }
         guard let currentPlayerItem, failed == ObjectIdentifier(currentPlayerItem) else { return }
-        error = message
+        // Setting `error` alone left it showing playing over a dead item. Paused, the failure is
+        // the user's to retry; playing, it is reloaded where it stopped (and paused if that keeps failing).
         isLoading = false
+        if isPaused { error = message; return }
+        await recover("failed: \(message)", at: stallStart?.position)
     }
 
     /// Without this the app is silent when the screen locks, and on iOS it also
