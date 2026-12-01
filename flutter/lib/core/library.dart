@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/downloads.dart';
@@ -49,6 +50,13 @@ class Library extends ChangeNotifier {
   bool hasLiveTv = false;
 
   bool get signedIn => demo || jf?.token != null;
+
+  /// The saved accounts (core/accounts.dart), and what the app does to move
+  /// between them: main.dart sets these, the sign-in screen and Settings call them.
+  Accounts? accounts;
+  Future<void> Function(Jellyfin jf)? signedInWith;
+  Future<void> Function(Account a)? switchTo;
+  Future<void> Function()? signOutActive;
 
   /// Lyrics for the signed-in server, kept per song for the session.
   LyricsFetcher? _lyrics;
@@ -975,10 +983,17 @@ class Library extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    await jf?.signOut();
+    forget();
+    jf = null;
+    notifyListeners();
+  }
+
+  /// Everything loaded for the account, dropped (a sign-out, or a switch to
+  /// another account, which keeps the shell up while the next one loads).
+  void forget() {
     _retry?.cancel();
     error = null;
-    await jf?.signOut();
-    jf = null;
     demo = false;
     policy = null;
     musicLibs = movieLibs = showLibs = [];

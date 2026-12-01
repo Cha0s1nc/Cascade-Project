@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/desktop.dart';
 import 'package:cascade/ui/first_run.dart';
+import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/benchmark.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/data_move.dart';
@@ -59,12 +60,15 @@ Future<void> main(List<String> args) async {
   videoPlayer = openVideoPlayer;
   final player = Player(settings: await Settings.load());
   await attachMediaControls(player);
-  final downloads = Downloads();
+  // After the handover, which may bring a sign-in: it becomes the first account.
+  final accounts = Accounts(TokenStore());
+  final session = await accounts.load();
+  final downloads = Downloads()..folder = accounts.active?.downloads ?? 'downloads';
   await downloads.load();
   final cacheDir = Directory('${(await getApplicationSupportDirectory()).path}/cache');
   player.localFile = (s) => downloads.fileOf(s.id);
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) DiscordPresence(player, player.settings);
-  runApp(CascadeApp(player: player, session: await Jellyfin.restore(), downloads: downloads, cacheDir: cacheDir));
+  runApp(CascadeApp(player: player, session: session, accounts: accounts, downloads: downloads, cacheDir: cacheDir));
   if (benchmarkArgs(args) case final bench?) _autoBenchmark(player, bench);
 }
 
@@ -91,8 +95,11 @@ Future<void> _autoBenchmark(Player player, BenchmarkArgs a) async {
 
 class CascadeApp extends StatefulWidget {
   /// [session] is a saved sign-in; [demo] starts in the demo instead.
-  const CascadeApp({super.key, required this.player, this.session, this.demo = false, this.downloads, this.cacheDir});
+  const CascadeApp({super.key, required this.player, this.session, this.accounts, this.demo = false, this.downloads, this.cacheDir});
   final Player player;
+
+  /// The saved accounts; null in tests: an in-memory one is made.
+  final Accounts? accounts;
 
   /// Null in tests: a throwaway one is made.
   final Downloads? downloads;
@@ -109,6 +116,7 @@ class CascadeApp extends StatefulWidget {
 class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
   final _library = Library();
   late final _downloads = widget.downloads ?? Downloads();
+  late final _accounts = widget.accounts ?? Accounts(TokenStore.memory());
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   final _navigator = GlobalKey<NavigatorState>();
   RemoteSocket? _remote;
@@ -170,7 +178,12 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     _applyWindow();
     // The queue comes back once the library has loaded, so a server that was
     // down at launch still gets it back when it answers.
-    _library.downloads = _downloads;
+    _library
+      ..downloads = _downloads
+      ..accounts = _accounts
+      ..signedInWith = _signedInWith
+      ..switchTo = _switchTo
+      ..signOutActive = _signOutActive;
     if (widget.cacheDir != null) _library.disk = ListCache(widget.cacheDir!);
     final artId = RegExp(r'/Items/([A-Za-z0-9]+)/Images/Primary');
     localArt = (url) => _downloads.artOf(artId.firstMatch(url)?.group(1) ?? '');
@@ -212,6 +225,55 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     } else if (widget.demo) {
       _library.useDemo();
     }
+  }
+
+  // Accounts (core/accounts.dart) ------------------------------------------------
+
+  /// A sign-in that worked: the sign-in screen, or Add account in Settings.
+  Future<void> _signedInWith(Jellyfin jf) async {
+    await _leave();
+    final a = await _accounts.add(jf);
+    await _enter(a, jf);
+  }
+
+  Future<void> _switchTo(Account a) async {
+    if (a.id == _accounts.activeId && _library.signedIn) return;
+    await _leave();
+    final jf = await _accounts.activate(a);
+    await _enter(a, jf);
+  }
+
+  /// Signs the active account out (on the server too) and lands on the next
+  /// signed-in one, or the sign-in screen. The account stays in the list.
+  Future<void> _signOutActive() async {
+    final a = _accounts.active;
+    await widget.player.stop();
+    await _library.signOut();
+    if (a == null) return;
+    await _accounts.signOut(a);
+    if (_accounts.nextAfter(a) case final next?) await _switchTo(next);
+  }
+
+  /// Before the account settings are swapped: playback stops (so nothing
+  /// saves the old queue under the new account) and the old library goes.
+  Future<void> _leave() async {
+    await widget.player.stop();
+    _library.forget();
+  }
+
+  /// [a] is active: its settings, its downloads, then its session, or the
+  /// sign-in screen when it has none.
+  Future<void> _enter(Account a, Jellyfin? jf) async {
+    widget.player.settings.reloadAccount();
+    await loadConnectionHeaders();
+    await _downloads.useFolder(a.downloads, jf);
+    if (jf == null) {
+      _library.jf = null;
+      _library.forget();
+      return;
+    }
+    widget.player.jf = jf;
+    await _library.use(jf);
   }
 
   /// Back in the app with the server still unreachable: try now, not later.

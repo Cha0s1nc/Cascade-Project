@@ -111,6 +111,9 @@ Not phase items in the plan, but built since and worth tracking.
 
 - macOS target: partial (2026-11-29) - flutter/macos (macOS 15, arm64, bundle id xyz.chaosinc.cascade.flutter while it is tested beside the Swift app), the real traffic lights in Cascade's bar, Command shortcuts, media controls, Discord and the desktop settings path wired; release build runs against the main server; see docs/apple-flutter-plan.md for what is still missing (updater, menu bar, miniplayer, Swift settings import)
 
+- Saved accounts and switching: built (2026-12-01) - Settings > Accounts lists every saved account (switch in one click, sign out keeping it in the list, remove with its downloads), Add signs in someone else or another server; each account has its own device id, downloads folder and copy of its personal settings (last queue, library choices, smart playlists, recent searches, page prefs, proxy headers), swapped on a switch (core/accounts.dart); the old single sign-in becomes the first account. Tested in test/accounts_test.dart; switching not yet seen with two real accounts
+- Tokens out of the settings file: built (2026-12-01) - the system's secret store on Windows, Linux and Android (flutter_secure_storage), a file only the user can read on the Mac (as the Swift app: the ad-hoc signature changes every build, so the keychain would ask after each update) and wherever the secret store fails
+
 ## Differences from the desktop app, on purpose
 
 Kept apart from the parity lines above, so 3.0's parity check does not count them as gaps.

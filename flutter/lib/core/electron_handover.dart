@@ -30,7 +30,10 @@ Future<void> runElectronHandover() async {
     final marker = jsonDecode(await markerFile.readAsString()) as Map;
     final c = jsonDecode(await config.readAsString()) as Map;
     final p = await SharedPreferences.getInstance();
-    final hadSignIn = p.getString('token') != null;
+    // Signed in here already: the old single sign-in, or a saved account
+    // (core/accounts.dart, whose tokens are not in this store).
+    final hadAccount = p.getString('activeAccount') != null;
+    final hadSignIn = hadAccount || p.getString('token') != null;
     if (!hadSignIn) {
       await importElectronSettings(config);
       final server = c['serverUrl'], token = c['token'], userId = c['userId'], user = c['username'], device = c['deviceId'];
@@ -42,15 +45,16 @@ Future<void> runElectronHandover() async {
         await p.setString('deviceId', device as String);
       }
     }
-    // The sign-in must work before the old app goes.
+    // The sign-in must work before the old app goes. An account signed in
+    // here before was checked when it signed in.
     final server = p.getString('server'), token = p.getString('token');
-    if (server == null || token == null) {
+    if (!hadAccount && (server == null || token == null)) {
       await markerFile.delete();
       handoverResult = 'Brought over your settings. Sign in to finish; the classic app is still installed.';
       return;
     }
     try {
-      await Jellyfin(server, p.getString('deviceId') ?? '', token: token, userId: p.getString('userId')).get('/Users/Me');
+      if (!hadAccount) await Jellyfin(server!, p.getString('deviceId') ?? '', token: token, userId: p.getString('userId')).get('/Users/Me');
     } catch (e) {
       log('handover: the sign-in did not work: $e');
       if (!hadSignIn) await p.remove('token');

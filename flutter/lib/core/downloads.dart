@@ -3,7 +3,8 @@
 // covers on disk, each item's library, and the plays and likes made offline.
 // The catalog is what Offline Mode answers the library from
 // (core/offline_query.dart), so the same screens work with no server.
-// Files: <support>/downloads/index.json, media/<id>.<ext>, art/<id>.jpg.
+// Files: <support>/<folder>/index.json, media/<id>.<ext>, art/<id>.jpg, one
+// folder per account (core/accounts.dart; the first keeps 'downloads').
 // ponytail: one download at a time; a half-finished file starts over.
 import 'dart:async';
 import 'dart:convert';
@@ -33,8 +34,28 @@ class Downloads extends ChangeNotifier {
   String? error;
   Jellyfin? _jf;
 
+  /// The active account's folder, under the app's support folder.
+  String folder = 'downloads';
+
+  /// Bumped on every switch, so a download that was running for the last
+  /// account stops instead of going on with its session.
+  int _generation = 0;
+
+  /// Another account's downloads, and its session to fetch them with.
+  Future<void> useFolder(String name, Jellyfin? jf) async {
+    _generation++;
+    folder = name;
+    _jf = jf;
+    current = null;
+    progress = 0;
+    error = null;
+    index = emptyIndex();
+    await load();
+    _run();
+  }
+
   Future<void> load() async {
-    _dir = _dirOverride ?? Directory('${(await getApplicationSupportDirectory()).path}/downloads');
+    _dir = _dirOverride ?? Directory('${(await getApplicationSupportDirectory()).path}/$folder');
     await Directory('${_dir.path}/media').create(recursive: true);
     await Directory('${_dir.path}/art').create(recursive: true);
     try {
@@ -131,11 +152,11 @@ class Downloads extends ChangeNotifier {
 
   bool _running = false;
   Future<void> _run() async {
-    final jf = _jf;
+    final jf = _jf, generation = _generation;
     if (_running || jf == null) return;
     _running = true;
     error = null;
-    while (true) {
+    while (generation == _generation) {
       final pending = pendingTrackIds(index);
       if (pending.isEmpty) break;
       final id = pending.first;
@@ -163,7 +184,9 @@ class Downloads extends ChangeNotifier {
           }
         }
         await sink.close();
-        if (!index.tracks.containsKey(id)) {
+        // Switched accounts part way (the same song on both): the file is the
+        // old folder's, so it is not marked done in the new one's catalog.
+        if (generation != _generation || !index.tracks.containsKey(id)) {
           if (part.existsSync()) part.deleteSync();
           continue;
         }
@@ -183,8 +206,10 @@ class Downloads extends ChangeNotifier {
         await save();
       }
     }
-    current = null;
     _running = false;
+    // Switched to another account part way: its own downloads go on now.
+    if (generation != _generation) return _run();
+    current = null;
     notifyListeners();
   }
 

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/custom_headers.dart';
 import 'package:cascade/core/jellyfin.dart';
@@ -13,7 +14,11 @@ import 'package:cascade/ui/widgets.dart';
 import 'package:cascade/ui/scopes.dart';
 
 class SignIn extends StatefulWidget {
-  const SignIn({super.key});
+  const SignIn({super.key, this.adding = false});
+
+  /// Settings' Add account: over the signed-in app, closed once the new
+  /// account is in (or with its close button).
+  final bool adding;
 
   @override
   State<SignIn> createState() => _SignInState();
@@ -42,8 +47,9 @@ class _SignInState extends State<SignIn> {
     SharedPreferences.getInstance().then((p) {
       final last = p.getString('server');
       if (mounted && last != null && _url.text.isEmpty) _url.text = last;
+      // Not when adding someone: that name is the account already signed in.
       final name = p.getString('userName');
-      if (mounted && name != null && _user.text.isEmpty) _user.text = name;
+      if (mounted && !widget.adding && name != null && _user.text.isEmpty) _user.text = name;
     }, onError: (_) {});
   }
 
@@ -80,12 +86,11 @@ class _SignInState extends State<SignIn> {
       _error = null;
     });
     try {
-      final jf = await Jellyfin.forServer(_url.text);
+      final jf = Jellyfin.forServer(_url.text, newId());
       await jf.signInWithPassword(_user.text.trim(), _pass.text);
       _pass.clear();
       if (!mounted) return;
-      PlayerScope.read(context).jf = jf;
-      await LibraryScope.read(context).use(jf);
+      await _signedIn(jf);
     } on JellyfinError catch (e) {
       if (mounted) setState(() => _error = e.status == 401 ? 'That username or password is not right.' : 'Could not sign in: $e');
     } catch (e) {
@@ -101,7 +106,7 @@ class _SignInState extends State<SignIn> {
       _error = null;
     });
     try {
-      final jf = await Jellyfin.forServer(_url.text);
+      final jf = Jellyfin.forServer(_url.text, newId());
       final name = await jf.serverName();
       final qc = await jf.quickConnectStart();
       final started = DateTime.now();
@@ -112,8 +117,7 @@ class _SignInState extends State<SignIn> {
         try {
           await jf.quickConnectFinish(qc.secret);
           if (!mounted) return;
-          PlayerScope.read(context).jf = jf;
-          await LibraryScope.read(context).use(jf);
+          await _signedIn(jf);
         } catch (e) {
           _cancel('Approved, but signing in failed: $e');
         }
@@ -137,6 +141,19 @@ class _SignInState extends State<SignIn> {
     fillColor: K.surface,
     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
   );
+
+  /// Saved as an account and made active (main.dart's _signedInWith).
+  Future<void> _signedIn(Jellyfin jf) async {
+    final lib = LibraryScope.read(context);
+    final nav = Navigator.of(context);
+    if (lib.signedInWith case final done?) {
+      await done(jf);
+    } else {
+      PlayerScope.read(context).jf = jf;
+      await lib.use(jf);
+    }
+    if (widget.adding && nav.canPop()) nav.pop();
+  }
 
   void _cancel([String? why]) {
     _poll?.cancel();
@@ -162,8 +179,13 @@ class _SignInState extends State<SignIn> {
             children: [
               Image.asset('assets/icon.png', width: 64, height: 64),
               const SizedBox(height: 16),
+              if (widget.adding)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: IconBtn(Icons.close_rounded, 'Close', () => Navigator.of(context).maybePop()),
+                ),
               Text(
-                'Sign in to Jellyfin',
+                widget.adding ? 'Add an account' : 'Sign in to Jellyfin',
                 textAlign: TextAlign.center,
                 style: ts(24, w: FontWeight.w700),
               ),
@@ -289,11 +311,13 @@ class _SignInState extends State<SignIn> {
                   style: ts(13, c: K.error),
                 ),
               ],
-              const SizedBox(height: 24),
-              TextButton(
-                onPressed: LibraryScope.read(context).useDemo,
-                child: Text('Look around the demo instead', style: ts(13, c: K.text3)),
-              ),
+              if (!widget.adding) ...[
+                const SizedBox(height: 24),
+                TextButton(
+                  onPressed: LibraryScope.read(context).useDemo,
+                  child: Text('Look around the demo instead', style: ts(13, c: K.text3)),
+                ),
+              ],
             ],
           ),
         ),

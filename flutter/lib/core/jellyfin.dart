@@ -6,10 +6,8 @@
 // the only way Jellyfin 12 accepts by default (no api_key in URLs).
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/data.dart';
@@ -247,7 +245,9 @@ class Jellyfin {
     return u.contains('://') ? u : 'http://$u';
   }
 
-  static Future<Jellyfin> forServer(String url) async => Jellyfin(normalize(url), _deviceId(await SharedPreferences.getInstance()));
+  /// A session for signing in at [url]. Each sign-in gets a device id of its
+  /// own (core/accounts.dart): Jellyfin keys a session by it.
+  static Jellyfin forServer(String url, String deviceId) => Jellyfin(normalize(url), deviceId);
 
   Future<String> serverName() async => (await get('/System/Info/Public'))['ServerName'] as String? ?? server;
 
@@ -271,43 +271,19 @@ class Jellyfin {
   /// once and is never kept; only the session token is.
   Future<void> signInWithPassword(String user, String password) async => _keep(await post('/Users/AuthenticateByName', {'Username': user, 'Pw': password}));
 
+  /// The session the server handed back. Saving it is Accounts' job.
   Future<void> _keep(dynamic j) async {
     token = j['AccessToken'] as String;
     userId = j['User']['Id'] as String;
     userName = j['User']['Name'] as String;
-    final p = await SharedPreferences.getInstance();
-    await p.setString('server', server);
-    await p.setString('token', token!);
-    await p.setString('userId', userId!);
-    await p.setString('userName', userName!);
   }
 
-  static Future<Jellyfin?> restore() async {
-    final p = await SharedPreferences.getInstance();
-    final server = p.getString('server'), token = p.getString('token');
-    if (server == null || token == null) return null;
-    return Jellyfin(server, _deviceId(p), token: token, userId: p.getString('userId'), userName: p.getString('userName'));
-  }
-
+  /// Ends this session on the server; forgetting the token is Accounts'.
   Future<void> signOut() async {
     try {
       await post('/Sessions/Logout');
     } catch (_) {} // signing out locally matters more than telling the server
-    final p = await SharedPreferences.getInstance();
-    for (final k in ['token', 'userId', 'userName']) {
-      await p.remove(k);
-    }
     token = null;
-  }
-
-  static String _deviceId(SharedPreferences p) {
-    var id = p.getString('deviceId');
-    if (id == null) {
-      final r = Random.secure();
-      id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-      p.setString('deviceId', id);
-    }
-    return id;
   }
 
   // Server items to models ------------------------------------------------

@@ -209,6 +209,13 @@ class Settings extends ChangeNotifier {
 
   void clearRecentSearches() => _changed(_p?.setStringList('recentSearches', recentSearches = []));
 
+  /// After switching accounts (core/accounts.dart): the account's own settings
+  /// that are held here are read again. The rest are read from the store each time.
+  void reloadAccount() {
+    recentSearches = _p?.getStringList('recentSearches') ?? [];
+    notifyListeners();
+  }
+
   /// 'dark', 'light', or 'system' (follow the system's own setting).
   late String themeMode = switch (_p?.getString('themeMode')) {
     'light' => 'light',

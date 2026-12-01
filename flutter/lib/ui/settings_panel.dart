@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/benchmark.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/custom_headers.dart';
@@ -26,6 +27,7 @@ import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/eq_editor.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
+import 'package:cascade/ui/sign_in.dart';
 import 'package:cascade/ui/style_menu.dart';
 import 'package:cascade/ui/update_dialog.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -319,33 +321,42 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
   List<Widget> _account(BuildContext context) {
     final lib = LibraryScope.of(context), p = PlayerScope.read(context);
+    final accounts = lib.accounts;
     return [
-      SettingsGroup('Account', [
-        SettingRow('Server', subtitle: lib.demo ? 'The demo' : lib.jf?.server),
-        SettingRow(
-          lib.demo ? 'You are looking at the demo' : 'Signed in as ${lib.jf?.userName ?? '?'}',
-          subtitle: lib.isAdmin ? 'Administrator' : null,
-          // Asks first: getting back in takes a new Quick Connect code.
-          trailing: Pill(
-            lib.demo ? 'Leave the demo' : 'Sign out',
-            primary: false,
-            danger: !lib.demo,
-            onTap: () async {
-              if (!lib.demo &&
-                  !await confirm(
-                    context,
-                    'Sign out?',
-                    'Playback stops, and signing back in takes your server address and a Quick Connect code or password.',
-                    'Sign out',
-                  )) {
-                return;
-              }
+      if (lib.demo || accounts == null)
+        SettingsGroup('Account', [
+          SettingRow(lib.demo ? 'You are looking at the demo' : 'Signed in as ${lib.jf?.userName ?? '?'}', subtitle: lib.demo ? null : lib.jf?.server,
+            trailing: Pill(lib.demo ? 'Leave the demo' : 'Sign out', primary: false, danger: !lib.demo, onTap: () async {
               await p.stop();
               await lib.signOut();
-            },
+            }),
           ),
-        ),
-      ]),
+        ])
+      else
+        // Every saved account (core/accounts.dart): the active one signs out,
+        // the others switch in one click; Add signs in someone else.
+        SettingsGroup('Accounts', [
+          ListenableBuilder(
+            listenable: accounts,
+            builder: (context, _) => Column(
+              children: [
+                for (final a in accounts.list) _AccountRow(account: a, active: a.id == accounts.activeId, lib: lib),
+                SettingRow(
+                  'Add an account',
+                  subtitle: 'Someone else on this server, or another server. Each keeps its own downloads, queue and library choices.',
+                  // A page of its own over the app, which sits above the scopes: they come along.
+                  trailing: Pill(
+                    'Add',
+                    primary: false,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => LibraryScope(library: lib, child: PlayerScope(player: p, child: const SignIn(adding: true)))),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ]),
       if (!lib.demo) SettingsGroup('Quick Connect', [QuickConnectApprove(lib: lib)]),
       // Only when signed in with headers: then a rotated token can be put in
       // without signing out. Adding a proxy later means signing in again.
@@ -718,3 +729,54 @@ class SleepTimerButton extends StatelessWidget {
     );
   }
 }
+
+/// One saved account: who and where, and what can be done with it from here.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({required this.account, required this.active, required this.lib});
+  final Account account;
+  final bool active;
+  final Library lib;
+
+  @override
+  Widget build(BuildContext context) {
+    final host = Uri.tryParse(account.server)?.host ?? account.server;
+    final state = active ? (account.signedOut ? 'Signed out' : 'Signed in now') : (account.signedOut ? 'Signed out' : 'Ready to switch to');
+    return SettingRow(
+      account.userName.isEmpty ? host : account.userName,
+      subtitle: '$host · $state${active && lib.isAdmin ? ' · Administrator' : ''}',
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          if (active && !account.signedOut)
+            Pill('Sign out', primary: false, danger: true, onTap: () async {
+              if (!await confirm(
+                context,
+                'Sign out of ${account.userName}?',
+                'Playback stops. The account stays in this list with its downloads; signing back in takes a Quick Connect code or the password.',
+                'Sign out',
+              )) {
+                return;
+              }
+              await lib.signOutActive?.call();
+            })
+          else
+            Pill(account.signedOut ? 'Sign in' : 'Switch', primary: false, onTap: () => lib.switchTo?.call(account)),
+          if (!active)
+            IconBtn(Icons.delete_outline_rounded, 'Remove ${account.userName} from this computer', () async {
+              if (!await confirm(
+                context,
+                'Remove ${account.userName}?',
+                'Signs it out and deletes its downloads and settings from this computer. Nothing changes on the server.',
+                'Remove',
+              )) {
+                return;
+              }
+              await lib.accounts?.remove(account);
+            }),
+        ],
+      ),
+    );
+  }
+}
+

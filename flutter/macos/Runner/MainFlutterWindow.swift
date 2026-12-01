@@ -13,9 +13,7 @@ class MainFlutterWindow: NSWindow {
     // Cascade draws its own top bar (window_manager hides the title, see title_bar.dart). An empty
     // unified toolbar makes the title band about as tall as that 48 pt bar, so the traffic lights
     // sit in its middle instead of near its top, as Electron's trafficLightPosition does.
-    let toolbar = NSToolbar(identifier: "cascade")
-    toolbar.showsBaselineSeparator = false
-    self.toolbar = toolbar
+    self.toolbar = NSToolbar(identifier: "cascade")
     self.toolbarStyle = .unified
     self.titleVisibility = .hidden
     self.titlebarAppearsTransparent = true
