@@ -211,9 +211,9 @@ export function parseSpotifyTrackId(input: unknown): string | null {
 // person's own key (docs/local-mode-plan.md, section 6). Cascade bundles no
 // key: each person makes an app in the SpicyLyrics dashboard and pastes its
 // key. A secret key is what SpicyLyrics' own catalog templates issue to native
-// players like this one (Rakki, 2026-10-25); a public key works too if the app
-// has the no-origin option on. The request goes out from main, which sends no
-// Origin header.
+// players like this one (Rakki, 2026-10-25). A public key does not work: the
+// API refuses one with no website origin configured, and the request goes out
+// from main, which sends no Origin header (spicy-set-key turns them away).
 // The flow is the plugin's (LyricsFetcher.TrySpicyAsync): ListenBrainz Labs
 // for up to three Spotify ids, each tried until one fits the file.
 

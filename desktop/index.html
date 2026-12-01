@@ -1146,23 +1146,6 @@
                     <option value="cascade-synced" class="lsd-server-only" style="display:none">Synced Only</option>
                   </select>
                 </div>
-                <!-- SpicyLyrics without the plugin (spicy-client.js): Local mode,
-                     or a server without Cascade Server. -->
-                <div class="setting-row" id="s-spicy-key-row" style="align-items:flex-start">
-                  <div class="setting-label">
-                    <span class="setting-name">Spicy Lyrics key</span>
-                    <span class="setting-desc">Word-synced lyrics with background vocals and duets, for Local mode or a server without the Cascade Server plugin (with it, the server's key is used). Make an app in the Spicy Lyrics dashboard and paste its secret key (sl_sk_…), or a public key (sl_pk_…) if the app has the no-origin option on. It stays on this computer. For the song playing only, its title, artist and album go to ListenBrainz to find it on Spotify, and that Spotify id to Spicy Lyrics.</span>
-                    <span class="setting-desc" id="s-spicy-key-status"></span>
-                  </div>
-                  <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex-shrink:0">
-                    <input class="setting-input" id="s-spicy-key" type="password" placeholder="sl_sk_…" autocomplete="off" spellcheck="false" style="width:220px">
-                    <div style="display:flex;gap:6px">
-                      <button class="btn btn-secondary" id="s-spicy-key-docs" type="button">Spicy Lyrics docs</button>
-                      <button class="btn btn-secondary" id="s-spicy-key-clear" type="button" hidden>Remove</button>
-                      <button class="btn btn-secondary" id="s-spicy-key-save" type="button">Save key</button>
-                    </div>
-                  </div>
-                </div>
                 <div class="setting-row">
                   <div class="setting-label">
                     <span class="setting-name">Lyric Translation</span>
@@ -1213,6 +1196,24 @@
                 <div class="setting-row" style="justify-content:flex-start;gap:8px;">
                   <div class="ws-dot" id="discord-rpc-dot"></div>
                   <span style="font-size:11px;color:var(--text3)" id="discord-rpc-status-label">Not connected</span>
+                </div>
+                <div class="lib-group-title" style="padding:0 14px;">Spicy Lyrics</div>
+                <!-- SpicyLyrics without the plugin (spicy-client.js): Local mode,
+                     or a server without Cascade Server. -->
+                <div class="setting-row" id="s-spicy-key-row" style="align-items:flex-start">
+                  <div class="setting-label">
+                    <span class="setting-name">Spicy Lyrics key</span>
+                    <span class="setting-desc">Word-synced lyrics with background vocals and duets, for Local mode or a server without the Cascade Server plugin (with it, the server's key is used). Make an app in the Spicy Lyrics dashboard and paste its secret key (sl_sk_…); public keys (sl_pk_…) are refused without a website origin, so they do not work here. It stays on this computer. For the song playing only, its title, artist and album go to ListenBrainz to find it on Spotify, and that Spotify id to Spicy Lyrics.</span>
+                    <span class="setting-desc" id="s-spicy-key-status"></span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex-shrink:0">
+                    <input class="setting-input" id="s-spicy-key" type="password" placeholder="sl_sk_…" autocomplete="off" spellcheck="false" style="width:220px">
+                    <div style="display:flex;gap:6px">
+                      <button class="btn btn-secondary" id="s-spicy-key-docs" type="button">Spicy Lyrics docs</button>
+                      <button class="btn btn-secondary" id="s-spicy-key-clear" type="button" hidden>Remove</button>
+                      <button class="btn btn-secondary" id="s-spicy-key-save" type="button">Save key</button>
+                    </div>
+                  </div>
                 </div>
                 <div class="lib-group-title" style="padding:0 14px;">Waterfall <span class="wf-beta">BETA</span></div>
                 <div class="setting-row" style="align-items:flex-start;padding-top:13px;padding-bottom:13px;">

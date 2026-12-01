@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/benchmark.dart';
@@ -22,6 +23,7 @@ import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/switch_back.dart';
 import 'package:cascade/core/updater.dart';
 import 'package:cascade/engine/player.dart';
+import 'package:cascade/platform/waterfall.dart' show waterfallDefaultRelay;
 import 'package:cascade/ui/audio_calibration.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/eq_editor.dart';
@@ -312,10 +314,27 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
   List<Widget> _lyrics(BuildContext context) => const [_StyleGroup(lyrics: true)];
 
+  /// Everything that reaches outside Cascade and Jellyfin: Discord, Spicy
+  /// Lyrics (through Cascade Server) and Waterfall's relay, as the desktop app
+  /// and the Mac app group them.
   List<Widget> _integrations(BuildContext context) {
     final s = PlayerScope.read(context).settings;
+    final lib = LibraryScope.of(context);
+    final (spicyTitle, spicyNote) = switch ((lib.cascadeServer, lib.spicy)) {
+      (_, true) => (
+        'On, through your server',
+        'Word-synced lyrics with background vocals and duets come from Spicy Lyrics through Cascade Server, with the server\'s own key. Which source wins is under Lyrics.',
+      ),
+      (true, false) => (
+        'Off on this server',
+        'Cascade Server is there but has no Spicy Lyrics key. An admin adds one in Jellyfin\'s Dashboard, under Plugins, Cascade Server.',
+      ),
+      _ => ('Needs Cascade Server', 'Spicy Lyrics comes through the Cascade Server plugin on your Jellyfin server, which this server does not have.'),
+    };
     return [
-      SettingsGroup('Integrations', [ToggleRow('Discord Rich Presence', s.discordRpc, s.setDiscordRpc, subtitle: 'Show what you are listening to on Discord')]),
+      SettingsGroup('Discord', [ToggleRow('Discord Rich Presence', s.discordRpc, s.setDiscordRpc, subtitle: 'Show what you are listening to on Discord')]),
+      if (!lib.demo) SettingsGroup('Spicy Lyrics', [SettingRow(spicyTitle, subtitle: spicyNote)]),
+      const SettingsGroup('Waterfall', [_WaterfallRelay()]),
     ];
   }
 
@@ -501,6 +520,85 @@ class _StyleGroup extends StatelessWidget {
 /// Headers a proxy in front of the server wants (Cloudflare Access, Authelia).
 /// Saved in place and used from the next request; the server and the account
 /// change through Sign out, as on the desktop.
+/// Waterfall's relay: the small server that hands out room codes and passes
+/// sync messages between listeners (never audio). Empty is Cascade's own.
+class _WaterfallRelay extends StatefulWidget {
+  const _WaterfallRelay();
+
+  @override
+  State<_WaterfallRelay> createState() => _WaterfallRelayState();
+}
+
+class _WaterfallRelayState extends State<_WaterfallRelay> {
+  final _text = TextEditingController();
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) _text.text = p.getString('waterfallRelay') ?? '';
+    });
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final v = _text.text.trim().replaceFirst(RegExp(r'/+$'), '');
+    final uri = Uri.tryParse(v);
+    if (v.isNotEmpty && (uri == null || !uri.hasAuthority || !(uri.scheme == 'https' || uri.scheme == 'http'))) {
+      return setState(() => _error = 'That is not a web address (https://...).');
+    }
+    setState(() => _error = null);
+    final p = await SharedPreferences.getInstance();
+    v.isEmpty ? await p.remove('waterfallRelay') : await p.setString('waterfallRelay', v);
+    if (mounted) toast(context, v.isEmpty ? 'Waterfall uses Cascade\'s relay.' : 'Relay saved. It applies to the next room.');
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Relay server', style: ts(14, w: FontWeight.w500)),
+        const SizedBox(height: 2),
+        Text('Hands out room codes and keeps listeners in sync. It only carries small control messages, never audio. Leave it empty for Cascade\'s own.', style: ts(12, c: K.text3)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _text,
+          autocorrect: false,
+          enableSuggestions: false,
+          style: ts(13),
+          onSubmitted: (_) => _save(),
+          decoration: InputDecoration(
+            hintText: waterfallDefaultRelay,
+            filled: true,
+            fillColor: K.surface,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 6),
+          Semantics(
+            liveRegion: true,
+            child: Text(_error!, style: ts(12, c: K.error)),
+          ),
+        ],
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Pill('Save relay', primary: false, onTap: _save),
+        ),
+      ],
+    ),
+  );
+}
+
 class _ProxyHeaders extends StatefulWidget {
   const _ProxyHeaders();
 

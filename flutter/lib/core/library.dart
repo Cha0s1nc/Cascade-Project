@@ -106,6 +106,10 @@ class Library extends ChangeNotifier {
   /// Cascade Server has its lyrics editor (a window of its own, desktop only).
   bool lyricsEditor = false;
 
+  /// Cascade Server answered, and whether it has a Spicy Lyrics key (its
+  /// 'syllable' capability): for Settings > Integrations.
+  bool cascadeServer = false, spicy = false;
+
   OfflineState offlineState = OfflineState.online;
   bool get offline => isOffline(offlineState);
   Timer? _probe;
@@ -309,9 +313,10 @@ class Library extends ChangeNotifier {
     showIds = effectiveLibraryIds(showLibs, prefs.getStringList('showLibraryIds'));
     // Best effort too: Cascade Server's linked pictures for artists and albums
     // without one, when the plugin is there and has them on, and its lyrics editor.
-    final caps = await j
-        .get('/CascadeServer/Info')
-        .then((r) => {...((r as Map)['capabilities'] as List? ?? const []).whereType<String>()}, onError: (_) => <String>{});
+    final info = await j.get('/CascadeServer/Info').then((r) => r is Map ? r : null, onError: (_) => null);
+    final caps = {...(info?['capabilities'] as List? ?? const []).whereType<String>()};
+    cascadeServer = info != null;
+    spicy = caps.contains('syllable');
     j.artLinks = caps.contains('art-links');
     lyricsEditor = caps.contains('lyrics-editor');
   }

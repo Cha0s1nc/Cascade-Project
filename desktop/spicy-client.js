@@ -5,12 +5,11 @@
 // and the requests. No semicolons, like main.js.
 //
 // The key is the person's own, from an app they made in the SpicyLyrics
-// dashboard: a secret key (sl_sk_), or a public one (sl_pk_) with the
-// no-origin option on. It never ships in Cascade's code. It is kept in the
-// store like the server token, set only through spicy-set-key, and sent to
-// api.spicylyrics.org and nowhere else. Requests leave from here, the main
-// process, which sends no Origin header: that is what the no-origin option
-// allows.
+// dashboard: a secret key (sl_sk_). A public one (sl_pk_) is refused: the API
+// turns down a public key with no website origin configured, and these
+// requests carry none (they leave from here, the main process). It never ships
+// in Cascade's code. It is kept in the store like the server token, set only
+// through spicy-set-key, and sent to api.spicylyrics.org and nowhere else.
 //
 // What leaves the machine, per song played (never for a library crawl: the
 // renderer asks only for the song playing): its title, artist and album to
@@ -199,7 +198,9 @@ function createSpicyClient({ app, ipcMain, net, store, Spicy }) {
     // Checked here, not only in Settings: this is what goes out as the key.
     ipcMain.handle('spicy-set-key', (_e, k) => {
       if (k === null || k === '') { store.delete('spicyLyricsKey'); return { ok: true } }
-      if (!Spicy.isSpicyKey(k)) return { ok: false, error: "That doesn't look like a Spicy Lyrics key (sl_sk_... or sl_pk_...)." }
+      if (!Spicy.isSpicyKey(k)) return { ok: false, error: "That doesn't look like a Spicy Lyrics key (sl_sk_...)." }
+      // Would fail every request as a plain 403, which reads as "no lyrics".
+      if (k.trim().startsWith('sl_pk_')) return { ok: false, error: "That's a public key (sl_pk_...), which Spicy Lyrics refuses outside a website. Paste the app's secret key (sl_sk_...)." }
       store.set('spicyLyricsKey', k.trim())
       return { ok: true }
     })
