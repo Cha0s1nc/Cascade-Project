@@ -363,13 +363,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                 SettingRow(
                   'Add an account',
                   subtitle: 'Someone else on this server, or another server. Each keeps its own downloads, queue and library choices.',
-                  // A page of its own over the app, which sits above the scopes: they come along.
                   trailing: Pill(
                     'Add',
                     primary: false,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => LibraryScope(library: lib, child: PlayerScope(player: p, child: const SignIn(adding: true)))),
-                    ),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SignIn(adding: true))),
                   ),
                 ),
               ],

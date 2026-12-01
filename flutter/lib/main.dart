@@ -329,7 +329,20 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
           child: RoundedWindow(
             child: UiScale(
               scale: miniMode.value ? 1 : s.uiScale,
-              child: SongAnnouncer(player: widget.player, child: child!),
+              // Over the navigator, not inside the home page: dialogs and
+              // pushed pages (audio calibration, Add an account) sit above
+              // the home page and could not reach these, which was a red
+              // "Null check operator" screen.
+              child: DownloadsScope(
+                downloads: _downloads,
+                child: LibraryScope(
+                  library: _library,
+                  child: PlayerScope(
+                    player: widget.player,
+                    child: SongAnnouncer(player: widget.player, child: child!),
+                  ),
+                ),
+              ),
             ),
           ),
         );
@@ -359,38 +372,29 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
         decoration: BoxDecoration(color: K.surface2, borderRadius: BorderRadius.all(Radius.circular(6))),
       ),
     ),
-    home: DownloadsScope(
-      downloads: _downloads,
-      child: LibraryScope(
-        library: _library,
-        child: PlayerScope(
-          player: widget.player,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([_library, miniMode, widget.player.settings]),
-            builder: (context, _) => LayoutBuilder(
-              builder: (context, c) {
-                if (miniMode.value) return const MiniplayerView();
-                // Below 900 px a computer keeps the desktop layout, compact,
-                // unless the Style menu picks the phone layout; Android goes
-                // by width.
-                final computer = !(Platform.isAndroid || Platform.isIOS);
-                final desktop = _library.signedIn && (c.maxWidth >= 900 || (computer && widget.player.settings.narrowLayout == 'compact'));
-                final page = !_library.signedIn ? const SignIn() : (desktop ? const DesktopShell() : const PhoneShell());
-                return desktop
-                    ? page
-                    : ColoredBox(
-                        color: K.root,
-                        child: Column(
-                          children: [
-                            const BareTitleBar(),
-                            Expanded(child: page),
-                          ],
-                        ),
-                      );
-              },
-            ),
-          ),
-        ),
+    home: ListenableBuilder(
+      listenable: Listenable.merge([_library, miniMode, widget.player.settings]),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, c) {
+          if (miniMode.value) return const MiniplayerView();
+          // Below 900 px a computer keeps the desktop layout, compact,
+          // unless the Style menu picks the phone layout; Android goes
+          // by width.
+          final computer = !(Platform.isAndroid || Platform.isIOS);
+          final desktop = _library.signedIn && (c.maxWidth >= 900 || (computer && widget.player.settings.narrowLayout == 'compact'));
+          final page = !_library.signedIn ? const SignIn() : (desktop ? const DesktopShell() : const PhoneShell());
+          return desktop
+              ? page
+              : ColoredBox(
+                  color: K.root,
+                  child: Column(
+                    children: [
+                      const BareTitleBar(),
+                      Expanded(child: page),
+                    ],
+                  ),
+                );
+        },
       ),
     ),
   );
