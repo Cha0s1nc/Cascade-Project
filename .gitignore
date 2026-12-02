@@ -9,6 +9,8 @@ out/
 # part of the project, and ignoring all of .claude/ would silently stop them
 # from being updated.
 .claude/worktrees/
+# Personal Claude Code permissions and overrides, per machine.
+.claude/settings.local.json
 
 # esbuild output (src/ -> build/core.js). Rebuilt by `npm run build:ts`, which
 # every start/build script runs first, so it never needs to be committed.
