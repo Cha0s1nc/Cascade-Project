@@ -185,9 +185,9 @@ class _SettingsPanelState extends State<SettingsPanel> {
             lib.setOfflineMode,
             subtitle: lib.offlineState.name == 'unreachable'
                 ? 'On by itself: your server is not answering, so you are listening to your downloads'
-                : 'Only your downloads, and nothing is sent to the server. Plays and likes are sent when you turn it off. The sidebar\'s Downloads switches it too.',
+                : 'Only your downloads, and nothing is sent to the server. Plays and likes are sent when you turn it off. The sidebar\'s Offline Mode switches it too.',
           ),
-          // The sidebar's Downloads switches Offline Mode, so the downloads
+          // The sidebar's Offline Mode row switches it, so the downloads
           // themselves are looked after from here.
           SettingRow(
             'Downloads',

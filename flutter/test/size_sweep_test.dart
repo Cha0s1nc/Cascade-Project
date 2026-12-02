@@ -75,7 +75,7 @@ void main() {
 
         final desktop = wide || narrow == 'compact';
         if (desktop) {
-          for (final page in ['Albums', 'Artists', 'Songs', 'Playlists', 'Genres', 'History', 'Rediscover', 'Movies', 'TV Shows', 'Downloads']) {
+          for (final page in ['Albums', 'Artists', 'Songs', 'Playlists', 'Genres', 'History', 'Rediscover', 'Movies', 'TV Shows', 'Offline Mode']) {
             await go(page);
           }
           await go('Albums');

@@ -61,7 +61,9 @@ List<(String?, NavItem)> _visibleNav(Library lib, Settings s) {
   return out;
 }
 
-const _navBottom = <NavItem>[(null, 'downloads', 'Downloads', Icons.download_outlined), (null, 'settings', 'Settings', Icons.settings_outlined)];
+// The 'downloads' row is the Offline Mode switch (named for what it does; the
+// downloads themselves are in Settings > Offline).
+const _navBottom = <NavItem>[(null, 'downloads', 'Offline Mode', Icons.cloud_off_outlined), (null, 'settings', 'Settings', Icons.settings_outlined)];
 
 class DesktopShell extends StatefulWidget {
   const DesktopShell({super.key});
@@ -538,16 +540,16 @@ class _Sidebar extends StatelessWidget {
               ),
             ),
             for (final item in _navBottom)
-              // Downloads switches Offline Mode (only your downloads, still
-              // signed in); the downloads themselves are managed from
-              // Settings > Offline. The demo has no server to go offline from.
+              // Offline Mode (only your downloads, still signed in); the
+              // downloads themselves are managed from Settings > Offline.
+              // The demo has no server to go offline from.
               if (item.$2 == 'downloads' && !LibraryScope.of(context).demo)
                 _NavRow(
                   item,
                   active: LibraryScope.of(context).offline,
                   collapsed: collapsed,
                   onGo: (_) => LibraryScope.read(context).setOfflineMode(!LibraryScope.read(context).offline),
-                  badge: LibraryScope.of(context).offline ? 'Offline' : null,
+                  badge: LibraryScope.of(context).offline ? 'On' : null,
                   tip: LibraryScope.of(context).offline
                       ? 'Offline Mode is on: only your downloads. Click to go back online.'
                       : 'Offline Mode: only your downloads',

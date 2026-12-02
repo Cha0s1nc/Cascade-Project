@@ -118,7 +118,7 @@ Not phase items in the plan, but built since and worth tracking.
 
 Kept apart from the parity lines above, so 3.0's parity check does not count them as gaps.
 
-- The sidebar's Downloads row switches Offline Mode; the desktop's opens the downloads page (here in Settings > Offline > Manage)
+- The sidebar's Offline Mode row switches Offline Mode; the desktop's Downloads row opens the downloads page (here in Settings > Offline > Manage)
 - Back from a video keeps it playing in a corner window; the desktop's stops it
 - A pause during a crossfade holds it; the desktop's drops the outgoing song
 - Volume sliders show their level in a bubble while dragged, with no number beside them

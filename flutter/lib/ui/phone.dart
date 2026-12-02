@@ -481,8 +481,8 @@ class _LibraryHub extends StatelessWidget {
               ),
             ),
           ),
-        // Downloads switch Offline Mode (only your downloads, still signed in),
-        // as on the desktop's sidebar; they are managed in Settings > Offline.
+        // The Offline Mode switch (only your downloads, still signed in), as
+        // on the desktop's sidebar; downloads are managed in Settings > Offline.
         if (!lib.demo)
           Hover(
             onTap: () => lib.setOfflineMode(!lib.offline),
@@ -495,14 +495,14 @@ class _LibraryHub extends StatelessWidget {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(color: lib.offline ? K.accentTint : K.surface, borderRadius: BorderRadius.circular(12)),
-                    child: Icon(Icons.download_outlined, size: 20, color: K.accent),
+                    child: Icon(Icons.cloud_off_outlined, size: 20, color: K.accent),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: Text('Downloads', style: ts(15, w: FontWeight.w500)),
+                    child: Text('Offline Mode', style: ts(15, w: FontWeight.w500)),
                   ),
                   Text(
-                    lib.offline ? 'Offline' : 'Online',
+                    lib.offline ? 'On' : 'Off',
                     style: ts(12, w: FontWeight.w500, c: lib.offline ? K.accent : K.text3),
                   ),
                 ],
