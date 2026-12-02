@@ -569,21 +569,22 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
 }
 
 /// How high break dot [k] (of three) is off its line at [t] (ticks), as a
-/// share of its size: 0 until the fill reaches the dot's middle, then a 0.6 s
-/// hop, up and down twice, the second lower.
+/// share of its size. Every 1.5 s a wave runs across the dots: each hops once
+/// (0.45 s, up and down), 0.15 s after the one before. The first wave starts
+/// once the dots have opened.
 double breakDotHop(int t, int start, int end, int k) {
-  const hop = 6000000;
-  final at = start + (end - start) * (k + 0.5) / 3;
-  final u = (t - at) / hop;
-  if (u <= 0 || u >= 1) return 0;
-  return sin(2 * pi * u).abs() * pow(1 - u, 1.2) * 0.8;
+  const opened = 4000000, period = 15000000, stagger = 1500000, hop = 4500000;
+  final since = t - start - opened - k * stagger;
+  if (since < 0) return 0;
+  final u = (since % period) / hop;
+  return u >= 1 ? 0 : sin(pi * u) * 0.7;
 }
 
 /// The waiting dots of an instrumental break: they open as the break starts,
 /// fill one by one across it, and fold away as the next line comes. Closed,
 /// they take no room. While they show they are the only thing lit (_line).
-/// They hold still rather than breathe; instead, unlike Apple Music's, each
-/// dot hops as the fill passes its middle. Not with Reduce Motion.
+/// They hold still rather than breathe; instead, unlike Apple Music's, a hop
+/// runs across them every 1.5 s (breakDotHop). Not with Reduce Motion.
 class _Dots extends StatelessWidget {
   const _Dots({super.key, required this.start, required this.end, required this.now, required this.size, required this.align, required this.inset});
   final int start, end;
