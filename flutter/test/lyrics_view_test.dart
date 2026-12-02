@@ -152,15 +152,21 @@ void main() {
     await frames(tester, 30);
     expect(dots(), findsNothing, reason: 'still singing');
 
+    // The line's opacity: the nearest Opacity over its text (_Look).
+    double lit(String text) => tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
+
     player.position = 10;
     await frames(tester, 90);
     expect(dots(), findsNWidgets(3));
     final panel = tester.getRect(find.byType(LyricsView));
     expect((tester.getCenter(dots().first).dy - panel.center.dy).abs(), lessThan(30), reason: 'the sheet holds the dots mid-panel');
+    expect(lit('After'), lessThan(0.5), reason: 'in a break only the dots are lit; the next line waits dimmed');
+    expect(lit('Before'), lessThan(0.5), reason: 'and the last sung line has moved on too');
 
     player.position = 21;
     await frames(tester, 30);
     expect(dots(), findsNothing, reason: 'folded away once the next line comes');
+    expect(lit('After'), greaterThan(0.9), reason: 'lit once it is sung');
     await tester.pumpWidget(const SizedBox());
     player.dispose();
   });

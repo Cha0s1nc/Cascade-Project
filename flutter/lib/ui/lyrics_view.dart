@@ -424,7 +424,12 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
 
   Widget _line(int i, LyricLine line, double fs, double width, Map<String, double> st, bool emphasis) {
     // Signed distance from the current block: past below 0, upcoming above.
-    final d = _active < 0
+    // In a break the dots are the current block: the line after them waits as
+    // the next one, not lit (unless the sheet is being browsed by hand).
+    final gap = _browsing ? null : _gap;
+    final d = gap != null
+        ? (i >= gap ? i - gap + 1 : i - gap)
+        : _active < 0
         ? i + 1
         : i < _first
         ? i - _first
@@ -563,9 +568,22 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
   );
 }
 
-/// The waiting dots of an instrumental break, as Apple Music shows them: they
-/// open as the break starts, fill one by one across it while breathing a
-/// little, and fold away as the next line comes. Closed, they take no room.
+/// How high break dot [k] (of three) is off its line at [t] (ticks), as a
+/// share of its size: 0 until the fill reaches the dot's middle, then a 0.6 s
+/// hop, up and down twice, the second lower.
+double breakDotHop(int t, int start, int end, int k) {
+  const hop = 6000000;
+  final at = start + (end - start) * (k + 0.5) / 3;
+  final u = (t - at) / hop;
+  if (u <= 0 || u >= 1) return 0;
+  return sin(2 * pi * u).abs() * pow(1 - u, 1.2) * 0.8;
+}
+
+/// The waiting dots of an instrumental break: they open as the break starts,
+/// fill one by one across it, and fold away as the next line comes. Closed,
+/// they take no room. While they show they are the only thing lit (_line).
+/// They hold still rather than breathe; instead, unlike Apple Music's, each
+/// dot hops as the fill passes its middle. Not with Reduce Motion.
 class _Dots extends StatelessWidget {
   const _Dots({super.key, required this.start, required this.end, required this.now, required this.size, required this.align, required this.inset});
   final int start, end;
@@ -575,6 +593,7 @@ class _Dots extends StatelessWidget {
 
   // Opening and folding take 0.4 s at each end of the break.
   static const _edge = 4000000;
+
 
   @override
   Widget build(BuildContext context) {
@@ -586,7 +605,6 @@ class _Dots extends StatelessWidget {
         if (open <= 0) return const SizedBox.shrink();
         final p = ((t - start) / (end - start)).clamp(0.0, 1.0);
         final dot = size * 0.32;
-        final breathe = still ? 1.0 : 1 + 0.08 * sin(t / 1e7 * 2 * pi / 1.6);
         return SizedBox(
           height: size * 1.4 * open,
           child: Align(
@@ -596,19 +614,22 @@ class _Dots extends StatelessWidget {
               child: Opacity(
                 opacity: open,
                 child: Transform.scale(
-                  scale: breathe * (0.6 + 0.4 * open),
+                  scale: 0.6 + 0.4 * open,
                   alignment: align,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: dot * 0.7,
                     children: [
                       for (var k = 0; k < 3; k++)
-                        Container(
-                          width: dot,
-                          height: dot,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: K.lyric.withValues(alpha: 0.25 + 0.75 * (p * 3 - k).clamp(0.0, 1.0)),
+                        Transform.translate(
+                          offset: Offset(0, still ? 0 : -dot * breakDotHop(t, start, end, k)),
+                          child: Container(
+                            width: dot,
+                            height: dot,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: K.lyric.withValues(alpha: 0.25 + 0.75 * (p * 3 - k).clamp(0.0, 1.0)),
+                            ),
                           ),
                         ),
                     ],
