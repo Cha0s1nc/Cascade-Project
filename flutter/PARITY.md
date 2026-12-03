@@ -1,6 +1,6 @@
 # Flutter parity
 
-One line per feature in `docs/flutter-plan.md`. Status: built / partial / not built. "Built" means the code exists and `flutter analyze` and `flutter test` pass; notes after the dash say what was seen running and where (W: Windows VM, L: Linux VM, A: the Fire HD 8). Last checked against the code on 2026-11-18 (84b56dc).
+One line per feature in `docs/flutter-plan.md`. Status: built / partial / not built. "Built" means the code exists and `flutter analyze` and `flutter test` pass; notes after the dash say what was seen running and where (W: Windows VM, L: Linux VM, A: the Fire HD 8). Last checked against the code on 2026-12-03 (24689fe).
 
 ## Phase 0: foundation
 
@@ -33,7 +33,7 @@ One line per feature in `docs/flutter-plan.md`. Status: built / partial / not bu
 - Windows media controls and keys: built - seen on W
 - Linux MPRIS: built - registers on L's session bus; not yet driven from the desktop's media widget
 - Android notification, lock screen, background: built - seen on A
-- Shared ownership with cast and Waterfall: not built - waits for devices and Waterfall (phase 2)
+- Shared ownership with cast and Waterfall: partial - the rules are ported (core/ownership.dart, tested) but nothing consults them: the remote's command gate is always open, so a cast controller and a Waterfall host are not kept from fighting
 
 ## Phase 2: library and browsing
 
@@ -60,8 +60,8 @@ One line per feature in `docs/flutter-plan.md`. Status: built / partial / not bu
 
 - Now Playing with queue and lyrics panels: built (all three desktop layouts seen on L, the bar layout on W, the phone view on A) - desktop layer with the three layouts (player bar stays, controls under the art, Focus with idle hiding), the phone's full screen view with Lyrics, Queue and More; the queue reorders, removes, clears and saves as a playlist. Since then, seen on W: it slides up and back down, the player bar's cover steps aside, title, artist and album open their pages, hovering the cover shows Favorite, Add to playlist and View album, the Lyrics and Queue switch only shows in the layout without a player bar, and the cover changes by the Style menu's choice (Toss by default; push, fade, none)
 - Art background and tuning: partial - the blurred cover behind Now Playing with Background dim and a color fade between songs; lyric dimming, blur, past scale and the follow position come from shared/tuning-defaults.json (desktop column on desktop, iPhone column on phones); album color extraction (the albumColors tuning section) not yet
-- Lyrics sources and karaoke rendering: built (LRCLIB seen on L and W, SpicyLyrics word by word on L, A and W) - SpicyLyrics through Cascade Server, Kugou (KRC decrypted in Dart), LRCLIB and Jellyfin raced like the desktop, forced source from the pill, background vocals and duets, the next song's lyrics fetched ahead. Drawn as the desktop draws them: its spring, looks by distance, ripple, the soft-edged word wipe and lift, and held notes that swell letter by letter; a wheel or drag moves the sheet and it springs back. Server-only mode built (the Style menu's Only from your server, the desktop's serverOnlyMode key): only the Cascade Server plugin is asked, SpicyLyrics then its own karaoke or synced file, with Karaoke and Synced as forced choices; it will not turn on without the plugin; tested with a stubbed server, not yet seen against one. The app-side SpicyLyrics key not yet
-- Translation: not built
+- Lyrics sources and karaoke rendering: built (LRCLIB seen on L and W, SpicyLyrics word by word on L, A and W) - SpicyLyrics through Cascade Server, Kugou (KRC decrypted in Dart), LRCLIB and Jellyfin raced like the desktop, forced source from the pill, background vocals and duets, the next song's lyrics fetched ahead. Drawn as the desktop draws them: its spring, looks by distance, ripple, the soft-edged word wipe and lift, and held notes that swell letter by letter; a wheel or drag moves the sheet and it springs back. Server-only mode built (the Style menu's Only from your server, the desktop's serverOnlyMode key): only the Cascade Server plugin is asked, SpicyLyrics then its own karaoke or synced file, with Karaoke and Synced as forced choices; it will not turn on without the plugin; tested with a stubbed server, not yet seen against one. The person's own SpicyLyrics key (the desktop's, for Local mode or a server without Cascade Server) not yet
+- Translation: not built - only the language check that decides when to offer it (core/language.dart); the desktop's translation and its cache are not ported
 - Theme panel, presets, server style, fonts: partial - the Style menu replaces the Theme page: it opens inside Now Playing beside the live lyrics with Appearance, Now Playing, Lyrics, Crossfade (with a cover animation preview) and Presets tabs, Reset this tab and Undo; seen on W. Presets shares a look as text (copy, paste); named presets, server style and a font choice not yet
 - Customization editor and Style Tuning: partial - the lyric knobs live in the Style menu's Lyrics tab, stored under lyricStyle; album color knobs not yet
 - Announcements: built - the site's announcements (cached for offline starts) and Cascade Server's, with seen and dismissed kept under the desktop's keys
@@ -75,7 +75,7 @@ One line per feature in `docs/flutter-plan.md`. Status: built / partial / not bu
 - Cha0s Stream control server: not built
 - Keyboard shortcuts: built - Space, Ctrl+arrows (songs, volume), Ctrl+K or F, Alt+arrows (history, queue moves), Esc, Delete, Ctrl plus, minus and 0 (interface size), and ? for the full list (also in Settings > About); they work in the phone layout on a computer too. Not checked against the desktop's full list
 - First-run wizard: built - after the first sign-in: libraries (when there is a choice), crossfade, streaming quality and the Now Playing look; not yet seen on a device
-- Full Settings: partial - Electron's six tabs as pill tabs with sliding panes and group cards, plus an Equalizer group with the desktop's graph editors; Library (pickers, Radio, scan, refresh), Playback (crossfade, quality, normalization, EQ, output, auto-mix, auto-skip, sleep, Now Playing layout and art stack), Lyrics (source), Integrations (Discord switch only), Account (sign out after asking, Quick Connect approve with a six-digit field), About; tips, messages and client certificates not yet
+- Full Settings: partial - Electron's six tabs as pill tabs with sliding panes and group cards, plus an Equalizer group with the desktop's graph editors; Library (pickers, Radio, scan, refresh), Playback (crossfade, quality, normalization, EQ, output, auto-mix, auto-skip, sleep, Now Playing layout and art stack), Lyrics (source), Integrations (Discord, Spicy Lyrics status, the Waterfall relay), Account (sign out after asking, Quick Connect approve with a six-digit field), About; tips, messages and client certificates not yet
 - Client certificates and custom headers: partial - reverse proxy headers on the sign-in screen and in Settings > Account (the desktop's customHeaders key and rules), sent with every request to the server (API, images, streams, downloads, the remote socket) and nowhere else; not yet tried behind a real proxy. Client certificates not built: Dart cannot use the OS certificate store as Electron does, so it needs a certificate file
 - Debug panel: partial - Settings > About shows and copies the recent log; the desktop's live tuning knobs are the Style menu's
 
@@ -87,9 +87,9 @@ One line per feature in `docs/flutter-plan.md`. Status: built / partial / not bu
 
 ## Phase 6: offline and Local mode
 
-- Downloads and the download manager: built - the sidebar's Downloads row switches Offline Mode and each section shows a mark while its downloads come in and once they are here; the downloads page opens from Settings > Offline > Manage; kept as the desktop's offline catalog (collections, each item's library from its ancestors, covers, the user); original files, one at a time; seen on L; video downloads and stored lyrics not yet
+- Downloads and the download manager: built - the sidebar's Downloads row switches Offline Mode and each section shows a mark while its downloads come in and once they are here; the downloads page opens from Settings > Offline > Manage; kept as the desktop's offline catalog (collections, each item's library from its ancestors, covers, the user); original files, one at a time; seen on L; video downloads (the file choice and finished-download check are ported in core/offline_video.dart, tested, not used yet) and stored lyrics not yet
 - Offline Mode (four phases): partial - manual switch (offlineMode key) and the unreachable fallback with a backoff probe; the library is answered from the catalog by the shared query engine; likes queue and sync back with the per-item rule, plays queue and replay only when the history snapshot still matches; server-only features hidden. Seen on L: manual on, Home and album from the catalog, playing the file, a like queued then sent when switched off, and the fallback with the server unreachable. Not yet: offline lyrics, video, resume positions, the held-plays prompt, the storage limit
-- Local mode: not built
+- Local mode: not built - only its likes, plays and positions (core/local_user_data.dart, tested); no folder scan, no UI
 
 ## Across the app
 
