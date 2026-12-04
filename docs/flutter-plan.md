@@ -6,6 +6,7 @@ Decided 2026-11-03:
 
 - **What:** a Flutter Cascade for Windows, Linux and Android, in `flutter/`. The Swift app in `apple/` stays the Apple client.
 - **Changed 2026-11-29:** Flutter is also the Mac app; Swift stays on iOS and tvOS (option B in `docs/apple-flutter-plan.md`).
+- **Changed 2026-12-03:** the Swift Mac port is scrapped. Flutter takes its place outright and ships on the Mac in 2.5, reached from Electron's switch button like Windows and Linux. 2.5's scope is in `specs/001-flutter-2-5-release-cut/`.
 - **Alongside Electron, not replacing it.** Electron stays the main desktop app with no retirement date. That means three copies of the app logic for a while (TypeScript, Swift, Dart), which is why the shared test fixtures below matter.
 - **Full parity first.** Nobody is expected to rely on the Flutter app until it does everything Electron does. Each phase still lands runnable and checked on the test devices, so problems surface as they happen, not at the end.
 
@@ -129,6 +130,7 @@ Decided 2026-11-04: the Flutter app takes the **Personality v1** look, the same 
 - **2.5** is the first Flutter release, shipped alongside Electron: it does not wait for strict parity. It is released before the remaining parity work, as early real-world testing (installs, the updater) finds what the VMs cannot.
 - **3.0** is the release that sunsets Electron, once Flutter has full parity: a big enough change for a major version.
 - What 3.0 still needs that 2.5 may lack: the lyrics editor, the metadata editor and lyrics translation (real gaps no other Jellyfin client fills, so they stay in scope), Local mode, and the rest of PARITY.md. The Cha0s Stream control server is the one personal feature; it can come last or stay Electron-only until the sunset.
+- **Decided 2026-12-03:** 2.5 ships on Windows, Linux and macOS and includes lyrics translation (native bergamot on Windows and Linux, Apple Translation on the Mac). Local mode and the Cha0s Stream control server are both built before 3.0, not dropped. The full 2.5 cut is `specs/001-flutter-2-5-release-cut/spec.md`.
 
 ### Phone and narrow layouts (decided 2026-11-19)
 

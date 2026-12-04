@@ -35,7 +35,7 @@ Cascade is a media streaming app, originally prioritized for music streaming. It
 
 Download the latest release for your platform from [cascade.chaosinc.xyz](https://cascade.chaosinc.xyz#download), which points you at the right file, or straight from the [Releases](https://github.com/Cha0s1nc/Cascade-Project/releases) page.
 
-- **Mac** - open the `.dmg` and drag the app to your Applications folder. `Cascade-<version>-arm64.dmg` is the Electron app, the default and the one that updates itself. A native Swift Mac app is on its way, starting as a beta and published as `Cascade-Native-<version>.dmg` beside it; when a release has it, Settings, About, **Try the native Mac app** in the Electron app switches over in place. Both are Apple Silicon only.
+- **Mac** - open the `.dmg` and drag the app to your Applications folder. `Cascade-<version>-arm64.dmg` is the Electron app, the default and the one that updates itself. From 2.5 the new Flutter app ships for the Mac too, and Settings, About in the Electron app switches over to it in place, as on Windows and Linux. Both are Apple Silicon only.
 - **Windows** - run the `.exe` installer
 - **Linux** - run the `.AppImage` directly, or install the `.deb` / `.rpm` 
     **NOTE** For Linux builds, I am going to start uploading to Flathub and making a Flatpak instead of the other file formats, there will also be a tarball for more advanced users as well.

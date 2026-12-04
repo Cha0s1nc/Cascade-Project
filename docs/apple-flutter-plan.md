@@ -4,6 +4,13 @@ Written 2026-11-29, against dev at 58f91c0 plus the uncommitted 2.4.1 work. Exte
 
 **Decided 2026-11-29: option B.** Flutter is the app on Windows, Linux, macOS and Android. Swift stays the app on iOS, iPadOS and tvOS. The user wants real Liquid Glass on iOS and does not care about glass on the Mac.
 
+**Changed 2026-12-03: the Swift Mac app is scrapped, not phased out.** Keeping a second port that only imitates Flutter's look was pointless when Flutter is the source it copies. The Swift Mac app never shipped in a release (no `Cascade-Native-*.dmg` on any GitHub release up to v2.5.0-b1), so nobody needs moving off it: Mac users are on Electron. What changes below:
+
+- Phase 2's opt-in beside the Swift app is gone. The Flutter Mac app ships in 2.5 under the real bundle id `xyz.chaosinc.cascade`, and Electron's switch button moves Mac users to Flutter the same way it moves Windows and Linux users. "Try the native Mac app" and the `Cascade-Native` DMG are removed.
+- The settings import from the Swift app is dropped: there is no Swift user to import. Flutter already imports Electron's `config.json` on the Mac.
+- The Swift Mac app gets no further work. `apple/App/Mac`, the CascadeMac target and the `build-mac-native` job are deleted in their own commit after 2.5 ships.
+- The Mac release, updater and switch are specified in `specs/001-flutter-2-5-release-cut/contracts/mac-release.md`.
+
 ## Why
 
 Cascade has three UIs today: Electron, Flutter and Swift (Mac, iOS, tvOS). Electron goes at 3.0, which still leaves two, and every design change is made twice. In the 2.4.1 pass most of the Swift work was porting Flutter's look into SwiftUI (Style menu, pill tabs, glass buttons, Now Playing, motion), and most of the bugs were SwiftUI on macOS fighting back: the grouped Form re-measuring 39 sliders, NSToolbar glass that cannot be turned off, hiding the title bar by hand.

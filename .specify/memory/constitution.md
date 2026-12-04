@@ -6,9 +6,9 @@
 
 - Flutter (`flutter/`) is the app for Windows, Linux, macOS and Android. Swift (`apple/`) is the
   app for iOS, iPadOS and tvOS, so those keep the system's own look, Liquid Glass included.
-- New desktop and Android features MUST be built in Flutter. Electron (`desktop/`) and the Swift
-  Mac app take fixes only: Electron until 3.0 sunsets it, the Swift Mac app until the Flutter Mac
-  build reaches parity (`docs/apple-flutter-plan.md`).
+- New desktop and Android features MUST be built in Flutter. Electron (`desktop/`) takes fixes
+  only, until 3.0 sunsets it. The Swift Mac app is scrapped (2026-12-03): it gets no work and is
+  deleted after 2.5 ships (`docs/apple-flutter-plan.md`).
 - A screen MUST NOT mix SwiftUI and Flutter. Swift under Flutter as a service plugin is allowed.
 - Apps that share a behavior MUST share its meaning: the same settings store keys, the same server
   calls and the same defaults, so a person moving between apps loses nothing. Flutter's gaps are
@@ -120,4 +120,4 @@ Rationale: a music player is used for long stretches by everyone; nobody should 
   these principles. A justified exception MUST be written down in the plan's Complexity Tracking,
   with why the simpler path was not enough.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 1.1.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-03
