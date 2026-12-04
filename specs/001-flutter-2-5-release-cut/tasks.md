@@ -1,0 +1,269 @@
+---
+description: "Task list for the Flutter 2.5 release cut"
+---
+
+# Tasks: Flutter 2.5 release cut
+
+**Input**: Design documents from `specs/001-flutter-2-5-release-cut/` (plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md). Written against dev at 60e810a; line numbers below are from that commit.
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/
+
+**Tests**: included. The constitution's Principle IV (non-negotiable) requires a test for every piece of logic in `flutter/lib/core/`. Port the desktop's own cases from `desktop/test/<module>.test.ts` wherever one exists, so both apps answer the same inputs the same way.
+
+**Organization**: grouped by user story from spec.md. Priority order: US1, US6, US2 (P1), then US5, US3, US4 (P2). US5 goes first among the P2s because its native build has the longest lead time.
+
+**Ground rules for every task**: run with reports off (`CASCADE_NO_REPORTS=1`, the Mac's `-cascade.noReports`), test against jellyfin12 as chaosinctest, use Electron's exact store key names (contracts/settings-keys.md), add no Dart package without asking, and log what was not seen running under "To Verify" in the Obsidian to-do note instead of stopping to build and check each task.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: can run in parallel (different files, no dependency on an unfinished task)
+- **[Story]**: the user story from spec.md (US1 to US6)
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: a known-good starting point and the numbers later tasks are measured against.
+
+- [ ] T001 Confirm the baseline passes: `flutter analyze` and `flutter test` in `flutter/`, `npm test` at the repo root, `npm run typecheck` in `desktop/`; note any failure before changing anything
+- [ ] T002 [P] Back up `~/Library/Application Support/xyz.chaosinc.cascade` and export the `xyz.chaosinc.cascade` defaults domain on this Mac (the Swift debug build lives there; research.md decision 3) to the scratchpad before any Flutter build runs under that bundle id
+- [ ] T003 [P] Record the Now Playing baseline on the Mac with plain lyrics (ps CPU over 30 s and `footprint`, method in `docs/apple-flutter-plan.md` phase 0) and write the numbers into quickstart.md's Now Playing section next to 27.4% / 306 MB
+
+---
+
+## Phase 2: Foundational
+
+**Purpose**: the Mac app running under its real identity, which every Mac check in every story needs.
+
+**⚠️ CRITICAL**: Mac checks in US2 to US6 wait for this phase. Windows and Linux work does not.
+
+- [ ] T004 Change the Mac bundle id to `xyz.chaosinc.cascade` and the product name to `Cascade` in `flutter/macos/Runner/Configs/AppInfo.xcconfig` (data-model.md Mac release asset), then build and launch once with reports off to confirm it starts and keeps its sign-in in `<app support>/tokens/`
+- [ ] T005 [P] Grep `flutter/lib`, `flutter/macos` and `flutter/test` for `xyz.chaosinc.cascade.flutter` and `Cascade Flutter` and fix every Mac-specific reference (keep Linux's app id `xyz.chaosinc.cascade` untouched; the `.flutter` folder migration in PARITY.md is Linux-only)
+
+**Checkpoint**: the Flutter Mac app runs as Cascade under the real id.
+
+---
+
+## Phase 3: User Story 1 - Mac users move to Flutter (Priority: P1) 🎯 MVP
+
+**Goal**: a Mac Electron user presses one button and lands in Flutter, signed in, with their settings; Flutter then updates itself and can switch back (contracts/mac-release.md).
+
+**Independent Test**: quickstart.md "Mac switch and updater", steps 1 to 5, with a fake release list and a test Electron config.
+
+### Tests for User Story 1
+
+- [ ] T006 [P] [US1] Add darwin arm64 cases to `desktop/test/update-release.test.ts`: `flutterAssetName('darwin','arm64')` is `Cascade-Flutter-macos-arm64.dmg`, x64 darwin is undefined, `flutterBuildOf` finds the DMG
+- [ ] T007 [P] [US1] Mirror those cases in `flutter/test/core/update_release_test.dart` and `flutter/test/core/flutter_release_test.dart`, plus: a release holding only `Cascade-Native-*.dmg` offers nothing, and a stored `macBuild` of `native` is read as Electron
+- [ ] T008 [P] [US1] Test the Mac swap plan in a new `flutter/test/core/mac_update_test.dart`: given a mounted DMG layout, the staged path, the bundle id and version checks and the generated swap script (restore on failure, relaunch, log to `$TMPDIR/cascade-update.log`), with no real mount; fall back to opening the DMG when running from the DMG, a translocated copy or an unwritable folder
+
+### Implementation for User Story 1
+
+- [ ] T009 [P] [US1] `flutterAssetName` returns `Cascade-Flutter-macos-arm64.dmg` for darwin arm64 in `desktop/src/core/update-release.ts` (line 257); same in `flutter/lib/core/update_release.dart`
+- [ ] T010 [US1] In `desktop/main.js` `try-flutter` (line 2119): on darwin, write the handover marker with `kind: 'mac'` and no uninstaller, then hand the DMG to the existing `installInPlace` / `mac-update.js` path instead of the Windows/Linux installers; update the "for Windows and Linux (x64)" error text
+- [ ] T011 [US1] Remove "Try the native Mac app" from Electron: `desktop/index.html` (line 1379 row), `desktop/renderer.js` (8513 to the end of its click handler), `desktop/src/preload.ts` (90 and 91), `desktop/main.js` `can-try-native-mac` and `try-native-mac` (1822, 1829) with `abandonNativeSwitch` and the `macBuild = native` branch, and `canTryNativeMac` in `desktop/src/platform/index.ts` (339, 464); keep the "Try the new Cascade" row visible on arm64 macOS; a stored `macBuild = native` reads as Electron
+- [ ] T012 [US1] Remove the native Mac installer matching (`_nativeMacRe`, `isNativeMacInstaller`, the `macBuild` 'native' branch) from `flutter/lib/core/update_release.dart` (lines 100 to 140) and its counterpart in `desktop/src/core/update-release.ts`
+- [ ] T013 [US1] Add the Mac path to `flutter/lib/core/updater.dart`: download, SHA-256 check, `hdiutil attach`, stage `Cascade.app` beside the installed bundle, check `codesign --verify`, `CFBundleIdentifier` and `CFBundleShortVersionString`, then start a detached shell script that waits for the quit, swaps, restores on failure and relaunches (port of `desktop/mac-update.js`; keep the swap-script builder pure so T008 tests it)
+- [ ] T014 [US1] Handle Electron's Mac handover marker in `flutter/lib/core/electron_handover.dart`: import from `~/Library/Application Support/cascade/config.json`, check GET /Users/Me, and remove nothing on the Mac (the bundle was swapped in place); add a case to `flutter/test/core/electron_import_test.dart`
+- [ ] T015 [US1] Mac Switch back in `flutter/lib/core/switch_back.dart`: install Electron's DMG through the same swap as T013, with settings carried back; add a case to `flutter/test/core/electron_export_test.dart`
+- [ ] T016 [US1] Add a macOS job to `.github/workflows/flutter.yml` that builds arm64 release, `codesign --force --deep --sign -`, makes `Cascade-Flutter-macos-arm64.dmg` with an Applications link, mounts it and checks bundle id, version (`flutter` entry, betas' `-bN` included) and signature, as `build-mac-native` does in `.github/workflows/build.yml` (line 245); wire it into `build-flutter` (build.yml line 507) and the `Cascade-Flutter-*` asset list in `desktop/src/core/release-plan.ts`
+- [ ] T017 [US1] Run quickstart.md "Mac switch and updater" end to end on this Mac with a packaged Electron, `CASCADE_RELEASES_URL` and `CASCADE_ELECTRON_CONFIG`; record what was seen in `flutter/PARITY.md` (macOS target line and Phase 7's Updater line)
+
+**Checkpoint**: Mac users can reach Flutter and stay current. This alone makes a Mac 2.5 possible.
+
+---
+
+## Phase 4: User Story 6 - Correctness before release (Priority: P1)
+
+**Goal**: cast and Waterfall stop fighting; permission-gated actions show disabled with their reason; flags follow the account.
+
+**Independent Test**: quickstart.md "Correctness", steps 1 to 3.
+
+### Tests for User Story 6
+
+- [ ] T018 [P] [US6] In `flutter/test/core/remote_control_test.dart`, cover the command gate: with a Waterfall guest active, play, pause, seek and queue commands are refused per `acceptsRemoteCommand` and volume per `acceptsRemoteVolumeCommand` (data-model.md Playback ownership); with no Waterfall all pass
+- [ ] T019 [P] [US6] In `flutter/test/accounts_test.dart`, assert data-model.md Permission flags.isAdmin and Permission flags.canDelete are false during a switch and match the new account's policy after it
+
+### Implementation for User Story 6
+
+- [ ] T020 [US6] Consult `flutter/lib/core/ownership.dart` in `flutter/lib/platform/remote.dart`'s command handling (`RemoteSocket`, line 16): build the `OwnershipState` from the Waterfall service, refuse with a log line rather than half-apply (data-model.md Playback ownership)
+- [ ] T021 [US6] Reset permission flags before a sign-in, sign-out or switch completes, then set them from the new policy, in `flutter/lib/core/library.dart` / `flutter/lib/core/accounts.dart` (data-model.md Permission flags.isAdmin, Permission flags.canDelete; Electron does it at `desktop/renderer.js` 8261)
+- [ ] T022 [US6] Show gated actions disabled with their reason instead of hiding them in `flutter/lib/ui/pages/common.dart` (lines 880, 936) and wherever `lib.isAdmin` hides a control (`flutter/lib/ui/settings_panel.dart` line 205): "Needs a Jellyfin admin account" for admin, the deletion wording from `desktop/renderer.js` 1682 to 1689 for `canDelete`; the reason goes in the tooltip and the semantics label
+- [ ] T023 [US6] Update `flutter/PARITY.md`: "Shared ownership with cast and Waterfall" and "Admin gating" to built, with what was seen
+
+**Checkpoint**: no known correctness bug left in the 2.5 cut.
+
+---
+
+## Phase 5: User Story 2 - Now Playing polish (Priority: P1)
+
+**Goal**: Electron's album color background, album colors on the accent, the switch over its panel, two layouts instead of three, and a SpicyLyrics override.
+
+**Independent Test**: quickstart.md "Now Playing", steps 1 to 6.
+
+### Tests for User Story 2
+
+- [ ] T024 [P] [US2] New `flutter/test/core/album_colors_test.dart` ported from `desktop/test/album-colors.test.ts`: top colors from RGBA bytes, blob slots and drift from `shared/tuning-defaults.json`'s `albumColors` (data-model.md Album colors)
+- [ ] T025 [P] [US2] In `flutter/test/style_settings_test.dart`, data-model.md Now Playing layout.nowPlayingLayout: `bar`, missing and garbage read as `under`, `focus` stays, and nothing is written back on read
+- [ ] T026 [P] [US2] In `flutter/test/core/spicy_lyrics_test.dart`, data-model.md SpicyLyrics override.offsetMs and SpicyLyrics override.spicyId: the offset shifts synced and karaoke times alike, a missing pinned result falls back to the automatic match and keeps the offset, clearing both removes the entry
+
+### Implementation for User Story 2
+
+- [ ] T027 [P] [US2] Port `desktop/src/core/album-colors.ts` to new `flutter/lib/core/album_colors.dart` (pure functions, numbers from `flutter/lib/core/tuning_defaults.dart`'s albumColors section)
+- [ ] T028 [P] [US2] Read `nowPlayingLayout` per data-model.md Now Playing layout.nowPlayingLayout in `flutter/lib/core/settings.dart` (line 279); drop the `bar` option from `flutter/lib/ui/style_menu.dart` (line 402) and `flutter/lib/ui/first_run.dart`; remove the `bar` layout's code path from `flutter/lib/ui/now_playing.dart`; add "Player bar stays is gone; stored bar reads as Controls under the art" to PARITY.md's deliberate differences
+- [ ] T029 [US2] Move the Lyrics/Queue switch (`_TopRight`, `flutter/lib/ui/now_playing.dart` line 630) so it sits centered over the right-hand panel it changes, in every layout that shows it
+- [ ] T030 [US2] Replace `BlurredCover` in `ArtBackground` (`flutter/lib/ui/now_playing.dart` line 144) with the album color blobs (vivid glow on dark, pale multiplied on light, scrims carrying Background dim); drift stops under Reduce motion
+- [ ] T031 [US2] Add a temporary debug switch (Settings > About, debug builds only) that draws the blobs over a faint `BlurredCover` instead; mark it `// ponytail: temporary, remove before 2.5 once the user picks` in `flutter/lib/ui/now_playing.dart`
+- [ ] T032 [US2] Apply album colors to Now Playing's accent and tint as the desktop's albumColors tuning does, in `flutter/lib/ui/now_playing.dart` and `flutter/lib/ui/widgets.dart`; check 4.5:1 text contrast in both modes
+- [ ] T033 [US2] Add SpicyLyrics search to `flutter/lib/core/spicy_lyrics.dart` (check the endpoint against SpicyLyrics API v1.1.0 docs, Principle II) and the per-track override per data-model.md SpicyLyrics override, applied before the lyric clock sees the times
+- [ ] T034 [US2] Add `spicyOverrides` to `accountKeys` in `flutter/lib/core/accounts.dart` (line 26) so it swaps with the account
+- [ ] T035 [US2] Add "Fix the match" to the lyrics source menu (`flutter/lib/ui/now_playing.dart` line 850): search field, results, pin, a timing nudge in 50 ms steps with the live lyrics showing, Clear; keyboard reachable and labeled
+- [ ] T036 [US2] Measure Now Playing on the Mac against T003's numbers with each background option; write both results into `docs/apple-flutter-plan.md` and ask the user to pick before T072
+
+**Checkpoint**: Now Playing matches the interview's answers, minus the user's background pick.
+
+---
+
+## Phase 6: User Story 5 - Lyrics translation (Priority: P2)
+
+**Goal**: on-device translation, bergamot on Windows and Linux (and Mac arm64 if it builds), Apple Translation on the Mac (contracts/bergamot-ffi.md).
+
+**Independent Test**: quickstart.md "Translation", steps 1 to 4.
+
+### Tests for User Story 5
+
+- [ ] T037 [P] [US5] New `flutter/test/core/translation_models_test.dart` ported from `desktop/test/translation-models.test.ts` (language keys, the Chinese script heuristic, which engine takes a sheet)
+- [ ] T038 [P] [US5] New `flutter/test/core/translation_cache_test.dart` ported from `desktop/test/translation-cache.test.ts` (data-model.md Translation cache: 25 days, 5000 entries, oldest dropped first)
+- [ ] T039 [P] [US5] New `flutter/test/core/lyric_translation_test.dart` ported from `desktop/test/lyric-translation.test.ts`, with a fake engine; covers data-model.md Translation model states (absent, downloading, verified, loaded) and that a failed SHA-256 deletes the files
+
+### Implementation for User Story 5
+
+- [ ] T040 [US5] Create `flutter/native/bergamot/` with a CMake build of bergamot-translator 0.4.9 and the four-function C wrapper from contracts/bergamot-ffi.md (`ct_load`, `ct_translate`, `ct_free_result`, `ct_unload`); build it locally on mintvm first
+- [ ] T041 [US5] Build the library in CI for Windows x64 and Linux x64 in `.github/workflows/flutter.yml` and bundle it: next to the exe in the Inno Setup package (`flutter/packaging/windows/cascade.iss`) and in the tarball's `lib/` (`flutter/packaging/linux/package.sh`)
+- [ ] T042 [US5] Try a macOS arm64 build (ruy backend) in the same job; if it is clean, bundle `libcascade_translate.dylib` in the app's Frameworks, otherwise record in research.md decision 8 that Macs below 26 have no Translate in 2.5
+- [ ] T043 [P] [US5] Port `desktop/src/core/translation-models.ts` and `lyric-translation.ts` to new `flutter/lib/core/lyric_translation.dart` (language detection through the existing `flutter/lib/core/language.dart`; manifest and SHA-256 pins from Electron's `translation-models.json`; downloads per data-model.md Translation model into `<app data>/translation-models/`)
+- [ ] T044 [P] [US5] Port `desktop/src/core/translation-cache.ts` to new `flutter/lib/core/translation_cache.dart` (data-model.md Translation cache)
+- [ ] T045 [US5] New `flutter/lib/engine/translator.dart`: dart:ffi bindings to the four functions, loaded lazily, `ct_translate` on a background isolate; a failed load hides Translate and logs
+- [ ] T046 [US5] Apple Translation on the Mac: a method channel `translate(lines, from)` in a new `flutter/macos/Runner/Translation.swift` registered from `flutter/macos/Runner/MainFlutterWindow.swift`, ported from `apple/CascadeKit/Sources/CascadeKit/Translation.swift`; macOS 26+ only; preferred over bergamot on the Mac unless `appleTranslationMozillaChosen`
+- [ ] T047 [US5] Translate bar and translations under each line in `flutter/lib/ui/lyrics_view.dart`, keyed by `lyricsTranslateOn`
+- [ ] T048 [US5] Settings, Lyrics: `lyricsTranslationEnabled`, the Apple switches on the Mac, and each Mozilla model's status with Download and Remove, in `flutter/lib/ui/settings_panel.dart` (keys per contracts/settings-keys.md)
+- [ ] T049 [US5] Run quickstart.md "Translation" on winvm, mintvm and this Mac, network off for step 2; update PARITY.md's Translation line
+
+**Checkpoint**: translation works on every 2.5 platform, or the Mac gap below 26 is written down.
+
+---
+
+## Phase 7: User Story 3 - Style menu and theming (Priority: P2)
+
+**Goal**: named presets, server style and a font choice, under Electron's keys.
+
+**Independent Test**: quickstart.md "Style menu and Settings", steps 1 to 3.
+
+### Tests for User Story 3
+
+- [ ] T050 [P] [US3] New `flutter/test/core/presets_test.dart` ported from `desktop/test/presets.test.ts` (data-model.md Named presets: format, version, size limit, unique names)
+- [ ] T051 [P] [US3] New `flutter/test/core/font_test.dart` ported from `desktop/test/font.test.ts` (data-model.md UI font.uiFont)
+- [ ] T052 [P] [US3] New `flutter/test/core/server_style_test.dart` ported from `desktop/test/server-style.test.ts` (data-model.md Server style: parse, layering, ownValue)
+
+### Implementation for User Story 3
+
+- [ ] T053 [P] [US3] Port `desktop/src/core/presets.ts` to new `flutter/lib/core/presets.dart`, stored under `presets`
+- [ ] T054 [P] [US3] Port `desktop/src/core/font.ts` to new `flutter/lib/core/font.dart`, stored under `uiFont`
+- [ ] T055 [P] [US3] Port `desktop/src/core/server-style.ts` to new `flutter/lib/core/server_style.dart`; fetch through Cascade Server when it reports `server-style`, checked against the plugin's controller in `server/`
+- [ ] T056 [US3] Presets tab in `flutter/lib/ui/style_menu.dart`: save with a name, apply, rename, delete, import and export (the existing copy and paste stays)
+- [ ] T057 [US3] Font picker in the Style menu's Appearance tab, applied app-wide through the theme in `flutter/lib/ui/widgets.dart`
+- [ ] T058 [US3] Apply server style over the user's look in the Style menu and Now Playing; admin-only "Set for everyone" disabled with its reason for non-admins (reuses T022), shown only after the server accepts the write (Principle II)
+- [ ] T059 [US3] Update PARITY.md's "Theme panel, presets, server style, fonts" and "Customization editor and Style Tuning" lines
+
+**Checkpoint**: the Style menu has everything Electron's theme page has.
+
+---
+
+## Phase 8: User Story 4 - Settings cleanup (Priority: P2)
+
+**Goal**: one home per setting, clean tabs, tips and server messages, and the person's own SpicyLyrics key.
+
+**Independent Test**: quickstart.md "Style menu and Settings", steps 4 and 5.
+
+### Tests for User Story 4
+
+- [ ] T060 [P] [US4] In `flutter/test/style_settings_test.dart` or a new `flutter/test/settings_panel_test.dart`: no setting label appears in both Settings and the Style menu; data-model.md SpicyLyrics key never lands in shared_preferences
+
+### Implementation for User Story 4
+
+- [ ] T061 [US4] List every setting in `flutter/lib/ui/settings_panel.dart` and `flutter/lib/ui/style_menu.dart`; remove each duplicate from the place it fits worse (looks go to the Style menu, behavior to Settings); write the list into this task's commit message
+- [ ] T062 [US4] Regroup and reword each of the six tabs in `flutter/lib/ui/settings_panel.dart`: group order, shorter titles and subtitles, American English, no em dashes
+- [ ] T063 [P] [US4] SpicyLyrics key in Settings, Integrations (`flutter/lib/ui/settings_panel.dart` line 336): enter, replace, clear; "A key is saved on this computer." / "No key saved."; stored in the secret store through the same helper `flutter/lib/core/accounts.dart` uses for tokens, one per computer (data-model.md SpicyLyrics key); `flutter/lib/core/lyrics_fetch.dart` uses it only when Cascade Server's SpicyLyrics is unavailable
+- [ ] T064 [P] [US4] Tips in Settings as Electron shows them (find them in `desktop/renderer.js` and `desktop/index.html`'s settings sections) in `flutter/lib/ui/settings_panel.dart`
+- [ ] T065 [P] [US4] Server messages in Settings using the existing `flutter/lib/core/server_messages.dart`
+- [ ] T066 [US4] Update PARITY.md's "Full Settings" line (client certificates still after 2.5)
+
+**Checkpoint**: Settings is clean and the key entry works.
+
+---
+
+## Phase 9: Polish and cross-cutting
+
+**Purpose**: the see-it-run pass, docs, and removing the temporary switch.
+
+- [ ] T067 [P] See the lyrics editor open and save from the source menu on Windows, Linux and the Mac; update PARITY.md's Lyrics editor line
+- [ ] T068 [P] See Discord Rich Presence show the song on Windows, Linux and the Mac; update PARITY.md's Discord line
+- [ ] T069 Compare Flutter's shortcuts (`flutter/lib/ui/pages/common.dart` list near line 742) against Electron's full list in `desktop/renderer.js`; add what is missing, Command on the Mac; update PARITY.md's Keyboard shortcuts line
+- [ ] T070 [P] Keyboard and screen reader pass over every new control (override dialog, presets, font picker, key entry, translate bar, disabled gated actions) on Windows with Narrator and the Mac with VoiceOver
+- [ ] T071 [P] README: the Mac section, the outside services list (SpicyLyrics search), and the translation table (Flutter's engines); `CODEMAP.md`: the Flutter Mac updater and the removed native Mac switch
+- [ ] T072 Remove the losing background option and T031's debug switch once the user picks; keep the `ponytail:` comment out of the final code
+- [ ] T073 Run all of quickstart.md on Windows, Linux and the Mac, then `flutter analyze`, `flutter test`, `npm test` and `npm run typecheck`; PARITY.md's header date and commit updated
+
+---
+
+## Dependencies and execution order
+
+### Phases
+
+- **Setup (1)**: none.
+- **Foundational (2)**: after Setup. Blocks the Mac checks in every story, not the Windows and Linux work.
+- **US1 (3)**: after Foundational. T016 (CI) can start right away.
+- **US6 (4)**: after Setup only. T022 is reused by T058.
+- **US2 (5)**: after Setup only. T036 needs Foundational for the Mac measurement.
+- **US5 (6)**: T040 to T042 (native build) can start right after Setup and should, since they are the longest job. T046 needs Foundational.
+- **US3 (7)**: after Setup; T058 after T022.
+- **US4 (8)**: after Setup; T061 after US3's Style menu changes settle, so duplicates are judged against the final menu.
+- **Polish (9)**: after every story; T072 waits on the user's pick from T036.
+
+### Inside each story
+
+Tests first and failing, then `core/` ports, then UI, then the see-it-run step and PARITY.md.
+
+### Parallel opportunities
+
+- Setup: T002 and T003.
+- US1: T006, T007, T008, T009 together; T016 alongside everything.
+- US6: T018 and T019.
+- US2: T024, T025, T026, T027, T028 together.
+- US5: T037, T038, T039, T043, T044 together while T040 to T042 build.
+- US3: all three tests and all three ports (T050 to T055).
+- US4: T063, T064, T065.
+- Across stories: US1 (Electron and CI files), US6 (remote and gating), US5's native build and US3's core ports touch different files and can run side by side. Memory note ration-subagent-usage caps it at two agents at once.
+
+### Parallel example: User Story 2
+
+```text
+T024 album_colors_test.dart   T027 album_colors.dart
+T025 layout migration test    T028 settings.dart + style_menu.dart + first_run.dart
+T026 spicy override test
+```
+
+## Implementation strategy
+
+### MVP
+
+Phases 1 and 2, then US1. That gives a Mac 2.5 that people can reach and that updates itself, which is the one thing with no fallback. Stop and run quickstart.md's Mac section before going on.
+
+### Then
+
+1. US6, small and correctness-critical.
+2. Start US5's native build (T040 to T042) in the background, since it has the longest lead time.
+3. US2, then the user picks a background (T036).
+4. Finish US5, then US3, then US4.
+5. Polish, then the 2.5 beta.
+
+Each story ends with its PARITY.md update, so the parity file always says where 2.5 stands.
