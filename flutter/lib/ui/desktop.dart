@@ -9,8 +9,10 @@ import 'package:flutter/services.dart';
 
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/nav.dart';
+import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
+import 'package:cascade/platform/touch_bar.dart';
 import 'package:cascade/ui/now_playing.dart';
 import 'package:cascade/ui/pages/pages.dart';
 import 'package:cascade/ui/panels.dart';
@@ -94,6 +96,52 @@ class _DesktopShellState extends State<DesktopShell> {
     _query.addListener(_searchChanged);
   }
 
+  // The Mac's Touch Bar, kept in step with the player, Now Playing and history.
+  TouchBar? _touchBar;
+  Listenable? _touchBarWatch;
+  final _skip = SkipDirection();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_touchBarWatch != null) return;
+    final p = PlayerScope.read(context);
+    _touchBar = TouchBar.attach(_touchBarState, (
+      back: _back,
+      search: _search.requestFocus,
+      prev: p.prev,
+      playPause: p.toggle,
+      next: p.next,
+      open: () => _np.open ? null : _np.toggle(),
+      lyrics: () => _np.setPanel(_np.panel == NpPanel.lyrics ? NpPanel.queue : NpPanel.lyrics),
+      like: p.toggleLike,
+      seek: p.seek,
+      volume: p.setVolume,
+    ));
+    _touchBarWatch = Listenable.merge([p, p.settings, _np, _nav]);
+    if (_touchBar != null) _touchBarWatch!.addListener(_touchBar!.update);
+  }
+
+  Map<String, Object?> _touchBarState() {
+    final p = PlayerScope.read(context), s = p.song, image = s?.image;
+    return touchBarState(
+      song: s,
+      back: s != null && _skip.follow(s.id, p.upNext.firstOrNull?.id),
+      coverFile: image == null ? null : localArt?.call(image),
+      headers: LibraryScope.read(context).headers,
+      playing: p.playing,
+      position: p.position,
+      length: p.length,
+      liked: p.isLiked,
+      volume: p.volume,
+      nowPlaying: _np.open,
+      lyrics: _np.open && _np.panel == NpPanel.lyrics,
+      canBack: _nav.canBack,
+      calm: calm(context),
+      accent: K.accent.toARGB32(),
+    );
+  }
+
   bool _searchOpen = false;
   void _searchChanged() {
     final open = _search.hasFocus || _query.text.isNotEmpty;
@@ -114,6 +162,10 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   void dispose() {
+    if (_touchBar case final bar?) {
+      _touchBarWatch!.removeListener(bar.update);
+      bar.dispose();
+    }
     _nav.dispose();
     _np.dispose();
     _search.dispose();

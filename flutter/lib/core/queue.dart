@@ -121,3 +121,20 @@ TrimmedQueue<T> trimToCurrent<T>(List<T> queue, int queueIndex) =>
 /// "Clear" on Up Next: drop what follows the playing track, the index stays.
 TrimmedQueue<T> clearUpNext<T>(List<T> queue, int queueIndex) =>
     queueIndex < 0 || queueIndex >= queue.length ? (queue: <T>[], index: -1) : (queue: queue.sublist(0, queueIndex + 1), index: queueIndex);
+
+/// Which way the last song change went: back when the song we left is up next
+/// again, unless the new song was the one up next (a two-song loop going
+/// forward). Feed it every song and what is up next; the same song again only
+/// notes a changed queue. Now Playing's lyrics roll and the Touch Bar's song
+/// slide read it, as the cover (ArtStack) judges it.
+class SkipDirection {
+  String? _id, _nextId;
+  bool back = false;
+
+  bool follow(String id, String? nextId) {
+    if (_id != null && id != _id) back = nextId == _id && _nextId != id;
+    _id = id;
+    _nextId = nextId;
+    return back;
+  }
+}

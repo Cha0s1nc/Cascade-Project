@@ -15,6 +15,7 @@ import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
+import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
@@ -193,17 +194,9 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   late final String _openedOn = PlayerScope.read(context).song?.id ?? '';
 
   /// Whether the last song change went back, judged as the cover does
-  /// (ArtStack): the song we left is up next again. The lyrics then roll
-  /// the other way.
-  bool _back = false;
-  String? _lastId, _lastNextId;
-
-  void _followDirection(Player p, Song song) {
-    final next = p.upNext.firstOrNull?.id;
-    if (_lastId != null && song.id != _lastId) _back = next == _lastId && _lastNextId != song.id;
-    _lastId = song.id;
-    _lastNextId = next;
-  }
+  /// (ArtStack). The lyrics then roll the other way.
+  final _direction = SkipDirection();
+  bool get _back => _direction.back;
 
   @override
   void initState() {
@@ -237,7 +230,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     final song = p.song;
     final layout = p.settings.nowPlayingLayout;
     if (song == null) return ColoredBox(color: K.root);
-    _followDirection(p, song);
+    _direction.follow(song.id, p.upNext.firstOrNull?.id);
     // The Style menu and the usual view cross over as the menu opens and
     // closes, over the one background.
     return Stack(
