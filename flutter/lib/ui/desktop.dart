@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'package:cascade/core/library.dart';
@@ -934,117 +935,154 @@ class PlayerBar extends StatelessWidget {
     // compact one keeps Lyrics, Queue and the volume, the rest behind More.
     final tight = MediaQuery.sizeOf(context).width < 1100;
     final compact = compactWindow(context);
-    return Container(
-      height: 76,
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: K.line)),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
-      child: BareIcons(
-        child: Row(
-          children: [
-            SizedBox(
-              width: compact
-                  ? 170
-                  : tight
-                  ? 236
-                  : 300,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Hover(
-                      onTap: song == null ? null : np.toggle,
-                      builder: (_, on) {
-                        return Row(
-                          children: [
-                            Cover(song?.art ?? [K.surface2, K.surface], image: song?.image, size: 48, radius: 8, shadow: song != null),
-                            const SizedBox(width: 12),
-                            Flexible(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _BarLink(
-                                    text: song?.title ?? 'Nothing playing',
-                                    style: ts(13, w: FontWeight.w600, c: song == null ? K.text3 : K.text),
-                                    onTap: song?.albumId == null ? null : () => openPage(context, PageKind.album, [song!.albumId]),
-                                  ),
-                                  if (p.error != null)
-                                    Text(
-                                      p.error!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: ts(12, c: K.error),
-                                    )
-                                  else if (song != null) ...[
-                                    const SizedBox(height: 2),
+    return _OpenOnBar(
+      onOpen: song == null ? null : () => np.show(np.panel),
+      child: Container(
+        height: 76,
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: K.line)),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
+        child: BareIcons(
+          child: Row(
+            children: [
+              SizedBox(
+                width: compact
+                    ? 170
+                    : tight
+                    ? 236
+                    : 300,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Hover(
+                        onTap: song == null ? null : np.toggle,
+                        builder: (_, on) {
+                          return Row(
+                            children: [
+                              Cover(song?.art ?? [K.surface2, K.surface], image: song?.image, size: 48, radius: 8, shadow: song != null),
+                              const SizedBox(width: 12),
+                              Flexible(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     _BarLink(
-                                      text: song.artist,
-                                      style: ts(12, c: K.text2),
-                                      onTap: song.artistId == null ? null : () => openPage(context, PageKind.artist, [song.artistId]),
+                                      text: song?.title ?? 'Nothing playing',
+                                      style: ts(13, w: FontWeight.w600, c: song == null ? K.text3 : K.text),
+                                      onTap: song?.albumId == null ? null : () => openPage(context, PageKind.album, [song!.albumId]),
                                     ),
+                                    if (p.error != null)
+                                      Text(
+                                        p.error!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: ts(12, c: K.error),
+                                      )
+                                    else if (song != null) ...[
+                                      const SizedBox(height: 2),
+                                      _BarLink(
+                                        text: song.artist,
+                                        style: ts(12, c: K.text2),
+                                        onTap: song.artistId == null ? null : () => openPage(context, PageKind.artist, [song.artistId]),
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  if (song != null) LikeButton(p: p),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Transport(p: p),
-                  SeekBar(p: p, maxWidth: 520),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: compact
-                  ? 206
-                  : tight
-                  ? 330
-                  : 364,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  IconBtn(
-                    Icons.lyrics_outlined,
-                    'Lyrics',
-                    song == null ? null : () => np.show(NpPanel.lyrics),
-                    color: np.open && np.panel == NpPanel.lyrics ? K.accent : K.text2,
-                  ),
-                  IconBtn(
-                    Icons.queue_music_rounded,
-                    'Queue',
-                    song == null ? null : () => np.show(NpPanel.queue),
-                    color: np.open && np.panel == NpPanel.queue ? K.accent : K.text2,
-                  ),
-                  if (compact)
-                    const _MoreButtons()
-                  else ...[
-                    const WaterfallButton(),
-                    const MiniplayerButton(),
-                    const DevicesButton(),
-                    const SleepTimerButton(),
+                    const SizedBox(width: 6),
+                    if (song != null) LikeButton(p: p),
                   ],
-                  Container(width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 8), color: K.line),
-                  VolumeControl(p: p, width: compact ? 56 : 96),
-                ],
+                ),
               ),
-            ),
-          ],
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Transport(p: p),
+                    SeekBar(p: p, maxWidth: 520),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: compact
+                    ? 206
+                    : tight
+                    ? 330
+                    : 364,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    IconBtn(
+                      Icons.lyrics_outlined,
+                      'Lyrics',
+                      song == null ? null : () => np.show(NpPanel.lyrics),
+                      color: np.open && np.panel == NpPanel.lyrics ? K.accent : K.text2,
+                    ),
+                    IconBtn(
+                      Icons.queue_music_rounded,
+                      'Queue',
+                      song == null ? null : () => np.show(NpPanel.queue),
+                      color: np.open && np.panel == NpPanel.queue ? K.accent : K.text2,
+                    ),
+                    if (compact)
+                      const _MoreButtons()
+                    else ...[
+                      const WaterfallButton(),
+                      const MiniplayerButton(),
+                      const DevicesButton(),
+                      const SleepTimerButton(),
+                    ],
+                    Container(width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 8), color: K.line),
+                    VolumeControl(p: p, width: compact ? 56 : 96),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// A click on the player bar's bare background opens Now Playing, unless it
+/// lands within [_slop] of a control (anything showing the click cursor), so
+/// a near miss on a button does nothing rather than opening it.
+class _OpenOnBar extends StatelessWidget {
+  const _OpenOnBar({required this.onOpen, required this.child});
+  final VoidCallback? onOpen;
+  final Widget child;
+
+  static const _slop = 12.0;
+
+  bool _nearControl(RenderBox bar, Offset at) {
+    for (final r in const [0.0, _slop / 2, _slop]) {
+      for (var i = 0; i < (r == 0 ? 1 : 8); i++) {
+        final hit = BoxHitTestResult();
+        bar.hitTest(hit, position: at + Offset.fromDirection(i * pi / 4, r));
+        if (hit.path.any((e) => e.target is RenderMouseRegion && (e.target as RenderMouseRegion).cursor == SystemMouseCursors.click)) return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onTapUp: onOpen == null
+        ? null
+        : (d) {
+            final bar = context.findRenderObject() as RenderBox?;
+            if (bar != null && !_nearControl(bar, d.localPosition)) onOpen!();
+          },
+    child: child,
+  );
 }
 
 /// The player bar's title or artist: opens its page, underlined on hover.
