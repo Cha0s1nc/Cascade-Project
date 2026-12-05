@@ -38,7 +38,7 @@ Expect no "Try the native Mac app" anywhere.
 1. Old `nowPlayingLayout` of `bar` (set it by hand in the prefs): Now Playing opens as Controls under the art; the Style menu and first run offer two layouts.
 2. The Lyrics/Queue switch sits centered over the right panel.
 3. The background shows color blobs; flip the temporary debug switch to see them over the faint blur; check both in light and dark mode, and that text keeps 4.5:1.
-4. Measure Now Playing on the Mac with plain lyrics, as in `docs/apple-flutter-plan.md` (ps CPU over 30 s, `footprint`): no worse than 27.4% and 306 MB.
+4. Measure Now Playing on the Mac with plain lyrics, as in `docs/apple-flutter-plan.md` (ps CPU over 30 s, `footprint`): no worse than the blurred cover's baseline from 2026-12-05, about 25% and 260 to 280 MB on Pompeii (sparse SpicyLyrics), about 46% and 310 to 390 MB on hit the core! (dense TTML). The older 27.4% and 306 MB was plain lyrics on 2026-11-29. Full table in the plan's "Now Playing background, measured".
 5. Reduce motion on: the blobs stop drifting.
 6. Pick a song SpicyLyrics matches wrongly; open the override, search, pin the right one, nudge timing by +300 ms. Replay: the pinned lyrics and the offset hold. Switch account: the override is not there; switch back: it is.
 

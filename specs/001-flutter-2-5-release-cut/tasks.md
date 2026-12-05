@@ -27,7 +27,7 @@ description: "Task list for the Flutter 2.5 release cut"
 
 - [X] T001 Confirm the baseline passes: `flutter analyze` and `flutter test` in `flutter/`, `npm test` at the repo root, `npm run typecheck` in `desktop/`; note any failure before changing anything
 - [X] T002 [P] Back up `~/Library/Application Support/xyz.chaosinc.cascade` and export the `xyz.chaosinc.cascade` defaults domain on this Mac (the Swift debug build lives there; research.md decision 3) to the scratchpad before any Flutter build runs under that bundle id
-- [ ] T003 [P] Record the Now Playing baseline on the Mac with plain lyrics (ps CPU over 30 s and `footprint`, method in `docs/apple-flutter-plan.md` phase 0) and write the numbers into quickstart.md's Now Playing section next to 27.4% / 306 MB
+- [X] T003 [P] Record the Now Playing baseline on the Mac with plain lyrics (ps CPU over 30 s and `footprint`, method in `docs/apple-flutter-plan.md` phase 0) and write the numbers into quickstart.md's Now Playing section next to 27.4% / 306 MB
 
 ---
 
@@ -117,7 +117,7 @@ description: "Task list for the Flutter 2.5 release cut"
 - [X] T033 [US2] Add SpicyLyrics search to `flutter/lib/core/spicy_lyrics.dart` (check the endpoint against SpicyLyrics API v1.1.0 docs, Principle II) and the per-track override per data-model.md SpicyLyrics override, applied before the lyric clock sees the times
 - [X] T034 [US2] Add `spicyOverrides` to `accountKeys` in `flutter/lib/core/accounts.dart` (line 26) so it swaps with the account
 - [X] T035 [US2] Add "Fix the match" to the lyrics source menu (`flutter/lib/ui/now_playing.dart` line 850): search field, results, pin, a timing nudge in 50 ms steps with the live lyrics showing, Clear; keyboard reachable and labeled
-- [ ] T036 [US2] Measure Now Playing on the Mac against T003's numbers with each background option; write both results into `docs/apple-flutter-plan.md` and ask the user to pick before T072
+- [X] T036 [US2] Measure Now Playing on the Mac against T003's numbers with each background option; write both results into `docs/apple-flutter-plan.md` and ask the user to pick before T072
 
 **Checkpoint**: Now Playing matches the interview's answers, minus the user's background pick.
 

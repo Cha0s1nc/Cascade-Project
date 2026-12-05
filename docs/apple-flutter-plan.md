@@ -102,6 +102,20 @@ What broke or is missing on the Mac, all for phase 1:
 - `flutter analyze` clean, `flutter test` passes (the shell test now expects the platform's search label).
 - Not seen working yet: media keys and Control Center, Discord on the Mac, the settings import on the Mac, a real pointer click in the top bar.
 
+#### Now Playing background, measured 2026-12-05 (2.5 cut, T003 and T036)
+
+Release builds on this MacBook, window 800x632, muted, playback reports off, Now Playing open with lyrics showing. CPU is the `ps` cputime delta over 30 s as a percent of one core, memory is `footprint`. Two runs each. Base is the blurred cover (0413d2d), blobs is 7fb614d, blobs over blur is 7fb614d with the debug switch on.
+
+| Song (lyrics) | Base (blur) | Blobs | Blobs over blur |
+| --- | --- | --- | --- |
+| Pompeii (sparse SpicyLyrics, word by word) | 24.8%, 26.5% / 282, 256 MB | 22.3%, 25.0% / 297, 298 MB | 43.3%, 51.6% / 377, 402 MB |
+| hit the core! (dense Cascade TTML, word by word) | 45.7%, 46.7% / 310, 387 MB | 40.3%, 48.8% / 341, 367 MB | 40.8%, 49.3% / 351, 364 MB |
+
+- Blobs cost about what the blur costs in CPU and 30 to 40 MB more memory. Blobs over blur roughly doubles CPU on a calm sheet; on a dense sheet the lyrics dominate and the gap sinks into the run-to-run noise (about 8 points).
+- The lyrics sheet matters more than the background: the same build goes from about 25% to about 46% between those two songs.
+- Looks: at Flutter's default Background dim of 0.62 (tuned for the blur) the blobs read almost like the blur, a dim wash. At Electron's desktop default of 0.16 they look like Electron's blobs. Screenshots in `flutter/build/share/np-*.png` (not committed).
+- The art accent works: a colorful cover tints the play button, switch and sliders; a black-and-white cover keeps the blue.
+
 
 Everything the Swift Mac app does (`apple/App/Mac`), in Flutter, most of it already built for Windows and Linux:
 
