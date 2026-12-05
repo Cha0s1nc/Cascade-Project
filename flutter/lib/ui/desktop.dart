@@ -308,7 +308,7 @@ class _DesktopShellState extends State<DesktopShell> {
   /// window layout, the bar keeps only its close button and the window's.
   Widget _topBar(BuildContext context) {
     final side = max(260.0, windowButtonsWidth + 182);
-    final full = _np.open && PlayerScope.read(context).settings.nowPlayingLayout != 'bar';
+    final full = _np.open;
     return SizedBox(
       height: 48,
       child: LayoutBuilder(
@@ -346,9 +346,14 @@ class _DesktopShellState extends State<DesktopShell> {
                             builder: (_, on) => Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  PlayerScope.read(context).source == null ? 'Now Playing' : 'Playing from ${PlayerScope.read(context).source}',
-                                  style: ts(13, w: FontWeight.w500, c: on ? K.text : K.text2),
+                                // A narrow window shortens it between the two side groups.
+                                Flexible(
+                                  child: Text(
+                                    PlayerScope.read(context).source == null ? 'Now Playing' : 'Playing from ${PlayerScope.read(context).source}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: ts(13, w: FontWeight.w500, c: on ? K.text : K.text2),
+                                  ),
                                 ),
                                 const SizedBox(width: 4),
                                 Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: on ? K.text : K.text2),
@@ -922,9 +927,9 @@ class PlayerBar extends StatelessWidget {
     final p = PlayerScope.of(context);
     final np = NowPlayingScope.of(context);
     final song = p.song;
-    // The full window layouts take the controls into Now Playing.
+    // Now Playing takes the window and the controls with it.
     // Until Now Playing has slid all the way down: it covers the bar meanwhile.
-    if (np.showing && p.settings.nowPlayingLayout != 'bar') return const SizedBox.shrink();
+    if (np.showing) return const SizedBox.shrink();
     // A narrow window: the side groups give way so the transport fits; a
     // compact one keeps Lyrics, Queue and the volume, the rest behind More.
     final tight = MediaQuery.sizeOf(context).width < 1100;
@@ -950,37 +955,10 @@ class PlayerBar extends StatelessWidget {
                     child: Hover(
                       onTap: song == null ? null : np.toggle,
                       builder: (_, on) {
-                        // Now Playing shows the cover big: this one steps aside.
-                        final hide = np.showing && p.settings.nowPlayingLayout == 'bar';
                         return Row(
                           children: [
-                            AnimatedContainer(
-                              duration: Motion.slow,
-                              curve: const Cubic(.2, .8, .2, 1),
-                              width: hide ? 0 : 60,
-                              child: ClipRect(
-                                child: OverflowBox(
-                                  alignment: Alignment.centerLeft,
-                                  minWidth: 60,
-                                  maxWidth: 60,
-                                  child: AnimatedOpacity(
-                                    opacity: hide ? 0 : 1,
-                                    duration: Motion.base,
-                                    child: AnimatedScale(
-                                      scale: hide ? 0.6 : 1,
-                                      alignment: Alignment.centerLeft,
-                                      duration: Motion.slow,
-                                      child: Row(
-                                        children: [
-                                          Cover(song?.art ?? [K.surface2, K.surface], image: song?.image, size: 48, radius: 8, shadow: song != null),
-                                          const SizedBox(width: 12),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                            Cover(song?.art ?? [K.surface2, K.surface], image: song?.image, size: 48, radius: 8, shadow: song != null),
+                            const SizedBox(width: 12),
                             Flexible(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,

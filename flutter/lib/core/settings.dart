@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/core/jellyfin.dart' show appVersion;
 import 'package:cascade/core/playback.dart';
+import 'package:cascade/core/spicy_lyrics.dart';
 
 class Settings extends ChangeNotifier {
   Settings._(this._p);
@@ -207,12 +208,20 @@ class Settings extends ChangeNotifier {
     _changed(_p?.setStringList('recentSearches', recentSearches));
   }
 
+  /// Per-song SpicyLyrics fixes, this account's (core/spicy_lyrics.dart SpicyOverride).
+  late Map<String, SpicyOverride> spicyOverrides = parseSpicyOverrides(_p?.getString('spicyOverrides'));
+  void setSpicyOverride(String itemId, {String? spicyId, int offsetMs = 0}) {
+    spicyOverrides = withSpicyOverride(spicyOverrides, itemId, spicyId: spicyId, offsetMs: offsetMs);
+    _changed(_p?.setString('spicyOverrides', encodeSpicyOverrides(spicyOverrides)));
+  }
+
   void clearRecentSearches() => _changed(_p?.setStringList('recentSearches', recentSearches = []));
 
   /// After switching accounts (core/accounts.dart): the account's own settings
   /// that are held here are read again. The rest are read from the store each time.
   void reloadAccount() {
     recentSearches = _p?.getStringList('recentSearches') ?? [];
+    spicyOverrides = parseSpicyOverrides(_p?.getString('spicyOverrides'));
     notifyListeners();
   }
 
@@ -274,12 +283,13 @@ class Settings extends ChangeNotifier {
   late bool showArtStack = _p?.getBool('showArtStack') ?? true;
   void setShowArtStack(bool on) => _changed(_p?.setBool('showArtStack', showArtStack = on));
 
-  /// Now Playing layout on desktop: 'bar' (player bar stays), 'under'
-  /// (controls under the art) or 'focus'. Same key in every app.
+  /// Now Playing layout on desktop: 'under' (controls under the art) or
+  /// 'focus'. Same key in every app. The desktop's 'bar' (player bar stays)
+  /// is not offered here and reads as 'under', left as stored until the
+  /// person picks a layout, so the desktop app keeps its own choice.
   late String nowPlayingLayout = switch (_p?.getString('nowPlayingLayout')) {
-    'under' => 'under',
     'focus' => 'focus',
-    _ => 'bar',
+    _ => 'under',
   };
   void setNowPlayingLayout(String v) => _changed(_p?.setString('nowPlayingLayout', nowPlayingLayout = v));
 

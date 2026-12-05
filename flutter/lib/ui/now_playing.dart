@@ -1,15 +1,18 @@
 // Now Playing on desktop: a layer over the window body that slides up from
 // the player bar, with the art stack on the left and Lyrics or Queue on the
-// right. The layout setting picks how much of the window it takes:
-// 'bar' keeps the title bar and player bar, 'under' takes the whole window
-// and moves the controls under the art, 'focus' gives the lyrics the window
-// and hides the controls until the mouse moves.
+// right. It takes the whole window; the layout setting picks how: 'under'
+// moves the controls under the art, 'focus' gives the lyrics the window and
+// hides the controls until the mouse moves. (The desktop's third layout,
+// 'bar', is not offered here: it reads as 'under'.)
 import 'dart:math';
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'package:cascade/core/album_colors.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
@@ -17,6 +20,8 @@ import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/core/tuning_defaults.dart';
+import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/lyrics_view.dart';
@@ -159,9 +164,8 @@ class ArtBackground extends StatelessWidget {
         AnimatedSwitcher(
           duration: fade,
           layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          child: song == null
-              ? const SizedBox.expand()
-              : BlurredCover(song!.art, image: song!.image, key: ValueKey(song!.id.isEmpty ? song!.title : song!.id)),
+          // Keyed on the theme too: light mode takes other colors from the cover.
+          child: song == null ? const SizedBox.expand() : _AlbumBlobs(song!, key: ValueKey('${song!.id.isEmpty ? song!.title : song!.id}|${K.dark}')),
         ),
         ColoredBox(color: K.root.withValues(alpha: dim)),
         DecoratedBox(
@@ -177,6 +181,175 @@ class ArtBackground extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// The comparison switch in Settings, About (debug builds): the blobs over a
+/// faint blurred cover instead of on the plain base.
+// ponytail: temporary, remove before 2.5 once the user picks (T072).
+final blobsOverBlur = ValueNotifier(false);
+
+BlobTuning? _tuning;
+BlobTuning? get _blobTuning {
+  if (_tuning != null || tuningJson == null) return _tuning;
+  try {
+    return _tuning = BlobTuning.from(TuningDefaults(tuningJson!).section('albumColors'));
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Colors already taken from a cover, by image and theme, so going back to a song is instant.
+final _coverColors = <String, List<BlobColor>>{};
+
+/// Which background set [K.art], so an older song's fading out does not clear the new one's.
+Object? _accentOwner;
+
+/// Electron's album color background (core/album_colors.dart): the cover's
+/// top colors as soft blobs drifting on a near-black base, or multiplied on a
+/// near-white one in light mode. They also give Now Playing its accent. A
+/// song with no cover, or before the tuning file loads, keeps the blurred cover.
+class _AlbumBlobs extends StatefulWidget {
+  const _AlbumBlobs(this.song, {super.key});
+  final Song song;
+
+  @override
+  State<_AlbumBlobs> createState() => _AlbumBlobsState();
+}
+
+class _AlbumBlobsState extends State<_AlbumBlobs> with SingleTickerProviderStateMixin {
+  final _light = !K.dark;
+  final _drift = randomizeDrift();
+  final _t = ValueNotifier(DateTime.now().millisecondsSinceEpoch / 1000);
+  late final Ticker _ticker = createTicker((_) {
+    final now = DateTime.now().millisecondsSinceEpoch / 1000;
+    // The drift takes tens of seconds a loop: ~15 frames a second is plenty.
+    if ((now - _t.value) * 1000 >= (_blobTuning?.frameMs ?? 66)) _t.value = now;
+  });
+  List<BlobColor> _colors = const [];
+  bool _started = false, _still = false;
+
+  String get _key => '${widget.song.image}|$_light';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = calm(context);
+    if (_still) {
+      _ticker.stop();
+    } else if (!_ticker.isActive) {
+      _ticker.start();
+    }
+    if (_started || widget.song.image == null || _blobTuning == null) return;
+    _started = true;
+    if (_coverColors[_key] case final c?) return _show(c, now: true);
+    final t = _blobTuning!, side = sqrt(t.sampleSide).round();
+    final stream = ResizeImage(coverImage(context, widget.song.image!), width: side, height: side).resolve(createLocalImageConfiguration(context));
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, _) async {
+      stream.removeListener(listener);
+      final bytes = await info.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      info.dispose();
+      if (bytes == null) return;
+      final colors = extractTopColors(bytes.buffer.asUint8List(), t, light: _light);
+      if (_coverColors.length > 300) _coverColors.clear();
+      _coverColors[_key] = colors;
+      if (mounted) _show(colors);
+    }, onError: (_, _) => stream.removeListener(listener));
+    stream.addListener(listener);
+  }
+
+  /// Shows [colors] and takes Now Playing's accent from them. A cover with
+  /// no color gets grey blobs at its own lightness and the theme's accent, as
+  /// the desktop's.
+  void _show(List<BlobColor> colors, {bool now = false}) {
+    final pair = artAccent(colors);
+    if (pair == null) {
+      final top = colors.firstOrNull;
+      final l = top == null ? 70 : ((max(top.r, max(top.g, top.b)) + min(top.r, min(top.g, top.b))) / 2).round();
+      final hi = min(255, (l * 1.2).round()), lo = max(0, (l * 0.6).round());
+      colors = [BlobColor(hi, hi, hi, hue: 0), BlobColor(lo, lo, lo, hue: 0)];
+    }
+    final a = pair == null ? null : nowPlayingAccent(pair, light: _light);
+    K.art = a == null ? null : (accent: Color(a.accent), ink: Color(a.ink));
+    _accentOwner = this;
+    _colors = colors;
+    // A cached cover arrives during the first build: the rest of the app catches up a frame later.
+    if (now) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => rebuildAll());
+    } else {
+      rebuildAll();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _t.dispose();
+    if (identical(_accentOwner, this)) {
+      _accentOwner = null;
+      K.art = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => rebuildAll());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tuning = _blobTuning;
+    if (tuning == null || widget.song.image == null) return BlurredCover(widget.song.art, image: widget.song.image);
+    CustomPaint blobs(bool base) => CustomPaint(
+      size: Size.infinite,
+      painter: _BlobPainter(_colors, _still ? const [] : _drift, _t, tuning, light: _light, base: base),
+    );
+    return ValueListenableBuilder(
+      valueListenable: blobsOverBlur,
+      builder: (_, blur, _) => !blur
+          ? blobs(true)
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                Opacity(opacity: 0.35, child: BlurredCover(widget.song.art, image: widget.song.image)),
+                blobs(false),
+              ],
+            ),
+    );
+  }
+}
+
+/// The desktop's blobBackgroundCss, painted: each blob an ellipse w% by h%
+/// of the view at x%, y%, solid to 42% of its radius and fading out by the
+/// edge, the first on top. Light mode multiplies them (theme.css), so where
+/// two meet reads as a deeper mix rather than washing toward white.
+class _BlobPainter extends CustomPainter {
+  _BlobPainter(this.colors, this.drift, this.t, this.tuning, {required this.light, required this.base}) : super(repaint: t);
+  final List<BlobColor> colors;
+  final List<DriftParams> drift;
+  final ValueNotifier<double> t;
+  final BlobTuning tuning;
+  final bool light, base;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (base) canvas.drawColor(Color(light ? blobBaseLight : blobBase), BlendMode.src);
+    for (final b in driftedBlobs(colors, drift, t.value, tuning, light: light).reversed) {
+      final c = Color.fromARGB((b.alpha * 255).round(), b.color.r, b.color.g, b.color.b);
+      canvas
+        ..save()
+        ..translate(b.x / 100 * size.width, b.y / 100 * size.height)
+        ..scale(b.w / 100 * size.width, b.h / 100 * size.height)
+        ..drawCircle(
+          Offset.zero,
+          1,
+          Paint()
+            ..blendMode = light ? BlendMode.multiply : BlendMode.srcOver
+            ..shader = ui.Gradient.radial(Offset.zero, 1, [c, c, c.withAlpha(0)], const [0, 0.42, 1]),
+        )
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BlobPainter old) => old.colors != colors || old.light != light || old.base != base || old.drift != drift;
 }
 
 class NowPlayingView extends StatefulWidget {
@@ -256,25 +429,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   }
 
   Widget _view(BuildContext context, Player p, NowPlaying np, Song song, String layout) {
-    return MouseRegion(
-      onHover: (_) => _wake(),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (layout == 'focus') _focus(context, p, song) else _split(context, p, np, song, layout == 'under'),
-          if (layout == 'under')
-            Positioned(
-              top: 16,
-              right: 20,
-              child: AnimatedOpacity(
-                opacity: layout == 'focus' && _idle ? 0 : 1,
-                duration: Motion.long,
-                child: _TopRight(np: np, song: song, switcher: layout == 'under'),
-              ),
-            ),
-        ],
-      ),
-    );
+    return MouseRegion(onHover: (_) => _wake(), child: layout == 'focus' ? _focus(context, p, song) : _split(context, p, np, song));
   }
 
   /// The Style menu inside Now Playing, as the desktop's: the art and
@@ -335,9 +490,9 @@ class _NowPlayingViewState extends State<NowPlayingView> {
 
   Duration _colorFade(Player p) => p.settings.colorFade ? Duration(milliseconds: (p.settings.colorFadeSeconds * 1000).round()) : Duration.zero;
 
-  Widget _split(BuildContext context, Player p, NowPlaying np, Song song, bool under) => LayoutBuilder(
+  Widget _split(BuildContext context, Player p, NowPlaying np, Song song) => LayoutBuilder(
     builder: (context, c) {
-      final art = (c.maxHeight * (under ? 0.36 : 0.42)).clamp(160.0, 340.0);
+      final art = (c.maxHeight * 0.36).clamp(160.0, 340.0);
       final left = Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,48 +549,69 @@ class _NowPlayingViewState extends State<NowPlayingView> {
           ),
           const SizedBox(height: 14),
           QualityLine(song: song),
-          if (under) ...[
-            const SizedBox(height: 26),
-            SizedBox(
-              width: art + 60,
-              child: _UnderControls(p: p),
-            ),
-          ],
+          const SizedBox(height: 26),
+          SizedBox(
+            width: max(art + 60, _underWidth),
+            child: _UnderControls(p: p),
+          ),
         ],
       );
       return Padding(
-        padding: EdgeInsets.fromLTRB(c.maxWidth * 0.06, 64, c.maxWidth * 0.04, under ? 24 : 0),
+        padding: EdgeInsets.fromLTRB(c.maxWidth * 0.06, 16, c.maxWidth * 0.04, 24),
         child: Row(
           children: [
-            Expanded(flex: 5, child: left),
+            Expanded(
+              flex: 5,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 48),
+                // ponytail: a window too small for the column shrinks it whole
+                // rather than laying it out again; fine down to the 600 px minimum.
+                child: LayoutBuilder(
+                  builder: (context, lc) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(width: max(lc.maxWidth, max(art + 60, _underWidth)), child: left),
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(width: 32),
             Expanded(
               flex: 7,
-              // Lyrics and Queue slide a little, the way their tabs sit (Lyrics
-              // left, Queue right); songs' lyrics roll (lyricsRoll).
-              child: AnimatedSwitcher(
-                duration: Motion.slow,
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
-                transitionBuilder: (c, a) => FadeTransition(
-                  opacity: a,
-                  child: calm(context)
-                      ? c
-                      : SlideTransition(
-                          position: Tween(begin: Offset(c.key == const ValueKey('q') ? 0.08 : -0.08, 0), end: Offset.zero).animate(a),
-                          child: c,
-                        ),
-                ),
-                child: np.panel == NpPanel.queue
-                    ? const QueuePanel(key: ValueKey('q'))
-                    : KeyedSubtree(
-                        key: const ValueKey('l'),
-                        child: lyricsRoll(
-                          LyricsPanel(key: ValueKey(song.id), song: song, rollIn: song.id != _openedOn, rollBack: _back),
-                          back: _back,
-                        ),
+              // The switch sits over the panel it changes. Lyrics and Queue
+              // slide a little, the way their tabs sit (Lyrics left, Queue
+              // right); songs' lyrics roll (lyricsRoll).
+              child: Column(
+                children: [
+                  _PanelSwitch(np: np),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: Motion.slow,
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                      transitionBuilder: (c, a) => FadeTransition(
+                        opacity: a,
+                        child: calm(context)
+                            ? c
+                            : SlideTransition(
+                                position: Tween(begin: Offset(c.key == const ValueKey('q') ? 0.08 : -0.08, 0), end: Offset.zero).animate(a),
+                                child: c,
+                              ),
                       ),
+                      child: np.panel == NpPanel.queue
+                          ? const QueuePanel(key: ValueKey('q'))
+                          : KeyedSubtree(
+                              key: const ValueKey('l'),
+                              child: lyricsRoll(
+                                LyricsPanel(key: ValueKey(song.id), song: song, rollIn: song.id != _openedOn, rollBack: _back),
+                                back: _back,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -561,6 +737,9 @@ class _QualityLineState extends State<QualityLine> {
 }
 
 /// The transport, seek bar and extras when they leave the player bar.
+/// The narrowest the controls under the art fit in.
+const _underWidth = 300.0;
+
 class _UnderControls extends StatelessWidget {
   const _UnderControls({required this.p, this.compact = false});
   final Player p;
@@ -625,45 +804,43 @@ class _UnderControls extends StatelessWidget {
   );
 }
 
-/// Lyrics and Queue, only when the player bar (which has them) is gone.
-/// Closing is the title bar's Now Playing title, Esc or Back.
-class _TopRight extends StatelessWidget {
-  const _TopRight({required this.np, required this.song, required this.switcher});
+/// Lyrics or Queue, over the panel it changes (the player bar, which has
+/// them too, is hidden under Now Playing). Closing is the title bar's Now
+/// Playing title, Esc or Back.
+class _PanelSwitch extends StatelessWidget {
+  const _PanelSwitch({required this.np});
   final NowPlaying np;
-  final Song song;
-  final bool switcher;
 
   @override
   Widget build(BuildContext context) => Row(
-    spacing: 8,
+    mainAxisAlignment: MainAxisAlignment.center,
     children: [
-      if (switcher)
-        Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(color: K.surface.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(10)),
-          child: Row(
-            children: [
-              for (final (panel, label, icon) in [(NpPanel.lyrics, 'Lyrics', Icons.lyrics_outlined), (NpPanel.queue, 'Queue', Icons.queue_music_rounded)])
-                Hover(
-                  onTap: () => np.setPanel(panel),
-                  builder: (_, on) => Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(color: np.panel == panel ? K.accentTint : Colors.transparent, borderRadius: BorderRadius.circular(8)),
-                    child: Row(
-                      children: [
-                        Icon(icon, size: 15, color: np.panel == panel ? K.accent : K.text2),
-                        const SizedBox(width: 6),
-                        Text(
-                          label,
-                          style: ts(12, w: FontWeight.w500, c: np.panel == panel ? K.accent : K.text2),
-                        ),
-                      ],
-                    ),
+      Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: K.surface.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(10)),
+        child: Row(
+          children: [
+            for (final (panel, label, icon) in [(NpPanel.lyrics, 'Lyrics', Icons.lyrics_outlined), (NpPanel.queue, 'Queue', Icons.queue_music_rounded)])
+              Hover(
+                onTap: () => np.setPanel(panel),
+                builder: (_, on) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(color: np.panel == panel ? K.accentTint : Colors.transparent, borderRadius: BorderRadius.circular(8)),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 15, color: np.panel == panel ? K.accent : K.text2),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: ts(12, w: FontWeight.w500, c: np.panel == panel ? K.accent : K.text2),
+                      ),
+                    ],
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
+      ),
     ],
   );
 }
@@ -731,6 +908,24 @@ class _LyricsPanelState extends State<LyricsPanel> {
   Future<Lyrics?>? _lyrics;
   String? _forced;
 
+  /// "Fix the match" is open over the lyrics.
+  bool _fixing = false;
+
+  // The fetched lyrics with this song's timing fix applied, kept until either changes.
+  Lyrics? _raw, _shifted;
+  int _shiftMs = 0;
+  Lyrics? _withFix(Lyrics? l) {
+    final ms = _settings?.spicyOverrides[widget.song.id]?.offsetMs ?? 0;
+    if (!identical(l, _raw) || ms != _shiftMs) {
+      _raw = l;
+      _shiftMs = ms;
+      _shifted = l == null || ms == 0 || !l.synced
+          ? l
+          : Lyrics(shiftLyrics(l.lines, ms), l.source, credit: l.credit, instrumental: l.instrumental, held: l.held);
+    }
+    return _shifted;
+  }
+
   Settings? _settings;
   String? _saved;
   bool _serverOnly = false;
@@ -775,10 +970,11 @@ class _LyricsPanelState extends State<LyricsPanel> {
     final f = LibraryScope.read(context).lyrics;
     if (f == null) return _demo;
     f.serverOnly = _settings?.serverOnlyLyrics ?? false;
-    final found = await f.fetch(widget.song, forced: _forced);
+    final fixes = _settings?.spicyOverrides ?? const {};
+    final found = await f.fetch(widget.song, forced: _forced, pin: fixes[widget.song.id]?.spicyId);
     // The next song's too, so its sheet is there the moment it starts.
     final next = mounted ? PlayerScope.read(context).upNext.firstOrNull : null;
-    if (next != null && !next.live && !f.has(next.id)) f.fetch(next).ignore();
+    if (next != null && !next.live && !f.has(next.id)) f.fetch(next, pin: fixes[next.id]?.spicyId).ignore();
     return found;
   }
 
@@ -794,7 +990,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
     initialData: _forced == null ? LibraryScope.read(context).lyrics?.cached(widget.song.id) : null,
     builder: (context, snap) {
       final p = PlayerScope.read(context);
-      final l = snap.data;
+      final l = _withFix(snap.data);
       Widget body;
       if (l == null && snap.connectionState != ConnectionState.done) {
         body = const SizedBox.shrink(); // usually a moment; a spinner would flash between songs
@@ -826,6 +1022,16 @@ class _LyricsPanelState extends State<LyricsPanel> {
                 child: Padding(padding: const EdgeInsets.only(bottom: 8), child: _sourcePill(context, l)),
               ),
             ),
+          if (_fixing)
+            _FixMatch(
+              song: widget.song,
+              settings: _settings!,
+              onPinned: () {
+                LibraryScope.read(context).lyrics?.forget(widget.song.id);
+                _force(_forced);
+              },
+              onClose: () => setState(() => _fixing = false),
+            ),
           Expanded(child: body),
           if (l?.credit case final c?)
             Padding(
@@ -848,7 +1054,11 @@ class _LyricsPanelState extends State<LyricsPanel> {
   Widget _sourcePill(BuildContext context, Lyrics? l) => PopupMenuButton<String>(
     popUpAnimationStyle: Motion.menu,
     tooltip: 'Lyrics source',
-    onSelected: (v) => v == 'edit' ? openLyricsEditor(context, widget.song) : _force(v == 'auto' ? null : v),
+    onSelected: (v) => switch (v) {
+      'edit' => openLyricsEditor(context, widget.song),
+      'fix' => setState(() => _fixing = true),
+      _ => _force(v == 'auto' ? null : v),
+    },
     itemBuilder: (_) => [
       for (final (v, label) in [('auto', 'Best available'), for (final s in lyricSources) (s, s)])
         PopupMenuItem(
@@ -861,6 +1071,19 @@ class _LyricsPanelState extends State<LyricsPanel> {
             ],
           ),
         ),
+      if (!widget.song.live && _settings != null && !LibraryScope.read(context).demo) ...[
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'fix',
+          height: 34,
+          child: Row(
+            children: [
+              SizedBox(width: 22, child: Icon(Icons.tune_rounded, size: 16, color: K.text2)),
+              Text('Fix the match…', style: ts(13)),
+            ],
+          ),
+        ),
+      ],
       if (!widget.song.live && canEditLyrics(context)) ...[
         const PopupMenuDivider(),
         PopupMenuItem(
@@ -890,6 +1113,197 @@ class _LyricsPanelState extends State<LyricsPanel> {
       ),
     ),
   );
+}
+
+/// "Fix the match": pick the right SpicyLyrics track for this song and nudge
+/// its timing, kept per account (core/spicy_lyrics.dart SpicyOverride). Sits
+/// over the lyrics rather than in a dialog, so a nudge shows on them live.
+/// Searching needs the person's own SpicyLyrics key; a pasted Spotify link
+/// works without one.
+class _FixMatch extends StatefulWidget {
+  const _FixMatch({required this.song, required this.settings, required this.onPinned, required this.onClose});
+  final Song song;
+  final Settings settings;
+  final VoidCallback onPinned, onClose;
+
+  @override
+  State<_FixMatch> createState() => _FixMatchState();
+}
+
+class _FixMatchState extends State<_FixMatch> {
+  late final _query = TextEditingController(text: '${widget.song.title} ${widget.song.searchArtist}'.trim());
+  final _focus = FocusNode();
+  String? _key, _message;
+  List<SpicyTrack> _results = const [];
+  bool _busy = false;
+
+  SpicyOverride? get _fix => widget.settings.spicyOverrides[widget.song.id];
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.requestFocus();
+    () async {
+      _key = await LibraryScope.read(context).accounts?.tokens.read(spicyKeySlot);
+      if (!mounted) return;
+      if (_key == null) return setState(() => _message = 'Paste a Spotify song link, or save your SpicyLyrics key in Settings to search.');
+      final s = widget.song;
+      _search(spicySearchUrl(title: s.title, artist: s.searchArtist, album: s.album, seconds: s.seconds.toDouble()));
+    }();
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search(Uri url) async {
+    final f = LibraryScope.read(context).lyrics;
+    if (f == null || _key == null) return;
+    setState(() => _busy = true);
+    try {
+      final r = await f.searchSpicy(url, _key!);
+      if (!mounted) return;
+      setState(() {
+        _results = r;
+        _message = r.isEmpty ? 'SpicyLyrics found nothing for that.' : null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _message = e is StateError ? e.message : 'Could not reach SpicyLyrics.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _submit(String text) {
+    final id = parseSpotifyTrackId(text);
+    if (id != null) return _pin(id);
+    if (_key == null) return setState(() => _message = 'That is not a Spotify song link. Copy one from Share, Copy Song Link.');
+    if (text.trim().isNotEmpty) _search(spicySearchUrl(q: text));
+  }
+
+  void _pin(String? id) {
+    widget.settings.setSpicyOverride(widget.song.id, spicyId: id, offsetMs: _fix?.offsetMs ?? 0);
+    widget.onPinned();
+    setState(() {});
+  }
+
+  void _nudge(int ms) {
+    widget.settings.setSpicyOverride(widget.song.id, spicyId: _fix?.spicyId, offsetMs: (_fix?.offsetMs ?? 0) + ms);
+    setState(() {});
+  }
+
+  void _clear() {
+    final pinned = _fix?.spicyId != null;
+    widget.settings.setSpicyOverride(widget.song.id);
+    if (pinned) widget.onPinned();
+    setState(() {});
+  }
+
+  static String _length(double? s) => s == null ? '' : '${s ~/ 60}:${(s.round() % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final fix = _fix, ms = fix?.offsetMs ?? 0;
+    final timing = ms == 0 ? 'On time' : '${(ms.abs() / 1000).toStringAsFixed(2)} s ${ms > 0 ? 'later' : 'earlier'}';
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): widget.onClose},
+      child: FocusTraversalGroup(
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: K.surface.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(14)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Fix the match', style: ts(13, w: FontWeight.w600)),
+                  ),
+                  IconBtn(Icons.close_rounded, 'Close', widget.onClose, size: 16),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _query,
+                focusNode: _focus,
+                onSubmitted: _submit,
+                style: ts(13),
+                cursorColor: K.accent,
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: K.surface2,
+                  labelText: _key == null ? 'Spotify song link' : 'Search SpicyLyrics or paste a Spotify link',
+                  labelStyle: ts(12, c: K.text3),
+                  suffixIcon: _busy
+                      ? const Padding(
+                          padding: EdgeInsets.all(10),
+                          child: SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                        )
+                      : null,
+                ),
+              ),
+              if (_message case final m?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(m, style: ts(12, c: K.text2)),
+                ),
+              if (_results.isNotEmpty)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final t in _results)
+                        ListTile(
+                          dense: true,
+                          selected: fix?.spicyId == t.id,
+                          selectedColor: K.accent,
+                          leading: fix?.spicyId == t.id ? const Icon(Icons.check_rounded, size: 18) : const SizedBox(width: 18),
+                          minLeadingWidth: 18,
+                          title: Text('${t.title} · ${t.artists}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13)),
+                          subtitle: Text(
+                            [
+                              t.album ?? 'Single',
+                              _length(t.seconds),
+                              if (t.tier.isNotEmpty) t.tier.replaceAll('_', ' '),
+                            ].where((x) => x.isNotEmpty).join(' · '),
+                            style: ts(11.5, c: K.text3),
+                          ),
+                          onTap: () => _pin(t.id),
+                        ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  IconBtn(Icons.remove_rounded, 'Lyrics 50 ms earlier', ms <= -maxSpicyOffsetMs ? null : () => _nudge(-50)),
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        timing,
+                        textAlign: TextAlign.center,
+                        style: ts(12.5, c: K.text2),
+                      ),
+                    ),
+                  ),
+                  IconBtn(Icons.add_rounded, 'Lyrics 50 ms later', ms >= maxSpicyOffsetMs ? null : () => _nudge(50)),
+                  const SizedBox(width: 8),
+                  Pill('Clear', primary: false, onTap: fix == null ? null : _clear),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The demo's lyrics, timed against the demo song.

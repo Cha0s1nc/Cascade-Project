@@ -5,6 +5,7 @@
 // buttons open.
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +27,7 @@ import 'package:cascade/engine/player.dart';
 import 'package:cascade/platform/waterfall.dart' show waterfallDefaultRelay;
 import 'package:cascade/ui/audio_calibration.dart';
 import 'package:cascade/ui/controls.dart';
+import 'package:cascade/ui/now_playing.dart' show blobsOverBlur;
 import 'package:cascade/ui/eq_editor.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
@@ -395,6 +397,17 @@ class _SettingsPanelState extends State<SettingsPanel> {
       const SettingRow('Cascade for Windows, macOS, Linux and Android', subtitle: 'Version $appVersion'),
       const SettingRow('Website', subtitle: 'cascade.chaosinc.xyz'),
       const SettingRow('Fonts', subtitle: 'Hanken Grotesk and Inter, under the SIL Open Font License'),
+      // ponytail: temporary, remove before 2.5 once the user picks (T072).
+      if (kDebugMode)
+        ValueListenableBuilder(
+          valueListenable: blobsOverBlur,
+          builder: (_, on, _) => ToggleRow(
+            'Blobs over the blurred cover',
+            on,
+            (v) => blobsOverBlur.value = v,
+            subtitle: 'Debug builds only: compares the two Now Playing backgrounds',
+          ),
+        ),
       SettingRow(
         'Benchmark',
         subtitle: 'About a minute: idle on Home, then one song with no sound, not added to your history. Stops what is playing.',

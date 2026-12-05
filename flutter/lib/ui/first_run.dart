@@ -176,7 +176,6 @@ class _FirstRunState extends State<_FirstRun> {
       child: Column(
         children: [
           for (final (v, label, sub) in [
-            ('bar', 'Player bar stays', 'Now Playing covers the page; the player bar stays at the bottom.'),
             ('under', 'Controls under the art', 'Now Playing takes the window, with the controls under the cover.'),
             ('focus', 'Focus', 'The lyrics take the window; the controls hide until the mouse moves.'),
           ])

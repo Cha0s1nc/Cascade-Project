@@ -37,6 +37,7 @@ const accountKeys = [
   'artistsPrefs',
   'playlistsPrefs',
   'customHeaders',
+  'spicyOverrides',
 ];
 
 /// A fresh id for an account or a device: 32 hex digits, as Jellyfin's own.

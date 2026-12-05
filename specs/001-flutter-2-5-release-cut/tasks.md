@@ -102,21 +102,21 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Tests for User Story 2
 
-- [ ] T024 [P] [US2] New `flutter/test/core/album_colors_test.dart` ported from `desktop/test/album-colors.test.ts`: top colors from RGBA bytes, blob slots and drift from `shared/tuning-defaults.json`'s `albumColors` (data-model.md Album colors)
-- [ ] T025 [P] [US2] In `flutter/test/style_settings_test.dart`, data-model.md Now Playing layout.nowPlayingLayout: `bar`, missing and garbage read as `under`, `focus` stays, and nothing is written back on read
-- [ ] T026 [P] [US2] In `flutter/test/core/spicy_lyrics_test.dart`, data-model.md SpicyLyrics override.offsetMs and SpicyLyrics override.spicyId: the offset shifts synced and karaoke times alike, a missing pinned result falls back to the automatic match and keeps the offset, clearing both removes the entry
+- [X] T024 [P] [US2] New `flutter/test/core/album_colors_test.dart` ported from `desktop/test/album-colors.test.ts`: top colors from RGBA bytes, blob slots and drift from `shared/tuning-defaults.json`'s `albumColors` (data-model.md Album colors)
+- [X] T025 [P] [US2] In `flutter/test/style_settings_test.dart`, data-model.md Now Playing layout.nowPlayingLayout: `bar`, missing and garbage read as `under`, `focus` stays, and nothing is written back on read
+- [X] T026 [P] [US2] In `flutter/test/core/spicy_override_test.dart` (planned for spicy_lyrics_test.dart), data-model.md SpicyLyrics override.offsetMs and SpicyLyrics override.spicyId: the offset shifts synced and karaoke times alike, a missing pinned result falls back to the automatic match and keeps the offset, clearing both removes the entry
 
 ### Implementation for User Story 2
 
-- [ ] T027 [P] [US2] Port `desktop/src/core/album-colors.ts` to new `flutter/lib/core/album_colors.dart` (pure functions, numbers from `flutter/lib/core/tuning_defaults.dart`'s albumColors section)
-- [ ] T028 [P] [US2] Read `nowPlayingLayout` per data-model.md Now Playing layout.nowPlayingLayout in `flutter/lib/core/settings.dart` (line 279); drop the `bar` option from `flutter/lib/ui/style_menu.dart` (line 402) and `flutter/lib/ui/first_run.dart`; remove the `bar` layout's code path from `flutter/lib/ui/now_playing.dart`; add "Player bar stays is gone; stored bar reads as Controls under the art" to PARITY.md's deliberate differences
-- [ ] T029 [US2] Move the Lyrics/Queue switch (`_TopRight`, `flutter/lib/ui/now_playing.dart` line 630) so it sits centered over the right-hand panel it changes, in every layout that shows it
-- [ ] T030 [US2] Replace `BlurredCover` in `ArtBackground` (`flutter/lib/ui/now_playing.dart` line 144) with the album color blobs (vivid glow on dark, pale multiplied on light, scrims carrying Background dim); drift stops under Reduce motion
-- [ ] T031 [US2] Add a temporary debug switch (Settings > About, debug builds only) that draws the blobs over a faint `BlurredCover` instead; mark it `// ponytail: temporary, remove before 2.5 once the user picks` in `flutter/lib/ui/now_playing.dart`
-- [ ] T032 [US2] Apply album colors to Now Playing's accent and tint as the desktop's albumColors tuning does, in `flutter/lib/ui/now_playing.dart` and `flutter/lib/ui/widgets.dart`; check 4.5:1 text contrast in both modes
-- [ ] T033 [US2] Add SpicyLyrics search to `flutter/lib/core/spicy_lyrics.dart` (check the endpoint against SpicyLyrics API v1.1.0 docs, Principle II) and the per-track override per data-model.md SpicyLyrics override, applied before the lyric clock sees the times
-- [ ] T034 [US2] Add `spicyOverrides` to `accountKeys` in `flutter/lib/core/accounts.dart` (line 26) so it swaps with the account
-- [ ] T035 [US2] Add "Fix the match" to the lyrics source menu (`flutter/lib/ui/now_playing.dart` line 850): search field, results, pin, a timing nudge in 50 ms steps with the live lyrics showing, Clear; keyboard reachable and labeled
+- [X] T027 [P] [US2] Port `desktop/src/core/album-colors.ts` to new `flutter/lib/core/album_colors.dart` (pure functions, numbers from `flutter/lib/core/tuning_defaults.dart`'s albumColors section)
+- [X] T028 [P] [US2] Read `nowPlayingLayout` per data-model.md Now Playing layout.nowPlayingLayout in `flutter/lib/core/settings.dart` (line 279); drop the `bar` option from `flutter/lib/ui/style_menu.dart` (line 402) and `flutter/lib/ui/first_run.dart`; remove the `bar` layout's code path from `flutter/lib/ui/now_playing.dart`; add "Player bar stays is gone; stored bar reads as Controls under the art" to PARITY.md's deliberate differences
+- [X] T029 [US2] Move the Lyrics/Queue switch (`_TopRight`, `flutter/lib/ui/now_playing.dart` line 630) so it sits centered over the right-hand panel it changes, in every layout that shows it
+- [X] T030 [US2] Replace `BlurredCover` in `ArtBackground` (`flutter/lib/ui/now_playing.dart` line 144) with the album color blobs (vivid glow on dark, pale multiplied on light, scrims carrying Background dim); drift stops under Reduce motion
+- [X] T031 [US2] Add a temporary debug switch (Settings > About, debug builds only) that draws the blobs over a faint `BlurredCover` instead; mark it `// ponytail: temporary, remove before 2.5 once the user picks` in `flutter/lib/ui/now_playing.dart`
+- [X] T032 [US2] Apply album colors to Now Playing's accent and tint as the desktop's albumColors tuning does, in `flutter/lib/ui/now_playing.dart` and `flutter/lib/ui/widgets.dart`; check 4.5:1 text contrast in both modes
+- [X] T033 [US2] Add SpicyLyrics search to `flutter/lib/core/spicy_lyrics.dart` (check the endpoint against SpicyLyrics API v1.1.0 docs, Principle II) and the per-track override per data-model.md SpicyLyrics override, applied before the lyric clock sees the times
+- [X] T034 [US2] Add `spicyOverrides` to `accountKeys` in `flutter/lib/core/accounts.dart` (line 26) so it swaps with the account
+- [X] T035 [US2] Add "Fix the match" to the lyrics source menu (`flutter/lib/ui/now_playing.dart` line 850): search field, results, pin, a timing nudge in 50 ms steps with the live lyrics showing, Clear; keyboard reachable and labeled
 - [ ] T036 [US2] Measure Now Playing on the Mac against T003's numbers with each background option; write both results into `docs/apple-flutter-plan.md` and ask the user to pick before T072
 
 **Checkpoint**: Now Playing matches the interview's answers, minus the user's background pick.

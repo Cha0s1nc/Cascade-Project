@@ -86,10 +86,13 @@ void main() {
           }
           await go('Your Cascade');
           where = 'Now Playing';
-          await tester.tap(find.byTooltip('Lyrics').first, warnIfMissed: false);
-          await settle(tester);
-          await tester.tap(find.byTooltip('Queue').first, warnIfMissed: false);
-          await settle(tester);
+          // Opened from the bar, unless an earlier step left Now Playing open (which hides the bar).
+          if (find.byTooltip('Lyrics').evaluate().isNotEmpty) {
+            await tester.tap(find.byTooltip('Lyrics').first, warnIfMissed: false);
+            await settle(tester);
+          }
+          // Now Playing hides the player bar: its own switch, over the panel.
+          await go('Queue', last: true);
           where = 'Style menu';
           await tester.tap(find.byTooltip('Style').first, warnIfMissed: false);
           await settle(tester);

@@ -399,7 +399,7 @@ class _StyleMenuState extends State<StyleMenu> {
     _section('Layout', [
       _row(
         'Layout',
-        _menu<String>(s.nowPlayingLayout, const {'bar': 'Player bar stays', 'under': 'Controls under the art', 'focus': 'Focus'}, s.setNowPlayingLayout),
+        _menu<String>(s.nowPlayingLayout, const {'under': 'Controls under the art', 'focus': 'Focus'}, s.setNowPlayingLayout),
         subtitle: 'Where the controls go while Now Playing is open',
       ),
       _row(
@@ -558,7 +558,7 @@ class _StyleMenuState extends State<StyleMenu> {
       case 'appearance':
         applyLook(s, {'uiScale': 1, 'buttonStyle': 'overlay', 'reduceMotion': 'auto', 'themeMode': 'dark'});
       case 'nowplaying':
-        applyLook(s, {'nowPlayingLayout': 'bar', 'showArtStack': true, 'bgDim': 0.62, 'colorFade': true, 'colorFadeSeconds': 0.7});
+        applyLook(s, {'nowPlayingLayout': 'under', 'showArtStack': true, 'bgDim': 0.62, 'colorFade': true, 'colorFadeSeconds': 0.7});
       case 'lyrics':
         s.setLyricStyle({});
         applyLook(s, {'lyricScale': 1, 'plainLyricScale': 0.55, 'lyricsForcedSource': 'auto'});

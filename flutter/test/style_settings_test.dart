@@ -1,5 +1,6 @@
 // The Settings tabs and the Style menu build without overflow, with and
 // without a song playing, at a roomy and a tight desktop size.
+import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/main.dart';
 import 'package:cascade/ui/style_menu.dart';
@@ -15,6 +16,14 @@ Future<void> frames(WidgetTester tester) async {
 }
 
 void main() {
+  test('the desktop\'s "Player bar stays" reads as Controls under the art, and is not written back', () async {
+    for (final (stored, reads) in [('bar', 'under'), (null, 'under'), ('junk', 'under'), ('under', 'under'), ('focus', 'focus')]) {
+      SharedPreferences.setMockInitialValues({'nowPlayingLayout': ?stored});
+      expect((await Settings.load()).nowPlayingLayout, reads, reason: '$stored');
+      expect((await SharedPreferences.getInstance()).getString('nowPlayingLayout'), stored, reason: 'the desktop keeps its own choice');
+    }
+  });
+
   for (final size in const [Size(1440, 900), Size(1000, 700)]) {
     testWidgets('Settings and the Style menu at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
       addTearDown(tester.view.reset);

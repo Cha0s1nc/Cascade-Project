@@ -103,6 +103,8 @@ class LyricsFetcher {
     return (present: l != 404, legacy: true, caps: caps);
   }();
 
+  static String _pinQuery(String? pin) => pin == null ? '' : '&spotifyId=$pin';
+
   String _pluginUrl(bool legacy, String id) => legacy ? '${jf.server}/Audio/$id/CascadeLyrics' : '${jf.server}/CascadeServer/Lyrics/$id';
 
   /// Lyrics made with Cascade Server's editor (or saved by this person): their
@@ -122,9 +124,13 @@ class LyricsFetcher {
   }
 
   /// The song's lyrics, or null when no source has them. [forced] is one of
-  /// [lyricSources]; a forced answer is not kept.
-  Future<Lyrics?> fetch(Song s, {String? forced}) async {
+  /// [lyricSources]; a forced answer is not kept. [pin] is the SpicyLyrics
+  /// match the person picked for this song (spicy_lyrics.dart SpicyOverride):
+  /// asked for first, and when SpicyLyrics no longer has it, the automatic
+  /// match is asked for instead. A changed pin needs [forget] first.
+  Future<Lyrics?> fetch(Song s, {String? forced, String? pin}) async {
     if (forced == null && _cache.containsKey(s.id)) return _cache[s.id];
+    if (!isSpotifyTrackId(pin)) pin = null;
     final meta = _meta(s.title);
     List<LyricLine> clean(List<LyricLine> l) => l.where((x) => !meta.hasMatch(x.text)).toList();
 
@@ -174,19 +180,19 @@ class LyricsFetcher {
 
     // Asked of the plugin first: the person's own edited lyrics or TTML saved for
     // everyone (with ttml=true), then SpicyLyrics.
-    Future<Lyrics?> spicy() async {
+    Future<Lyrics?> spicy([String? pin]) async {
       final p = await plugin();
       final ttml = p.caps.contains('ttml-lyrics');
       if (!p.present || !(p.caps.contains('syllable') || ttml)) return null;
       final res = await _http
-          .get(Uri.parse('${_pluginUrl(p.legacy, s.id)}?syllable=true&spicyOnly=true${ttml ? '&ttml=true' : ''}'), headers: jf.headers)
+          .get(Uri.parse('${_pluginUrl(p.legacy, s.id)}?syllable=true&spicyOnly=true${ttml ? '&ttml=true' : ''}${_pinQuery(pin)}'), headers: jf.headers)
           .timeout(_timeout);
-      if (res.statusCode != 200) return null;
-      final d = jsonDecode(res.body) as Map;
+      final d = res.statusCode == 200 ? jsonDecode(res.body) as Map : const {};
       if (edited(d) case final e?) return e;
-      if (d['type'] != 'syllable' || !spicyFitsTrack(d['spicy'], s.seconds.toDouble())) return null;
-      final conv = convertSpicyLyrics(d['spicy']);
-      return conv == null ? null : Lyrics(conv.lines, conv.credit.provider, credit: conv.credit);
+      // A picked match skips the length check: the person chose that release.
+      final conv = d['type'] == 'syllable' && (pin != null || spicyFitsTrack(d['spicy'], s.seconds.toDouble())) ? convertSpicyLyrics(d['spicy']) : null;
+      if (conv == null) return pin == null ? null : spicy();
+      return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit);
     }
 
     Future<Lyrics?> safe(Future<Lyrics?> Function() f) => f().catchError((Object _) => null);
@@ -202,20 +208,29 @@ class LyricsFetcher {
         'Synced' => 'synced',
         _ => null,
       };
-      Future<Map> ask(bool syllable) async {
-        final q = [if (syllable) 'syllable=true', if (p.caps.contains('ttml-lyrics')) 'ttml=true'];
+      Future<Map> ask(bool syllable, [String? pin]) async {
+        final q = [if (syllable) 'syllable=true', if (p.caps.contains('ttml-lyrics')) 'ttml=true', if (syllable && pin != null) 'spotifyId=$pin'];
         final res = await _http.get(Uri.parse('${_pluginUrl(p.legacy, s.id)}${q.isEmpty ? '' : '?${q.join('&')}'}'), headers: jf.headers).timeout(_timeout);
         if (res.statusCode != 200) throw JellyfinError('HTTP ${res.statusCode}', res.statusCode);
         return jsonDecode(res.body) as Map;
       }
 
-      var d = await ask(want == null && p.caps.contains('syllable'));
+      final syllable = want == null && p.caps.contains('syllable');
+      Map d;
+      try {
+        d = await ask(syllable, pin);
+      } on JellyfinError {
+        if (pin == null) rethrow;
+        d = const {};
+      }
       if (want == null) {
         final e = edited(d);
         if (e != null) return e;
       }
+      // A picked match SpicyLyrics no longer has: the plugin's own choice instead.
+      if (syllable && pin != null && d['type'] != 'syllable') d = await ask(true);
       if (d['type'] == 'syllable') {
-        final conv = spicyFitsTrack(d['spicy'], s.seconds.toDouble()) ? convertSpicyLyrics(d['spicy']) : null;
+        final conv = pin != null || spicyFitsTrack(d['spicy'], s.seconds.toDouble()) ? convertSpicyLyrics(d['spicy']) : null;
         if (conv != null) return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit);
         d = await ask(false);
       }
@@ -238,11 +253,26 @@ class LyricsFetcher {
         _ => jellyfin,
       });
     }
-    final r = await Future.wait([safe(spicy), safe(kugou), safe(lrclib), safe(jellyfin)]);
+    final r = await Future.wait([safe(() => spicy(pin)), safe(kugou), safe(lrclib), safe(jellyfin)]);
     final instrumental = r.whereType<Lyrics>().where((l) => l.instrumental).firstOrNull;
     final found = instrumental ?? r.whereType<Lyrics>().firstOrNull;
     _cache[s.id] = found;
     return found;
+  }
+
+  /// SpicyLyrics' search with the person's own [key] ([spicySearchUrl]).
+  /// Throws with SpicyLyrics' own message when it refuses.
+  Future<List<SpicyTrack>> searchSpicy(Uri url, String key) async {
+    final res = await _http.get(url, headers: {..._agent, 'Authorization': 'Bearer $key'}).timeout(_timeout);
+    Object? d;
+    try {
+      d = jsonDecode(res.body);
+    } catch (_) {}
+    if (res.statusCode != 200) {
+      final msg = d is Map && d['Body'] is Map ? (d['Body'] as Map)['message'] : null;
+      throw StateError(msg is String && msg.isNotEmpty ? msg : 'SpicyLyrics answered ${res.statusCode}.');
+    }
+    return parseSpicySearch(d);
   }
 
   /// Ask again next time (a source was down rather than missing the song).

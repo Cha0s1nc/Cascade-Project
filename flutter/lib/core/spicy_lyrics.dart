@@ -2,6 +2,7 @@
 // terms require, and the pure parts of asking it directly (key and id checks,
 // URLs, cache freshness, backoff). Ported from desktop/src/core/spicy-lyrics.ts.
 // Every API time is seconds as a float; Cascade keeps ticks (1 s = 10,000,000).
+import 'dart:convert';
 import 'dart:io' show HttpDate;
 import 'dart:math';
 
@@ -196,4 +197,100 @@ int backoffMs(int status, {String? retryAfter, String? resetIn, required int now
   final reset = double.tryParse((resetIn ?? '').trim());
   if (status == 429 && resetIn != null && resetIn.isNotEmpty && reset != null && reset.isFinite) return cap(reset * 1000);
   return status == 429 ? 60000 : 0;
+}
+
+/// A person's fix for one song (data-model.md SpicyLyrics override): a pinned
+/// SpicyLyrics match, a timing shift, or both. Kept per account in the store
+/// key spicyOverrides. A pin that SpicyLyrics no longer answers falls back to
+/// the automatic match (lyrics_fetch.dart) and keeps the shift.
+typedef SpicyOverride = ({String? spicyId, int offsetMs});
+
+/// The furthest a sync can be nudged either way.
+const maxSpicyOffsetMs = 5000;
+
+/// The secret-store slot (accounts.dart TokenStore) for the person's own key, one per computer.
+const spicyKeySlot = 'spicylyrics';
+
+SpicyOverride? _override(Object? id, Object? offset) {
+  final spicyId = isSpotifyTrackId(id) ? id as String : null;
+  final ms = offset is num && offset.isFinite ? offset.round().clamp(-maxSpicyOffsetMs, maxSpicyOffsetMs) : 0;
+  return spicyId == null && ms == 0 ? null : (spicyId: spicyId, offsetMs: ms);
+}
+
+/// spicyOverrides as stored, `{itemId: {spicyId?, offsetMs}}`. Anything malformed is dropped.
+Map<String, SpicyOverride> parseSpicyOverrides(String? json) {
+  Object? d;
+  try {
+    d = json == null ? null : jsonDecode(json);
+  } catch (_) {}
+  return {
+    if (d is Map)
+      for (final MapEntry(:key, :value) in d.entries)
+        if (key is String && value is Map) key: ?_override(value['spicyId'], value['offsetMs']),
+  };
+}
+
+String encodeSpicyOverrides(Map<String, SpicyOverride> m) => jsonEncode({
+  for (final MapEntry(:key, :value) in m.entries) key: {'spicyId': ?value.spicyId, 'offsetMs': value.offsetMs},
+});
+
+/// [m] with [itemId]'s fix set (the shift clamped), or removed when it pins nothing and shifts nothing.
+Map<String, SpicyOverride> withSpicyOverride(Map<String, SpicyOverride> m, String itemId, {String? spicyId, int offsetMs = 0}) {
+  final o = _override(spicyId, offsetMs), out = {...m};
+  if (o == null) {
+    out.remove(itemId);
+  } else {
+    out[itemId] = o;
+  }
+  return out;
+}
+
+/// Copies of [lines] with every line and word time moved [offsetMs] later (earlier when negative), never before 0. Untimed lines stay untimed.
+List<LyricLine> shiftLyrics(List<LyricLine> lines, int offsetMs) {
+  if (offsetMs == 0) return lines;
+  final d = offsetMs * 10000;
+  int at(int t) => max(0, t + d);
+  int? maybe(int? t) => t == null ? null : at(t);
+  List<LyricWord>? words(List<LyricWord>? w) => w?.map((x) => LyricWord(at(x.start), maybe(x.end), x.text)).toList();
+  return [for (final l in lines) LyricLine(maybe(l.start), maybe(l.end), l.text, words(l.words), background: words(l.background), opposite: l.opposite)];
+}
+
+/// One release a search found.
+typedef SpicyTrack = ({String id, String title, String artists, String? album, double? seconds, String tier});
+
+/// GET /v1/tracks/search (API v1.1.0): [title] with artist, album and length, or free text [q], never both. Needs the person's own key.
+Uri spicySearchUrl({String? q, String? title, String? artist, String? album, double? seconds}) {
+  String? field(String? v) {
+    final t = v?.trim() ?? '';
+    return t.isEmpty ? null : (t.length > 200 ? t.substring(0, 200) : t);
+  }
+
+  final t = field(title);
+  return Uri.https('api.spicylyrics.org', '/v1/tracks/search', {
+    if (t == null)
+      'q': ?field(q)
+    else ...{
+      'title': t,
+      'artist': ?field(artist),
+      'album': ?field(album),
+      if (seconds != null && seconds > 0 && seconds <= 86400) 'duration': '$seconds',
+    },
+  });
+}
+
+/// A search answer, best first, each result followed by its other releases. Ids come from a third party, so each is checked.
+List<SpicyTrack> parseSpicySearch(Object? json) {
+  final body = json is Map ? json['Body'] : null;
+  final out = <SpicyTrack>[], seen = <String>{};
+  double? secs(Object? v) => v is num && v.isFinite && v > 0 ? v.toDouble() : null;
+  for (final r in body is Map ? _arr(body['results']) : const []) {
+    if (r is! Map) continue;
+    final artists = _arr(r['artists']).whereType<String>().join(', '), title = _str(r['title']), tier = _str(r['tier']);
+    for (final v in [r, ..._arr(r['variants'])]) {
+      final id = v is Map ? v['id'] : null;
+      if (!isSpotifyTrackId(id) || !seen.add(id as String)) continue;
+      out.add((id: id, title: title, artists: artists, album: v['album'] is String ? v['album'] as String : null, seconds: secs(v['duration']), tier: tier));
+    }
+  }
+  return out;
 }

@@ -102,11 +102,16 @@ abstract final class K {
   static Color get text => current.text;
   static Color get text2 => current.text2;
   static Color get text3 => current.text3;
-  static Color get accent => current.accent;
-  static Color get accentTint => current.accentTint;
-  static Color get accentDeep => current.accentDeep;
-  static Color get ink => current.ink;
-  static Color get foam => current.foam;
+
+  /// Now Playing's accent from the cover (core/album_colors.dart
+  /// nowPlayingAccent), over the theme's own while it shows. Set and cleared
+  /// by its background, which then calls [rebuildAll].
+  static ({Color accent, Color ink})? art;
+  static Color get accent => art?.accent ?? current.accent;
+  static Color get accentTint => art?.accent.withValues(alpha: 0.14) ?? current.accentTint;
+  static Color get accentDeep => art == null ? current.accentDeep : Color.lerp(art!.accent, Colors.black, 0.3)!;
+  static Color get ink => art?.ink ?? current.ink;
+  static Color get foam => art == null ? current.foam : Color.lerp(art!.accent, Colors.white, 0.15)!;
   static Color get glass => current.glass;
   static Color get like => current.like;
   static Color get error => current.error;
@@ -304,6 +309,12 @@ class _HoverState extends State<Hover> {
 String? Function(String url)? localArt;
 String? _local(String url) => localArt?.call(url);
 
+/// A cover's image: the downloaded copy when there is one, else the server's.
+ImageProvider coverImage(BuildContext context, String url) {
+  final local = _local(url);
+  return local != null ? FileImage(File(local)) : NetworkImage(url, headers: LibraryScope.read(context).headers);
+}
+
 /// A cover: the item's image over its placeholder gradient, which shows while
 /// the image loads and stays when there is none.
 class Cover extends StatelessWidget {
@@ -399,9 +410,11 @@ class _BlurredCoverState extends State<BlurredCover> {
     _for = url;
     _stopListening();
     if (url == null) return _set(null);
-    final local = _local(url);
-    final ImageProvider base = local != null ? FileImage(File(local)) : NetworkImage(url, headers: LibraryScope.read(context).headers);
-    final stream = ResizeImage(base, width: BlurredCover.decodeWidth, allowUpscaling: false).resolve(createLocalImageConfiguration(context));
+    final stream = ResizeImage(
+      coverImage(context, url),
+      width: BlurredCover.decodeWidth,
+      allowUpscaling: false,
+    ).resolve(createLocalImageConfiguration(context));
     final listener = ImageStreamListener(
       (info, _) {
         final blurred = _blur(info.image);
