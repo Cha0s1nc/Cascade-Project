@@ -250,7 +250,7 @@ test('the workflows keep the native Mac DMG out of desktop, and give it its own 
   assert.match(build, /rm -f carried\/desktop\/Cascade-Native-\*/)
   assert.match(publish, /rm -f "up\/desktop\/\$VERSION"\/Cascade-Native-\*/)
   // The release job copies the native DMG as mac, not as part of desktop.
-  assert.match(build, /case "\$\{f##\*\/\}" in Cascade-Native-\*\) ;;/)
+  assert.match(build, /case "\$\{f##\*\/\}" in Cascade-Native-\*\|Cascade-Flutter-\*\) ;;/)
   assert.match(build, /cp artifacts\/Cascade-Native-\*\.dmg release\//)
   // The job exists, is gated on the plan's mac output, and the release waits for it.
   assert.match(build, /build-mac-native:\n    needs: setup\n    if: needs\.setup\.outputs\.mac == 'true'/)
@@ -265,6 +265,8 @@ test('the workflows keep the Flutter files out of desktop, and give them their o
   assert.match(build, /rm -f carried\/desktop\/Cascade-Native-\* carried\/desktop\/Cascade-Flutter-\*/)
   assert.match(publish, /rm -f "up\/desktop\/\$VERSION"\/Cascade-Native-\* "up\/desktop\/\$VERSION"\/Cascade-Flutter-\*/)
   assert.match(build, /cp artifacts\/Cascade-Flutter-\* release\//)
+  // desktop's *.dmg loop skips the Flutter Mac DMG as well as the native one.
+  assert.match(build, /for f in artifacts\/\*\.dmg; do\n\s+case "\$\{f##\*\/\}" in Cascade-Native-\*\|Cascade-Flutter-\*\) ;;/)
   assert.match(build, /build-flutter:\n    needs: setup\n    if: needs\.setup\.outputs\.flutter == 'true'/)
   assert.match(build, /needs: \[setup, test, build-windows, build-mac, build-mac-native, build-linux, build-apple, build-android, build-flutter\]/)
 })

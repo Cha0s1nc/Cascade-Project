@@ -8,10 +8,9 @@
 //
 //   { "desktop": "2.3.1", "apple": "2.3.1", "android": "2.3.2" }
 //
-// From the native Mac app on, a `mac` entry says which version of that app
-// the release holds (its file is Cascade-Native-<ver>.dmg), beside `desktop`,
-// which stays the Electron app on every OS. A Mac running Electron follows
-// `desktop` unless it has chosen the native build (`macBuild`, below).
+// `desktop` is the Electron app on every OS; `flutter` is the new app
+// (below). The native Swift Mac app's `mac` entry and Cascade-Native-*.dmg
+// were dropped with that app (2026-12-03); no release ever carried them.
 //
 // Reading the tag alone would make release v2.3.2, holding the desktop 2.3.1
 // installers, look like an update to 2.3.2 forever. So the desktop version
@@ -42,11 +41,6 @@ export interface InstallTarget {
   arch: string
   linuxKind: 'AppImage' | 'deb' | 'rpm' | null
 }
-
-/** Which Mac app a Mac is on; Electron's `macBuild` preference. Unset means electron. */
-export type MacBuild = 'electron' | 'native'
-
-export const isMacBuild = (v: unknown): v is MacBuild => v === 'electron' || v === 'native'
 
 export const VERSIONS_ASSET_NAME = 'versions.json'
 
@@ -94,7 +88,7 @@ export function findVersionsAsset(release: ReleaseLike): ReleaseAsset | undefine
 }
 
 export type VersionsFile =
-  | { ok: true, desktop: string | null, mac: string | null }
+  | { ok: true, desktop: string | null }
   | { ok: false }
 
 /**
@@ -103,8 +97,6 @@ export type VersionsFile =
  * file with no desktop entry, which says the release holds no desktop build
  * (a beta for another platform, say). Anything else wrong with it, including
  * a desktop entry that is present but not a plain version, is `ok: false`.
- * `mac` is the native Mac app's version; unlike `desktop` a bad entry is
- * read as no entry, so a malformed one can never stop Electron's own updates.
  * Other platforms' entries are not this app's business and are not checked.
  */
 export function parseVersionsFile(text: unknown): VersionsFile {
@@ -112,24 +104,15 @@ export function parseVersionsFile(text: unknown): VersionsFile {
   let data: unknown
   try { data = JSON.parse(text) } catch { return { ok: false } }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false }
-  const own = (key: string) => Object.prototype.hasOwnProperty.call(data, key) ? (data as Record<string, unknown>)[key] : undefined
-  const mac = isReleaseVersion(own('mac')) ? own('mac') as string : null
-  if (!Object.prototype.hasOwnProperty.call(data, 'desktop')) return { ok: true, desktop: null, mac }
-  const desktop = own('desktop')
-  return isReleaseVersion(desktop) ? { ok: true, desktop, mac } : { ok: false }
+  if (!Object.prototype.hasOwnProperty.call(data, 'desktop')) return { ok: true, desktop: null }
+  const desktop = (data as Record<string, unknown>).desktop
+  return isReleaseVersion(desktop) ? { ok: true, desktop } : { ok: false }
 }
 
 const INSTALLER_RE = /\.(exe|dmg|AppImage|deb|rpm)$/i
 
 /** A desktop installer, as opposed to versions.json, an .ipa, an .apk, a blockmap. */
 export const isDesktopInstaller = (name: string): boolean => INSTALLER_RE.test(name)
-
-// The native Mac app's DMG. Named without "arm64" on purpose: every updater
-// already in users' hands picks the first .dmg containing arm64 (below), so
-// none of them can ever be handed this one.
-const NATIVE_MAC_RE = /^Cascade-Native-.+\.dmg$/i
-
-export const isNativeMacInstaller = (name: string): boolean => NATIVE_MAC_RE.test(name)
 
 // The Flutter app's files (release-plan.ts, PLATFORM_FILES.flutter). Named
 // without the version, which already keeps every updater in users' hands off
@@ -170,25 +153,10 @@ export interface DesktopBuild {
  * (A release carrying over desktop 2.3.1 as v2.3.2 has no 2.3.2 installers.)
  * It checks every Electron platform's installers, not only this one's, so a
  * computer with no installer of its own (an Intel Mac) is still told about
- * the update and sent to the release page, as before. The native Mac DMG does
- * not count: it proves a native build, not an Electron one, and a release
- * holding only that (and a tag, because versions.json was unreadable) must
- * not offer Windows and Linux an update they cannot install.
- *
- * `macBuild` is the Mac's own choice and the caller passes it only on a Mac.
- * Anything but 'native' leaves everything above as it was. With 'native' the
- * version is the `mac` entry, with no tag fallback (a tag names no native
- * version, and every release before the native app has none) and with
- * Cascade-Native-<version>.dmg as the proof it was built.
+ * the update and sent to the release page, as before. The Flutter app's files
+ * do not count: they prove a Flutter build, not an Electron one.
  */
-export function desktopBuildOf(release: ReleaseLike, versionsText: string | null, macBuild?: MacBuild | null): DesktopBuild | null {
-  if (macBuild === 'native') {
-    const file = versionsText == null ? null : parseVersionsFile(versionsText)
-    if (!file?.ok || file.mac === null) return null
-    const mac = file.mac
-    const built = releaseAssets(release).some(a => isNativeMacInstaller(a.name) && nameCarriesVersion(a.name, mac))
-    return built ? { version: mac, source: 'versions.json' } : null
-  }
+export function desktopBuildOf(release: ReleaseLike, versionsText: string | null): DesktopBuild | null {
   let pick: DesktopBuild | null = null
   const file = versionsText == null ? null : parseVersionsFile(versionsText)
   if (file?.ok) {
@@ -203,7 +171,7 @@ export function desktopBuildOf(release: ReleaseLike, versionsText: string | null
   }
   if (!pick) return null
   const version = pick.version
-  const built = releaseAssets(release).some(a => isDesktopInstaller(a.name) && !isNativeMacInstaller(a.name) && !isFlutterFile(a.name) && nameCarriesVersion(a.name, version))
+  const built = releaseAssets(release).some(a => isDesktopInstaller(a.name) && !isFlutterFile(a.name) && nameCarriesVersion(a.name, version))
   return built ? pick : null
 }
 
@@ -213,12 +181,8 @@ export function desktopBuildOf(release: ReleaseLike, versionsText: string | null
  * installer that cannot run on their machine, or one of a different version
  * (the Mac installer refuses those anyway), is worse than sending them to the
  * release page.
- *
- * `macBuild` only matters on a Mac: 'native' picks the native DMG, anything
- * else the Electron one, which is never the native one even if some day it
- * were named like it.
  */
-export function pickInstaller(release: ReleaseLike, version: string, target: InstallTarget, macBuild?: MacBuild | null): ReleaseAsset | undefined {
+export function pickInstaller(release: ReleaseLike, version: string, target: InstallTarget): ReleaseAsset | undefined {
   const assets = releaseAssets(release).filter(a => !isFlutterFile(a.name) && nameCarriesVersion(a.name, version))
   const byExt = (re: RegExp) => assets.filter(a => re.test(a.name))
 
@@ -230,8 +194,7 @@ export function pickInstaller(release: ReleaseLike, version: string, target: Ins
   // only dmg published; older releases still have an unsuffixed x64 one.
   if (target.platform === 'darwin') {
     if (target.arch !== 'arm64') return undefined
-    const dmgs = byExt(/\.dmg$/i)
-    return macBuild === 'native' ? dmgs.find(a => isNativeMacInstaller(a.name)) : dmgs.find(a => /arm64/i.test(a.name) && !isNativeMacInstaller(a.name))
+    return byExt(/\.dmg$/i).find(a => /arm64/i.test(a.name))
   }
 
   // x64 only: no arm64 Linux build is published, and handing an arm64
@@ -255,6 +218,7 @@ export function pickInstaller(release: ReleaseLike, version: string, target: Ins
 
 /** The Flutter app's file for this computer, or undefined where there is none. */
 export function flutterAssetName(platform: string, arch: string): string | undefined {
+  if (platform === 'darwin') return arch === 'arm64' ? 'Cascade-Flutter-macos-arm64.dmg' : undefined
   if (arch !== 'x64') return undefined
   if (platform === 'win32') return 'Cascade-Flutter-Setup-x64.exe'
   if (platform === 'linux') return 'Cascade-Flutter-linux-x64.tar.gz'

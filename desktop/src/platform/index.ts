@@ -335,12 +335,7 @@ export interface DesktopCapabilities {
   /** The announcements file as JSON: [] when it is not there yet, null when
    *  it could not be read or Offline Mode is on (CascadeCore.parseAnnouncements). */
   fetchAnnouncements?(): Promise<unknown>
-  /** Whether this is a Mac that can run the native app (Apple Silicon). */
-  canTryNativeMac?(): Promise<boolean>
-  /** Settings, About, "Try the native Mac app": moves this Mac to the native
-   *  build through the update window; see main.js 'try-native-mac'. */
-  tryNativeMac?(): Promise<UpdateCheckResult>
-  /** Whether this computer can run the new (Flutter) Cascade: Windows or Linux, x64. */
+  /** Whether this computer can run the new (Flutter) Cascade: Windows or Linux, x64, or an Apple silicon Mac. */
   canTryFlutter?(): Promise<boolean>
   /** Settings, About, "Try the new Cascade": moves this computer to the
    *  Flutter app through the update window; see main.js 'try-flutter'. */
@@ -461,8 +456,6 @@ export interface ElectronPlatform extends Platform, DesktopCapabilities {
   spicy: NonNullable<DesktopCapabilities['spicy']>
   checkForUpdates: NonNullable<DesktopCapabilities['checkForUpdates']>
   fetchAnnouncements: NonNullable<DesktopCapabilities['fetchAnnouncements']>
-  canTryNativeMac: NonNullable<DesktopCapabilities['canTryNativeMac']>
-  tryNativeMac: NonNullable<DesktopCapabilities['tryNativeMac']>
   canTryFlutter: NonNullable<DesktopCapabilities['canTryFlutter']>
   tryFlutter: NonNullable<DesktopCapabilities['tryFlutter']>
   isPackaged: NonNullable<DesktopCapabilities['isPackaged']>

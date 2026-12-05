@@ -25,8 +25,8 @@ description: "Task list for the Flutter 2.5 release cut"
 
 **Purpose**: a known-good starting point and the numbers later tasks are measured against.
 
-- [ ] T001 Confirm the baseline passes: `flutter analyze` and `flutter test` in `flutter/`, `npm test` at the repo root, `npm run typecheck` in `desktop/`; note any failure before changing anything
-- [ ] T002 [P] Back up `~/Library/Application Support/xyz.chaosinc.cascade` and export the `xyz.chaosinc.cascade` defaults domain on this Mac (the Swift debug build lives there; research.md decision 3) to the scratchpad before any Flutter build runs under that bundle id
+- [X] T001 Confirm the baseline passes: `flutter analyze` and `flutter test` in `flutter/`, `npm test` at the repo root, `npm run typecheck` in `desktop/`; note any failure before changing anything
+- [X] T002 [P] Back up `~/Library/Application Support/xyz.chaosinc.cascade` and export the `xyz.chaosinc.cascade` defaults domain on this Mac (the Swift debug build lives there; research.md decision 3) to the scratchpad before any Flutter build runs under that bundle id
 - [ ] T003 [P] Record the Now Playing baseline on the Mac with plain lyrics (ps CPU over 30 s and `footprint`, method in `docs/apple-flutter-plan.md` phase 0) and write the numbers into quickstart.md's Now Playing section next to 27.4% / 306 MB
 
 ---
@@ -37,8 +37,8 @@ description: "Task list for the Flutter 2.5 release cut"
 
 **⚠️ CRITICAL**: Mac checks in US2 to US6 wait for this phase. Windows and Linux work does not.
 
-- [ ] T004 Change the Mac bundle id to `xyz.chaosinc.cascade` and the product name to `Cascade` in `flutter/macos/Runner/Configs/AppInfo.xcconfig` (data-model.md Mac release asset), then build and launch once with reports off to confirm it starts and keeps its sign-in in `<app support>/tokens/`
-- [ ] T005 [P] Grep `flutter/lib`, `flutter/macos` and `flutter/test` for `xyz.chaosinc.cascade.flutter` and `Cascade Flutter` and fix every Mac-specific reference (keep Linux's app id `xyz.chaosinc.cascade` untouched; the `.flutter` folder migration in PARITY.md is Linux-only)
+- [X] T004 Change the Mac bundle id to `xyz.chaosinc.cascade` and the product name to `Cascade` in `flutter/macos/Runner/Configs/AppInfo.xcconfig` (data-model.md Mac release asset), then build and launch once with reports off to confirm it starts and keeps its sign-in in `<app support>/tokens/`
+- [X] T005 [P] Grep `flutter/lib`, `flutter/macos` and `flutter/test` for `xyz.chaosinc.cascade.flutter` and `Cascade Flutter` and fix every Mac-specific reference (keep Linux's app id `xyz.chaosinc.cascade` untouched; the `.flutter` folder migration in PARITY.md is Linux-only)
 
 **Checkpoint**: the Flutter Mac app runs as Cascade under the real id.
 
@@ -52,20 +52,20 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Tests for User Story 1
 
-- [ ] T006 [P] [US1] Add darwin arm64 cases to `desktop/test/update-release.test.ts`: `flutterAssetName('darwin','arm64')` is `Cascade-Flutter-macos-arm64.dmg`, x64 darwin is undefined, `flutterBuildOf` finds the DMG
-- [ ] T007 [P] [US1] Mirror those cases in `flutter/test/core/update_release_test.dart` and `flutter/test/core/flutter_release_test.dart`, plus: a release holding only `Cascade-Native-*.dmg` offers nothing, and a stored `macBuild` of `native` is read as Electron
-- [ ] T008 [P] [US1] Test the Mac swap plan in a new `flutter/test/core/mac_update_test.dart`: given a mounted DMG layout, the staged path, the bundle id and version checks and the generated swap script (restore on failure, relaunch, log to `$TMPDIR/cascade-update.log`), with no real mount; fall back to opening the DMG when running from the DMG, a translocated copy or an unwritable folder
+- [X] T006 [P] [US1] Add darwin arm64 cases to `desktop/test/update-release.test.ts`: `flutterAssetName('darwin','arm64')` is `Cascade-Flutter-macos-arm64.dmg`, x64 darwin is undefined, `flutterBuildOf` finds the DMG
+- [X] T007 [P] [US1] Mirror those cases in `flutter/test/core/update_release_test.dart` and `flutter/test/core/flutter_release_test.dart`, plus: a release holding only `Cascade-Native-*.dmg` offers nothing, and a stored `macBuild` of `native` is read as Electron
+- [X] T008 [P] [US1] Test the Mac swap plan in a new `flutter/test/core/mac_update_test.dart`: given a mounted DMG layout, the staged path, the bundle id and version checks and the generated swap script (restore on failure, relaunch, log to `$TMPDIR/cascade-update.log`), with no real mount; fall back to opening the DMG when running from the DMG, a translocated copy or an unwritable folder
 
 ### Implementation for User Story 1
 
-- [ ] T009 [P] [US1] `flutterAssetName` returns `Cascade-Flutter-macos-arm64.dmg` for darwin arm64 in `desktop/src/core/update-release.ts` (line 257); same in `flutter/lib/core/update_release.dart`
-- [ ] T010 [US1] In `desktop/main.js` `try-flutter` (line 2119): on darwin, write the handover marker with `kind: 'mac'` and no uninstaller, then hand the DMG to the existing `installInPlace` / `mac-update.js` path instead of the Windows/Linux installers; update the "for Windows and Linux (x64)" error text
-- [ ] T011 [US1] Remove "Try the native Mac app" from Electron: `desktop/index.html` (line 1379 row), `desktop/renderer.js` (8513 to the end of its click handler), `desktop/src/preload.ts` (90 and 91), `desktop/main.js` `can-try-native-mac` and `try-native-mac` (1822, 1829) with `abandonNativeSwitch` and the `macBuild = native` branch, and `canTryNativeMac` in `desktop/src/platform/index.ts` (339, 464); keep the "Try the new Cascade" row visible on arm64 macOS; a stored `macBuild = native` reads as Electron
-- [ ] T012 [US1] Remove the native Mac installer matching (`_nativeMacRe`, `isNativeMacInstaller`, the `macBuild` 'native' branch) from `flutter/lib/core/update_release.dart` (lines 100 to 140) and its counterpart in `desktop/src/core/update-release.ts`
-- [ ] T013 [US1] Add the Mac path to `flutter/lib/core/updater.dart`: download, SHA-256 check, `hdiutil attach`, stage `Cascade.app` beside the installed bundle, check `codesign --verify`, `CFBundleIdentifier` and `CFBundleShortVersionString`, then start a detached shell script that waits for the quit, swaps, restores on failure and relaunches (port of `desktop/mac-update.js`; keep the swap-script builder pure so T008 tests it)
-- [ ] T014 [US1] Handle Electron's Mac handover marker in `flutter/lib/core/electron_handover.dart`: import from `~/Library/Application Support/cascade/config.json`, check GET /Users/Me, and remove nothing on the Mac (the bundle was swapped in place); add a case to `flutter/test/core/electron_import_test.dart`
-- [ ] T015 [US1] Mac Switch back in `flutter/lib/core/switch_back.dart`: install Electron's DMG through the same swap as T013, with settings carried back; add a case to `flutter/test/core/electron_export_test.dart`
-- [ ] T016 [US1] Add a macOS job to `.github/workflows/flutter.yml` that builds arm64 release, `codesign --force --deep --sign -`, makes `Cascade-Flutter-macos-arm64.dmg` with an Applications link, mounts it and checks bundle id, version (`flutter` entry, betas' `-bN` included) and signature, as `build-mac-native` does in `.github/workflows/build.yml` (line 245); wire it into `build-flutter` (build.yml line 507) and the `Cascade-Flutter-*` asset list in `desktop/src/core/release-plan.ts`
+- [X] T009 [P] [US1] `flutterAssetName` returns `Cascade-Flutter-macos-arm64.dmg` for darwin arm64 in `desktop/src/core/update-release.ts` (line 257); same in `flutter/lib/core/update_release.dart`
+- [X] T010 [US1] In `desktop/main.js` `try-flutter` (line 2119): on darwin, write the handover marker with `kind: 'mac'` and no uninstaller, then hand the DMG to the existing `installInPlace` / `mac-update.js` path instead of the Windows/Linux installers; update the "for Windows and Linux (x64)" error text
+- [X] T011 [US1] Remove "Try the native Mac app" from Electron: `desktop/index.html` (line 1379 row), `desktop/renderer.js` (8513 to the end of its click handler), `desktop/src/preload.ts` (90 and 91), `desktop/main.js` `can-try-native-mac` and `try-native-mac` (1822, 1829) with `abandonNativeSwitch` and the `macBuild = native` branch, and `canTryNativeMac` in `desktop/src/platform/index.ts` (339, 464); keep the "Try the new Cascade" row visible on arm64 macOS; a stored `macBuild = native` reads as Electron
+- [X] T012 [US1] Remove the native Mac installer matching (`_nativeMacRe`, `isNativeMacInstaller`, the `macBuild` 'native' branch) from `flutter/lib/core/update_release.dart` (lines 100 to 140) and its counterpart in `desktop/src/core/update-release.ts`
+- [X] T013 [US1] Add the Mac path to `flutter/lib/core/updater.dart`: download, SHA-256 check, `hdiutil attach`, stage `Cascade.app` beside the installed bundle, check `codesign --verify`, `CFBundleIdentifier` and `CFBundleShortVersionString`, then start a detached shell script that waits for the quit, swaps, restores on failure and relaunches (port of `desktop/mac-update.js`; keep the swap-script builder pure so T008 tests it)
+- [X] T014 [US1] Handle Electron's Mac handover marker in `flutter/lib/core/electron_handover.dart`: import from `~/Library/Application Support/cascade/config.json`, check GET /Users/Me, and remove nothing on the Mac (the bundle was swapped in place); add a case to `flutter/test/core/electron_import_test.dart`
+- [X] T015 [US1] Mac Switch back in `flutter/lib/core/switch_back.dart`: install Electron's DMG through the same swap as T013, with settings carried back; add a case to `flutter/test/core/electron_export_test.dart`
+- [X] T016 [US1] Add a macOS job to `.github/workflows/flutter.yml` that builds arm64 release, `codesign --force --deep --sign -`, makes `Cascade-Flutter-macos-arm64.dmg` with an Applications link, mounts it and checks bundle id, version (`flutter` entry, betas' `-bN` included) and signature, as `build-mac-native` does in `.github/workflows/build.yml` (line 245); wire it into `build-flutter` (build.yml line 507) and the `Cascade-Flutter-*` asset list in `desktop/src/core/release-plan.ts`
 - [ ] T017 [US1] Run quickstart.md "Mac switch and updater" end to end on this Mac with a packaged Electron, `CASCADE_RELEASES_URL` and `CASCADE_ELECTRON_CONFIG`; record what was seen in `flutter/PARITY.md` (macOS target line and Phase 7's Updater line)
 
 **Checkpoint**: Mac users can reach Flutter and stay current. This alone makes a Mac 2.5 possible.

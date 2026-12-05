@@ -436,10 +436,6 @@ let lyricsEditorWindow = null
 let metadataEditorWindow = null
 let miniPlayerWindow  = null
 let pendingDownload   = null
-// Set while the update window on screen is the "Try the native Mac app" one.
-// Holds the macBuild the user had before, so closing the window without
-// installing puts it back.
-let nativeSwitch      = null
 
 // Saves the main window's normal (unmaximized) bounds and whether it is
 // maximized, for createWindow to reopen it there: on close, and half a second
@@ -1035,7 +1031,7 @@ function openUpdaterWindow(updateInfo) {
       hasDirectDownload: !!updateInfo.downloadUrl,
     })
   })
-  updaterWindow.on('closed', () => { updaterWindow = null; abandonNativeSwitch() })
+  updaterWindow.on('closed', () => { updaterWindow = null })
 }
 
 // ── Lyrics editor window ───────────────────────────────────────────────────────
@@ -1366,32 +1362,10 @@ async function desktopReleaseNotes(release, version, { platform = 'desktop', fro
   return fallback
 }
 
-// Which Mac app this Mac follows: 'electron' or 'native'. Only an Apple
-// Silicon Mac can have chosen native (the native app is arm64 only), and
-// nothing but "Try the native Mac app" sets it. Anywhere else, and with it
-// unset, this is undefined and the update check is exactly what it always was.
-function macBuildPreference() {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') return undefined
-  const pref = store.get('macBuild')
-  return UpdateRelease.isMacBuild(pref) ? pref : undefined
-}
-
-function abandonNativeSwitch() {
-  if (!nativeSwitch) return
-  const { previous } = nativeSwitch
-  nativeSwitch = null
-  if (previous === undefined) store.delete('macBuild')
-  else store.set('macBuild', previous)
-}
-
-// `tryNative` is the Settings button: offer the native app whatever version
-// it is at (it is often not newer than this Electron one, which is no reason
-// to withhold it), looking through the recent releases and not only the latest
-// stable one, because the native app ships as a beta first.
-async function checkForUpdates({ tryNative = false } = {}) {
-  // The window on screen is the native app's, and a different offer replacing
-  // it would install Electron while macBuild still says native.
-  if (!tryNative && nativeSwitch) return { hasUpdate: false }
+// A `macBuild` of 'native' left by a build that had the scrapped Swift Mac
+// app's switch is no longer read: every Mac follows Electron until it moves
+// to the new app through "Try the new Cascade".
+async function checkForUpdates() {
   try {
     // Defaults on for a beta build itself (so it keeps finding newer betas), unless
     // the user has explicitly chosen otherwise, that choice always wins.
@@ -1400,7 +1374,7 @@ async function checkForUpdates({ tryNative = false } = {}) {
     let candidates
     // A test release list (see releaseList), for trying any update path before a real release.
     if (process.env.CASCADE_RELEASES_URL) candidates = await releaseList()
-    else if (betaUpdates || tryNative) {
+    else if (betaUpdates) {
       const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=10`, {
         headers: { 'User-Agent': 'cascade-updater' }
       })
@@ -1419,44 +1393,27 @@ async function checkForUpdates({ tryNative = false } = {}) {
     // back to its tag; see src/core/update-release.ts. The beta channel walks
     // on past a release with no desktop build in it (a beta made for another
     // platform only) to the newest one that has one, rather than stopping.
-    const versionsTexts = new Map()
-    const findBuild = async (macBuild) => {
-      for (const r of candidates) {
-        if (!r || typeof r !== 'object') continue
-        if (!versionsTexts.has(r)) versionsTexts.set(r, await fetchVersionsFile(r))
-        const build = UpdateRelease.desktopBuildOf(r, versionsTexts.get(r), macBuild)
-        if (build) return { release: r, build }
-      }
-      return null
+    let found = null
+    for (const r of candidates) {
+      if (!r || typeof r !== 'object') continue
+      const build = UpdateRelease.desktopBuildOf(r, await fetchVersionsFile(r))
+      if (build) { found = { release: r, build }; break }
     }
-    // A Mac that chose the native app follows it, and keeps getting Electron
-    // updates for as long as the native app is not what is installed (a
-    // switch that failed halfway must not strand it). The button never falls
-    // back: it would install Electron and call it native.
-    const wanted = tryNative ? ['native']
-      : macBuildPreference() === 'native' ? ['native', undefined] : [undefined]
-    let found = null, macBuild
-    for (macBuild of wanted) {
-      const hit = await findBuild(macBuild)
-      if (hit && (tryNative || UpdateRelease.isNewerVersion(hit.build.version, app.getVersion()))) { found = hit; break }
-    }
-    if (!found) return { hasUpdate: false }
+    if (!found || !UpdateRelease.isNewerVersion(found.build.version, app.getVersion())) return { hasUpdate: false }
     const { release, build } = found
-    console.log(`[updater] ${release.tag_name} holds ${macBuild === 'native' ? 'native Mac' : 'desktop'} ${build.version} (from ${build.source})`)
+    console.log(`[updater] ${release.tag_name} holds desktop ${build.version} (from ${build.source})`)
 
     const asset = UpdateRelease.pickInstaller(release, build.version, {
       platform: process.platform,
       arch: process.arch,
       linuxKind: process.platform === 'linux' ? linuxPackageKind() : null,
-    }, macBuild)
+    })
 
     // The version here is the desktop one, not the tag: it is what the update
     // window shows and what mac-update.js requires the new app to report.
-    // The native app's notes are its own section of the changelog, from the
-    // beginning: this Electron version says nothing about what it has.
     openUpdaterWindow({
       version:      build.version,
-      releaseNotes: await desktopReleaseNotes(release, build.version, macBuild === 'native' ? { platform: 'mac', from: '0.0.0' } : {}),
+      releaseNotes: await desktopReleaseNotes(release, build.version),
       releaseDate:  release.published_at || '',
       releaseUrl:   release.html_url     || '',
       downloadUrl:  asset?.browser_download_url || null,
@@ -1817,36 +1774,6 @@ ipcMain.handle('apple-translation:open-settings', () => shell.openExternal(APPLE
 
 // ── Updater IPC ────────────────────────────────────────────────────────────────
 
-// Whether this Mac can run the native app (Apple Silicon only), which is
-// whether Settings shows the button.
-ipcMain.handle('can-try-native-mac', () => process.platform === 'darwin' && process.arch === 'arm64')
-
-// "Try the native Mac app": the user's choice to move to the native build. It
-// sets macBuild and runs the update flow below, whose in-place swap checks the
-// bundle id and signature of what it installs. If no native build is on offer,
-// or the user closes the window without installing, the choice is undone, so a
-// Mac that stays on Electron keeps following Electron.
-ipcMain.handle('try-native-mac', async () => {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') {
-    return { hasUpdate: false, error: 'The native Mac app needs an Apple Silicon Mac.' }
-  }
-  if (!app.isPackaged) return { hasUpdate: false, error: 'Not available in a development run.' }
-  // An update window already open would keep showing its own release while
-  // Download and Install acted on this one (openUpdaterWindow only focuses it).
-  if (updaterWindow && !updaterWindow.isDestroyed()) {
-    updaterWindow.focus()
-    return { hasUpdate: false, error: 'Finish or close the update window first.' }
-  }
-  nativeSwitch = { previous: store.get('macBuild') }
-  store.set('macBuild', 'native')
-  const result = await checkForUpdates({ tryNative: true })
-  if (!result.hasUpdate) {
-    abandonNativeSwitch()
-    if (!result.error) result.error = 'No release has the native Mac app yet.'
-  }
-  return result
-})
-
 ipcMain.handle('check-for-updates', async () => {
   if (app.isPackaged) {
     return await checkForUpdates()
@@ -1934,7 +1861,8 @@ function quitForInstaller() {
 // Resolves with what happened, so the update window knows whether to expect
 // the app to quit ({ quitting }) or to stay open with a fallback on screen.
 ipcMain.handle('updater:install', () => {
-  if (pendingDownload?.kind === 'flutter' && pendingDownload.destPath) return installFlutter(pendingDownload)
+  // The Mac's new app goes in through the same in-place swap as an Electron update, below.
+  if (pendingDownload?.kind === 'flutter' && pendingDownload.destPath && process.platform !== 'darwin') return installFlutter(pendingDownload)
   if (!pendingDownload?.destPath) {
     updaterLog('Nothing has been downloaded to install, so the release page is opening instead.', 'error')
     if (pendingDownload?.releaseUrl) shell.openExternal(pendingDownload.releaseUrl)
@@ -1967,6 +1895,9 @@ ipcMain.handle('updater:install', () => {
   // falls back to opening the DMG, which is what every Mac update did before.
   // An unpackaged dev run has no Cascade.app of its own to replace.
   if (process.platform === 'darwin') {
+    // Written before the swap: the new app reads it at its first launch, and
+    // a fallback to the opened DMG still leaves it for a drag-installed copy.
+    if (pendingDownload.kind === 'flutter') writeHandoverMarker()
     if (!app.isPackaged) return handOver()
     // Raced against a timeout: a hung hdiutil or ditto should cost a minute,
     // not leave "Installing…" on screen for good. If it does finish after
@@ -1991,8 +1922,6 @@ ipcMain.handle('updater:install', () => {
       if (timedOut) updaterLog('The update finished preparing late. Quitting Cascade within a minute applies it; otherwise use the installer that opened.', 'info')
     }, () => {})
     return Promise.race([inPlace, timeout]).then(() => {
-      // The swap is under way, so the choice of the native app stands.
-      nativeSwitch = null
       setTimeout(quitForInstaller, 300)
       return { quitting: true }
     }).catch((err) => {
@@ -2103,7 +2032,7 @@ ipcMain.handle('updater:install', () => {
 // (same shape), so the switch can be tried before a release has the new app.
 const FLUTTER_NOTES = `### The new Cascade
 - Rebuilt from the ground up: it plays the same library with far less memory and CPU.
-- Your settings and your sign-in come with you. This app is removed once the new one has signed in.
+- Your settings and your sign-in come with you. ${process.platform === 'darwin' ? 'The new app takes this one\'s place in Applications.' : 'This app is removed once the new one has signed in.'}
 - You can switch back from the new app's Settings, About, until Cascade 3.0.`
 
 async function releaseList() {
@@ -2118,7 +2047,7 @@ ipcMain.handle('can-try-flutter', () => !!UpdateRelease.flutterAssetName(process
 
 ipcMain.handle('try-flutter', async () => {
   if (!UpdateRelease.flutterAssetName(process.platform, process.arch)) {
-    return { hasUpdate: false, error: 'The new Cascade is for Windows and Linux (x64).' }
+    return { hasUpdate: false, error: 'The new Cascade is for Windows and Linux (x64) and Macs with Apple silicon.' }
   }
   if (updaterWindow && !updaterWindow.isDestroyed()) {
     updaterWindow.focus()
@@ -2148,7 +2077,8 @@ const FLUTTER_LIBS_HINT = 'On Debian or Ubuntu: sudo apt install libgtk-3-0t64 l
 function writeHandoverMarker() {
   const marker = {
     from: app.getVersion(), at: new Date().toISOString(), platform: process.platform,
-    kind: process.platform === 'win32' ? 'nsis' : linuxPackageKind(),
+    // 'mac': the new app was swapped in place of this one, so nothing is left to remove.
+    kind: process.platform === 'win32' ? 'nsis' : process.platform === 'darwin' ? 'mac' : linuxPackageKind(),
     uninstaller: process.platform === 'win32' ? path.join(path.dirname(process.execPath), 'Uninstall Cascade.exe') : null,
     appImage: process.env.APPIMAGE || null,
     // A development run is not an install: the new app must leave it alone.

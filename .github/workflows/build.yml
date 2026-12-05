@@ -499,7 +499,7 @@ jobs:
           path: android/dist/*
           retention-days: 7
 
-  # ── Flutter (Windows and Linux) ────────────────────────────────────────────
+  # ── Flutter (Windows, Linux and macOS) ─────────────────────────────────────
   # The Flutter app, built only when named ([flutter], or "flutter" in a
   # manual run) until 2.5: EXPLICIT_ONLY in desktop/src/core/release-plan.ts.
   # flutter.yml does the work (on pull requests it only analyzes and tests);
@@ -686,14 +686,13 @@ jobs:
           if [ "$WANT_DESKTOP" = true ]; then
             if [ "$WIN" = success ] && [ "$MAC" = success ] && [ "$LINUX" = success ]; then
               REBUILT+=(desktop)
-              # Not the Flutter files, which *.exe and *.deb match too, nor
-              # *.dmg: the native Mac DMG is in artifacts/ too. Each is its
-              # own platform below.
+              # Not the Flutter files, which *.exe, *.deb and *.dmg match too,
+              # nor the native Mac DMG. Each is its own platform below.
               for f in artifacts/*.exe artifacts/*.AppImage artifacts/*.deb artifacts/*.rpm; do
                 case "${f##*/}" in Cascade-Flutter-*) ;; *) cp "$f" release/ ;; esac
               done
               for f in artifacts/*.dmg; do
-                case "${f##*/}" in Cascade-Native-*) ;; *) cp "$f" release/ ;; esac
+                case "${f##*/}" in Cascade-Native-*|Cascade-Flutter-*) ;; *) cp "$f" release/ ;; esac
               done
             else
               FAILED+=(desktop)

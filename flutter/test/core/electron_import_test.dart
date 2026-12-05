@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:cascade/core/electron_handover.dart';
 import 'package:cascade/core/electron_import.dart';
 
 void main() {
@@ -38,5 +39,14 @@ void main() {
   test('garbage is left out, not guessed', () {
     final s = electronSettings({'crossfadeEnabled': 'yes', 'volume': 'loud', 'libraryIds': 7, 'repeatMode': ''});
     expect(s, isEmpty);
+  });
+
+  test('a Mac handover never says the classic app is still installed', () {
+    // Electron swapped this app in place of itself, so the way back is Switch back.
+    expect(classicAppNote({'kind': 'mac', 'platform': 'darwin'}), contains('switch back'));
+    expect(classicAppNote({'kind': 'mac'}), isNot(contains('still installed')));
+    for (final kind in ['nsis', 'AppImage', 'deb', 'rpm', null]) {
+      expect(classicAppNote({'kind': kind}), 'The classic app is still installed.');
+    }
   });
 }

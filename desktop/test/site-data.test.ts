@@ -68,3 +68,14 @@ test('siteReleases lists the native Mac DMG under mac and the Electron DMG under
   assert.deepEqual(both.platforms.desktop!.map(f => [f.name, f.label]), [['Cascade-2.4.0-arm64.dmg', 'Mac (Electron)'], ['Cascade.Setup.2.4.0.exe', null]])
   assert.deepEqual(both.platforms.mac!.map(f => f.name), ['Cascade-Native-2.4.0.dmg'])
 })
+
+test('siteReleases files the Flutter Mac DMG under flutter, not as a second Electron DMG', () => {
+  const [r] = siteReleases({
+    releases: [rel('v2.5.0', ['Cascade-2.5.0-arm64.dmg', 'Cascade-Flutter-macos-arm64.dmg', 'versions.json'])],
+    versionsByTag: { 'v2.5.0': { desktop: '2.5.0', flutter: '2.5.0' } },
+    mirrorUrl: 'https://m',
+    mirrorVersions: { desktop: ['2.5.0'], flutter: ['2.5.0'] },
+  })
+  assert.deepEqual(r.platforms.desktop!.map(f => [f.name, f.label]), [['Cascade-2.5.0-arm64.dmg', 'Mac (Electron)']])
+  assert.deepEqual(r.platforms.flutter!.map(f => [f.name, f.label]), [['Cascade-Flutter-macos-arm64.dmg', null]])
+})

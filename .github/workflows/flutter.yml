@@ -1,7 +1,7 @@
 name: Flutter
 
 # Builds the Flutter app in flutter/ and makes its Windows installer, Linux
-# tarball and Flatpak bundle, unsigned like the Electron installers. build.yml calls this
+# tarball, Mac DMG and Flatpak bundle, unsigned like the Electron installers. build.yml calls this
 # (build-flutter) with the release's version for a [BETA] or release naming
 # flutter; a manual run here makes a test build. A pull request touching
 # flutter/ gets only the check job (analyze and test): the maintainer builds
@@ -254,6 +254,97 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: dist-flutter-linux
+          path: flutter/dist/Cascade-Flutter-*
+          retention-days: 7
+
+  # The Mac app: one Cascade.app (bundle id xyz.chaosinc.cascade, Electron's,
+  # which Electron's in-place swap requires) in a DMG with an Applications
+  # link, ad-hoc signed like the Electron DMG, arm64 only.
+  macos:
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore the Flutter SDK
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/flutter
+          key: flutter-sdk-${{ runner.os }}-${{ env.FLUTTER_VERSION }}
+
+      - name: Restore the Dart packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('flutter/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-
+
+      - name: Install Flutter
+        shell: bash
+        run: |
+          if [ ! -x "$RUNNER_TEMP/flutter/bin/flutter" ]; then
+            git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+            "$RUNNER_TEMP/flutter/bin/flutter" precache --macos
+          fi
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Versions
+        env:
+          INPUT: ${{ inputs.version }}
+          RUN: ${{ github.run_number }}
+        run: |
+          V="${INPUT:-0.0.$RUN}"
+          { echo "VERSION=$V"; echo "BUILD_NAME=${V%%-*}"; echo "RUN=$RUN"; } >> "$GITHUB_ENV"
+
+      - name: Build
+        run: flutter build macos --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
+
+      # The marketing version is the whole version, a beta's -bN included:
+      # both in-place swaps (desktop/mac-update.js, lib/core/mac_update.dart)
+      # refuse a bundle whose CFBundleShortVersionString is not the version
+      # versions.json promised. Set before signing, which seals Info.plist.
+      # --deep because the app embeds frameworks; the strict verify is the
+      # check the swaps run on every user's Mac.
+      - name: Sign ad hoc and package the DMG
+        run: |
+          set -euo pipefail
+          APP=build/macos/Build/Products/Release/Cascade.app
+          plutil -replace CFBundleShortVersionString -string "$VERSION" "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --strict --verbose=2 "$APP"
+          # One .app and an Applications link: the swaps insist on exactly one .app.
+          rm -rf stage && mkdir -p stage dist
+          ditto "$APP" stage/Cascade.app
+          ln -s /Applications stage/Applications
+          hdiutil create -volname Cascade -srcfolder stage -fs HFS+ -format ULMO -ov dist/Cascade-Flutter-macos-arm64.dmg
+          ls -la dist
+
+      # Opens the DMG the way the swaps do and checks what they check, so a
+      # bad bundle fails here rather than in someone's update.
+      - name: Check the DMG
+        run: |
+          set -euo pipefail
+          MOUNT=$(mktemp -d)
+          hdiutil attach dist/Cascade-Flutter-macos-arm64.dmg -nobrowse -readonly -noautoopen -mountpoint "$MOUNT"
+          trap 'hdiutil detach "$MOUNT" -force' EXIT
+          [ "$(ls -d "$MOUNT"/*.app | wc -l)" -eq 1 ] || { echo "::error::expected exactly one .app in the DMG"; exit 1; }
+          APP=$(ls -d "$MOUNT"/*.app)
+          codesign --verify --strict "$APP"
+          PLIST="$APP/Contents/Info.plist"
+          ID=$(plutil -extract CFBundleIdentifier raw -o - "$PLIST")
+          GOT=$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST")
+          [ "$ID" = xyz.chaosinc.cascade ] || { echo "::error::bundle id is $ID"; exit 1; }
+          [ "$GOT" = "$VERSION" ] || { echo "::error::version is $GOT, expected $VERSION"; exit 1; }
+          lipo -archs "$APP/Contents/MacOS/Cascade" | grep -qw arm64 || { echo "::error::no arm64 binary"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-flutter-macos
           path: flutter/dist/Cascade-Flutter-*
           retention-days: 7
 

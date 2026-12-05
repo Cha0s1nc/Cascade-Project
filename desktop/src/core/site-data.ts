@@ -34,8 +34,11 @@ export interface SiteFile {
   label: string | null
 }
 
-const fileLabel = (name: string): string | null =>
-  platformOfFile(name) === 'mac' ? 'Mac (native)' : /\.dmg$/i.test(name) ? 'Mac (Electron)' : null
+// The Flutter app's DMG is its own platform's file, not a second Electron one.
+const fileLabel = (name: string): string | null => {
+  const platform = platformOfFile(name)
+  return platform === 'mac' ? 'Mac (native)' : platform === 'desktop' && /\.dmg$/i.test(name) ? 'Mac (Electron)' : null
+}
 
 export interface SiteRelease {
   version: string

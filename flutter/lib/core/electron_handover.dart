@@ -5,7 +5,9 @@
 // device id it belongs to), check the sign-in against the server, and only
 // then remove the Electron app. A failure anywhere leaves the Electron app
 // installed and working, and every step is safe to run again: the marker is
-// only deleted once there is nothing left to do.
+// only deleted once there is nothing left to do. The Mac is the exception:
+// Electron swapped this app in place of itself (marker kind 'mac'), so there
+// it is already gone and Switch back is the way to it.
 //
 // Only the marker starts this. A config.json on its own is someone running
 // both apps side by side, which is allowed.
@@ -48,9 +50,10 @@ Future<void> runElectronHandover() async {
     // The sign-in must work before the old app goes. An account signed in
     // here before was checked when it signed in.
     final server = p.getString('server'), token = p.getString('token');
+    final classic = classicAppNote(marker);
     if (!hadAccount && (server == null || token == null)) {
       await markerFile.delete();
-      handoverResult = 'Brought over your settings. Sign in to finish; the classic app is still installed.';
+      handoverResult = 'Brought over your settings. Sign in to finish. $classic';
       return;
     }
     try {
@@ -59,7 +62,7 @@ Future<void> runElectronHandover() async {
       log('handover: the sign-in did not work: $e');
       if (!hadSignIn) await p.remove('token');
       await markerFile.delete();
-      handoverResult = 'Brought over your settings, but the sign-in did not work here: sign in again. The classic app is still installed.';
+      handoverResult = 'Brought over your settings, but the sign-in did not work here: sign in again. $classic';
       return;
     }
     final removed = marker['packaged'] == false ? 'left alone (a development run)' : await _removeElectron(marker);
@@ -72,9 +75,15 @@ Future<void> runElectronHandover() async {
   }
 }
 
+/// Where the classic app is when the handover stops short of removing it.
+String classicAppNote(Map marker) =>
+    marker['kind'] == 'mac' ? 'The classic app was replaced; you can switch back in Settings, About.' : 'The classic app is still installed.';
+
 /// Removes the Electron app as the marker says it is installed; says how it went.
 Future<String> _removeElectron(Map marker) async {
   switch (marker['kind']) {
+    case 'mac':
+      return 'replaced by this one';
     case 'nsis':
       final u = marker['uninstaller'];
       if (u is! String || !File(u).existsSync()) return 'already gone';

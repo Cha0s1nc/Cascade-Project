@@ -2,9 +2,10 @@
 // Electron's "Try the new Cascade" (core/electron_handover.dart). This app's
 // settings and sign-in go back into the desktop app's config.json, the newest
 // desktop release for this computer is installed and started, and this app is
-// removed once it has quit. Only where this app manages its own install (the
-// Windows installer or the Linux tarball, see updater.dart): a Flatpak cannot
-// remove itself from inside its sandbox.
+// removed once it has quit (on the Mac, swapped in place of it, as Electron
+// swapped this one in). Only where this app manages its own install (the
+// Windows installer, the Linux tarball or the Mac bundle, see updater.dart):
+// a Flatpak cannot remove itself from inside its sandbox.
 import 'dart:convert';
 import 'dart:io';
 
@@ -23,7 +24,10 @@ Future<AppUpdate?> findClassicApp() async {
     final build = desktopBuildOf(r, await versionsTextOf(r));
     if (build == null) continue;
     // Linux takes the AppImage: it needs no root, unlike a .deb or .rpm.
-    final a = pickInstaller(r, build.version, (platform: Platform.isWindows ? 'win32' : 'linux', arch: 'x64', linuxKind: 'AppImage'));
+    final InstallTarget target = Platform.isMacOS
+        ? (platform: 'darwin', arch: 'arm64', linuxKind: null)
+        : (platform: Platform.isWindows ? 'win32' : 'linux', arch: 'x64', linuxKind: 'AppImage');
+    final a = pickInstaller(r, build.version, target);
     final url = a?['browser_download_url'];
     if (a == null || url is! String) return null;
     return (
@@ -38,9 +42,9 @@ Future<AppUpdate?> findClassicApp() async {
   return null;
 }
 
-/// Writes the settings back, installs [download] (the desktop app), starts it
-/// and quits, leaving this app to be removed once it has.
-Future<void> switchBack(File download) async {
+/// Writes the settings back, installs [download] (the desktop app at
+/// [version]), starts it and quits, leaving this app to be removed once it has.
+Future<void> switchBack(File download, String version) async {
   // An AppImage needs FUSE 2, which Ubuntu 24.04 and its kind leave out: check
   // before anything changes, or this app would go and the classic one not start.
   if (Platform.isLinux && !await _hasFuse2()) {
@@ -51,6 +55,8 @@ Future<void> switchBack(File download) async {
   final existing = target.existsSync() ? jsonDecode(target.readAsStringSync()) : const {};
   await target.parent.create(recursive: true);
   await target.writeAsString(jsonEncode(electronExport(p, existing is Map ? existing : const {})));
+  // The desktop app's bundle has this one's id, so the same swap puts it back.
+  if (Platform.isMacOS) return installMacDmg(download, version);
 
   final home = Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME']!;
   if (Platform.isWindows) {

@@ -18,6 +18,16 @@ void main() {
     expect(flutterBuildOf(both, '{"flutter":"2.5.0"}', 'macos', 'arm64'), isNull);
   });
 
+  test('the Mac takes its DMG, Apple silicon only', () {
+    final mac = release(['Cascade-Flutter-macos-arm64.dmg', 'versions.json']);
+    expect(flutterAssetName('macos', 'arm64'), 'Cascade-Flutter-macos-arm64.dmg');
+    expect(flutterAssetName('macos', 'x64'), isNull);
+    expect(flutterBuildOf(mac, '{"flutter":"2.5.0-b1"}', 'macos', 'arm64')?.asset['name'], 'Cascade-Flutter-macos-arm64.dmg');
+    expect(flutterBuildOf(mac, '{"flutter":"2.5.0"}', 'macos', 'x64'), isNull);
+    // A release holding only the scrapped Swift app's DMG offers nothing.
+    expect(flutterBuildOf(release(['Cascade-Native-2.5.0.dmg', 'versions.json']), '{"flutter":"2.5.0"}', 'macos', 'arm64'), isNull);
+  });
+
   test('a bad flutter entry is no entry', () {
     for (final t in ['{"flutter":"v2.5.0"}', '{"flutter":2.5}', '[]', 'nope', null]) {
       expect(flutterVersionOf(t), isNull, reason: '$t');

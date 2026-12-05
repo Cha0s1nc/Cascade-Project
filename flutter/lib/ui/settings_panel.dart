@@ -387,7 +387,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
   List<Widget> _aboutGroups(BuildContext context, Settings s) => [
     SettingsGroup('About', [
-      const SettingRow('Cascade for Windows, Linux and Android', subtitle: 'Version $appVersion'),
+      const SettingRow('Cascade for Windows, macOS, Linux and Android', subtitle: 'Version $appVersion'),
       const SettingRow('Website', subtitle: 'cascade.chaosinc.xyz'),
       const SettingRow('Fonts', subtitle: 'Hanken Grotesk and Inter, under the SIL Open Font License'),
       SettingRow(

@@ -14,9 +14,6 @@ typedef ReleaseAsset = Map<String, dynamic>;
 /// Which installer this computer can run. [linuxKind] is 'AppImage', 'deb', 'rpm' or null.
 typedef InstallTarget = ({String platform, String arch, String? linuxKind});
 
-/// Which Mac app a Mac is on: 'electron' or 'native'. Unset means electron.
-bool isMacBuild(Object? v) => v == 'electron' || v == 'native';
-
 const versionsAssetName = 'versions.json';
 
 /// versions.json is far under this; anything near it is not that file.
@@ -70,11 +67,11 @@ ReleaseAsset? findVersionsAsset(ReleaseLike release) {
 }
 
 /// A parsed versions.json: [desktop] null means a good file with no desktop entry.
-typedef VersionsFile = ({bool ok, String? desktop, String? mac});
+typedef VersionsFile = ({bool ok, String? desktop});
 
-const _badVersions = (ok: false, desktop: null, mac: null);
+const _badVersions = (ok: false, desktop: null);
 
-/// Reads a versions.json. Untrusted. A bad desktop entry makes the file not ok; a bad mac entry is just no entry.
+/// Reads a versions.json. Untrusted. A bad desktop entry makes the file not ok.
 VersionsFile parseVersionsFile(Object? text) {
   if (text is! String || text.length > versionsMaxBytes) return _badVersions;
   final Object? data;
@@ -84,10 +81,9 @@ VersionsFile parseVersionsFile(Object? text) {
     return _badVersions;
   }
   if (data is! Map) return _badVersions;
-  final mac = isReleaseVersion(data['mac']) ? data['mac'] as String : null;
-  if (!data.containsKey('desktop')) return (ok: true, desktop: null, mac: mac);
+  if (!data.containsKey('desktop')) return (ok: true, desktop: null);
   final desktop = data['desktop'];
-  return isReleaseVersion(desktop) ? (ok: true, desktop: desktop as String, mac: mac) : _badVersions;
+  return isReleaseVersion(desktop) ? (ok: true, desktop: desktop as String) : _badVersions;
 }
 
 Object? _jsonDecode(String s) => const JsonDecoder().convert(s);
@@ -97,10 +93,8 @@ final _installerRe = RegExp(r'\.(exe|dmg|AppImage|deb|rpm)$', caseSensitive: fal
 /// A desktop installer, as opposed to versions.json, an .ipa, an .apk, a blockmap.
 bool isDesktopInstaller(String name) => _installerRe.hasMatch(name);
 
-final _nativeMacRe = RegExp(r'^Cascade-Native-.+\.dmg$', caseSensitive: false);
-
-/// The native Mac app's DMG, named without "arm64" so no older updater can pick it.
-bool isNativeMacInstaller(String name) => _nativeMacRe.hasMatch(name);
+/// This app's own files (release-plan.ts, PLATFORM_FILES.flutter): never the desktop app's.
+bool _isFlutterFile(String name) => name.toLowerCase().startsWith('cascade-flutter-');
 
 /// Whether a file name carries exactly this version: 2.3.1 is not in 12.3.1, 2.3.10, 1.2.3.1 or 2.3.1-b2.
 bool nameCarriesVersion(String name, String version) {
@@ -111,15 +105,8 @@ bool nameCarriesVersion(String name, String version) {
 /// A desktop version and where it came from ('versions.json' or 'tag').
 typedef DesktopBuild = ({String version, String source});
 
-/// The desktop version a release holds, or null. Needs a desktop installer carrying that version, so a bad file or a carried-over release never causes an offer on its own. With [macBuild] 'native' the version is the `mac` entry, proved by Cascade-Native-VERSION.dmg, with no tag fallback.
-DesktopBuild? desktopBuildOf(ReleaseLike release, String? versionsText, [String? macBuild]) {
-  if (macBuild == 'native') {
-    final file = versionsText == null ? null : parseVersionsFile(versionsText);
-    if (file == null || !file.ok || file.mac == null) return null;
-    final mac = file.mac!;
-    final built = releaseAssets(release).any((a) => isNativeMacInstaller(a['name']) && nameCarriesVersion(a['name'], mac));
-    return built ? (version: mac, source: 'versions.json') : null;
-  }
+/// The desktop version a release holds, or null. Needs a desktop installer carrying that version, so a bad file or a carried-over release never causes an offer on its own.
+DesktopBuild? desktopBuildOf(ReleaseLike release, String? versionsText) {
   DesktopBuild? pick;
   final file = versionsText == null ? null : parseVersionsFile(versionsText);
   if (file != null && file.ok) {
@@ -131,13 +118,13 @@ DesktopBuild? desktopBuildOf(ReleaseLike release, String? versionsText, [String?
   }
   if (pick == null) return null;
   final version = pick.version;
-  final built = releaseAssets(release).any((a) => isDesktopInstaller(a['name']) && !isNativeMacInstaller(a['name']) && nameCarriesVersion(a['name'], version));
+  final built = releaseAssets(release).any((a) => isDesktopInstaller(a['name']) && !_isFlutterFile(a['name']) && nameCarriesVersion(a['name'], version));
   return built ? pick : null;
 }
 
-/// The installer for this computer carrying [version], or null. No "close enough" fallback. [macBuild] only matters on a Mac.
-ReleaseAsset? pickInstaller(ReleaseLike release, String version, InstallTarget target, [String? macBuild]) {
-  final assets = releaseAssets(release).where((a) => nameCarriesVersion(a['name'], version)).toList();
+/// The desktop app's installer for this computer carrying [version], or null. No "close enough" fallback.
+ReleaseAsset? pickInstaller(ReleaseLike release, String version, InstallTarget target) {
+  final assets = releaseAssets(release).where((a) => !_isFlutterFile(a['name']) && nameCarriesVersion(a['name'], version)).toList();
   ReleaseAsset? first(bool Function(String) test) {
     for (final a in assets) {
       if (test(a['name'])) return a;
@@ -150,9 +137,7 @@ ReleaseAsset? pickInstaller(ReleaseLike release, String version, InstallTarget t
   if (target.platform == 'win32') return first((n) => ext(n, 'exe'));
   if (target.platform == 'darwin') {
     if (target.arch != 'arm64') return null;
-    return macBuild == 'native'
-        ? first((n) => ext(n, 'dmg') && isNativeMacInstaller(n))
-        : first((n) => ext(n, 'dmg') && RegExp('arm64', caseSensitive: false).hasMatch(n) && !isNativeMacInstaller(n));
+    return first((n) => ext(n, 'dmg') && RegExp('arm64', caseSensitive: false).hasMatch(n));
   }
   if (target.platform == 'linux') {
     if (target.arch != 'x64') return null;
@@ -177,6 +162,7 @@ ReleaseAsset? pickInstaller(ReleaseLike release, String version, InstallTarget t
 String? flutterAssetName(String os, String arch) => switch ((os, arch)) {
   ('windows', 'x64') => 'Cascade-Flutter-Setup-x64.exe',
   ('linux', 'x64') => 'Cascade-Flutter-linux-x64.tar.gz',
+  ('macos', 'arm64') => 'Cascade-Flutter-macos-arm64.dmg',
   _ => null,
 };
 

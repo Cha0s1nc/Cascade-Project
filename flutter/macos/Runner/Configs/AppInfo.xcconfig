@@ -5,12 +5,14 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = Cascade Flutter
+PRODUCT_NAME = Cascade
 
 // The application's bundle identifier
-// ponytail: its own id while it is tested beside the Swift app (keeps their settings apart);
-// it takes xyz.chaosinc.cascade at cutover (docs/apple-flutter-plan.md, phase 2).
-PRODUCT_BUNDLE_IDENTIFIER = xyz.chaosinc.cascade.flutter
+// Electron's appId: Electron's in-place Mac swap (desktop/mac-update.js) only takes a bundle with
+// the installed one's id, so the switch button and both updaters need this exact id. The scrapped
+// Swift Mac app used it too; Flutter's prefs carry a flutter. prefix and its tokens sit in tokens/,
+// so a leftover Swift debug build's data does not collide.
+PRODUCT_BUNDLE_IDENTIFIER = xyz.chaosinc.cascade
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 Cha0s

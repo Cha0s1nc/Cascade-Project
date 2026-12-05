@@ -59,7 +59,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         if (mounted && total > 0) setState(() => _progress = got / total);
       });
       if (mounted) setState(() => _progress = 1);
-      await installUpdate(f); // quits this app
+      await installUpdate(f, widget.u.version); // quits this app
     } catch (e) {
       log('updater: install failed: $e');
       if (mounted) setState(() => (_progress = null, _error = '$e'));
@@ -119,7 +119,7 @@ class _SwitchBackDialogState extends State<_SwitchBackDialog> {
       final f = await downloadUpdate(app, (got, total) {
         if (mounted && total > 0) setState(() => _progress = got / total);
       });
-      await switchBack(f); // quits this app
+      await switchBack(f, app.version); // quits this app
     } catch (e) {
       log('switch back failed: $e');
       if (mounted) setState(() => (_progress = null, _error = '$e'));
@@ -140,8 +140,8 @@ class _SwitchBackDialogState extends State<_SwitchBackDialog> {
           children: [
             Text(
               busy
-                  ? 'Downloading the classic app. It opens on its own, and this one is removed.'
-                  : 'Your settings and sign-in go back with you. The classic app is installed and opens, and this app is removed. The classic app is retired at Cascade 3.0.',
+                  ? 'Downloading the classic app. It opens on its own and takes this one\'s place.'
+                  : 'Your settings and sign-in go back with you. The classic app is installed in this one\'s place and opens. The classic app is retired at Cascade 3.0.',
               style: ts(13, c: K.text2, h: 1.4),
             ),
             if (busy) ...[const SizedBox(height: 14), LinearProgressIndicator(value: _progress == 0 ? null : _progress)],

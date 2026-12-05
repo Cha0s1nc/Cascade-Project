@@ -23,8 +23,6 @@ const InstallTarget mac = (platform: 'darwin', arch: 'arm64', linuxKind: null);
 const InstallTarget win = (platform: 'win32', arch: 'x64', linuxKind: null);
 InstallTarget linux(String kind, [String arch = 'x64']) => (platform: 'linux', arch: arch, linuxKind: kind);
 
-String native(String v) => 'Cascade-Native-$v.dmg';
-ReleaseLike both(String v) => release('v$v', [...installerNames(v), native(v), 'versions.json']);
 
 void main() {
   test('isNewerVersion keeps the old ordering, betas below their release', () {
@@ -67,14 +65,14 @@ void main() {
   });
 
   test('parseVersionsFile reads the desktop entry of a good file', () {
-    expect(parseVersionsFile('{ "desktop": "2.3.1", "apple": "2.3.1", "android": "2.3.2" }'), (ok: true, desktop: '2.3.1', mac: null));
-    expect(parseVersionsFile('{"desktop":"2.4.0-b3"}'), (ok: true, desktop: '2.4.0-b3', mac: null));
-    expect(parseVersionsFile('{"desktop":"2.3.1","android":42}'), (ok: true, desktop: '2.3.1', mac: null));
+    expect(parseVersionsFile('{ "desktop": "2.3.1", "apple": "2.3.1", "android": "2.3.2" }'), (ok: true, desktop: '2.3.1'));
+    expect(parseVersionsFile('{"desktop":"2.4.0-b3"}'), (ok: true, desktop: '2.4.0-b3'));
+    expect(parseVersionsFile('{"desktop":"2.3.1","android":42}'), (ok: true, desktop: '2.3.1'));
   });
 
   test('parseVersionsFile says so when a good file has no desktop build', () {
-    expect(parseVersionsFile('{"android":"2.3.2-b1"}'), (ok: true, desktop: null, mac: null));
-    expect(parseVersionsFile('{}'), (ok: true, desktop: null, mac: null));
+    expect(parseVersionsFile('{"android":"2.3.2-b1"}'), (ok: true, desktop: null));
+    expect(parseVersionsFile('{}'), (ok: true, desktop: null));
   });
 
   test('parseVersionsFile refuses anything malformed', () {
@@ -100,12 +98,12 @@ void main() {
       <String, Object?>{},
     ];
     for (final text in bad) {
-      expect(parseVersionsFile(text), (ok: false, desktop: null, mac: null), reason: '$text'.substring(0, '$text'.length.clamp(0, 60)));
+      expect(parseVersionsFile(text), (ok: false, desktop: null), reason: '$text'.substring(0, '$text'.length.clamp(0, 60)));
     }
   });
 
   test('parseVersionsFile is not fooled by an inherited desktop key', () {
-    expect(parseVersionsFile('{"__proto__":{"desktop":"9.9.9"}}'), (ok: true, desktop: null, mac: null));
+    expect(parseVersionsFile('{"__proto__":{"desktop":"9.9.9"}}'), (ok: true, desktop: null));
   });
 
   test('findVersionsAsset matches the exact name only', () {
@@ -207,86 +205,22 @@ void main() {
     expect(pickInstaller(r, '2.0.1', (platform: 'freebsd', arch: 'x64', linuxKind: null)), isNull);
   });
 
-  test('parseVersionsFile reads the mac entry, and a bad one is no entry rather than a bad file', () {
-    expect(parseVersionsFile('{"desktop":"2.4.0","mac":"2.4.1"}'), (ok: true, desktop: '2.4.0', mac: '2.4.1'));
-    expect(parseVersionsFile('{"mac":"2.4.1-b2"}'), (ok: true, desktop: null, mac: '2.4.1-b2'));
-    expect(parseVersionsFile('{"desktop":"2.4.0","mac":"../x"}'), (ok: true, desktop: '2.4.0', mac: null));
-    expect(parseVersionsFile('{"desktop":"2.4.0","mac":7}'), (ok: true, desktop: '2.4.0', mac: null));
-    expect(parseVersionsFile('{"__proto__":{"mac":"9.9.9"}}'), (ok: true, desktop: null, mac: null));
-  });
-
-  test('isNativeMacInstaller recognizes only the native DMG', () {
-    expect(isNativeMacInstaller('Cascade-Native-2.4.0.dmg'), isTrue);
-    expect(isNativeMacInstaller('Cascade-Native-2.4.0-b1.dmg'), isTrue);
-    expect(isNativeMacInstaller('Cascade-2.4.0-arm64.dmg'), isFalse);
-    expect(isNativeMacInstaller('Cascade-Native-2.4.0.dmg.blockmap'), isFalse);
-    expect(isNativeMacInstaller('x/Cascade-Native-2.4.0.dmg'), isFalse);
-  });
-
-  test('with both DMGs in a release, an unset or electron macBuild gets the Electron one', () {
-    final r = both('2.4.0');
-    const text = '{"desktop":"2.4.0","mac":"2.4.0"}';
-    for (final b in [null, 'electron']) {
-      expect(desktopBuildOf(r, text, b), (version: '2.4.0', source: 'versions.json'));
-      expect(pickInstaller(r, '2.4.0', mac, b)?['name'], 'Cascade-2.4.0-arm64.dmg');
-    }
+  test('the scrapped Swift app\'s mac entry and DMG mean nothing now', () {
+    // versions.json may still carry a mac entry from release-plan.ts until it is removed after 2.5.
+    expect(parseVersionsFile('{"desktop":"2.4.0","mac":"2.4.1"}'), (ok: true, desktop: '2.4.0'));
+    expect(parseVersionsFile('{"mac":"2.4.1"}'), (ok: true, desktop: null));
+    // A Mac that once chose the native build follows the desktop app like any other.
+    final r = release('v2.4.0', [...installerNames('2.4.0'), 'Cascade-Native-2.4.0.dmg', 'versions.json']);
     expect(pickInstaller(r, '2.4.0', mac)?['name'], 'Cascade-2.4.0-arm64.dmg');
   });
 
-  test('an updater from before the native app can never be handed the native DMG', () {
-    Map? old(ReleaseLike rel, String v) {
-      for (final a in rel['assets'] as List) {
-        final n = a['name'] as String;
-        if (RegExp(r'\.dmg$', caseSensitive: false).hasMatch(n) && RegExp('arm64', caseSensitive: false).hasMatch(n) && n.contains(v)) return a as Map;
-      }
-      return null;
-    }
-
-    expect(old(both('2.4.0'), '2.4.0')?['name'], 'Cascade-2.4.0-arm64.dmg');
-    final flipped = release('v2.4.0', [native('2.4.0'), 'Cascade-2.4.0-arm64.dmg']);
-    expect(old(flipped, '2.4.0')?['name'], 'Cascade-2.4.0-arm64.dmg');
-    expect(pickInstaller(flipped, '2.4.0', mac)?['name'], 'Cascade-2.4.0-arm64.dmg');
-  });
-
-  test('macBuild native reads the mac entry and the native asset', () {
-    final r = both('2.4.0');
-    expect(desktopBuildOf(r, '{"desktop":"2.4.0","mac":"2.4.0"}', 'native'), (version: '2.4.0', source: 'versions.json'));
-    expect(pickInstaller(r, '2.4.0', mac, 'native')?['name'], 'Cascade-Native-2.4.0.dmg');
-    final mixed = release('v2.4.0', [...installerNames('2.3.1'), native('2.4.0'), 'versions.json']);
-    const text = '{"desktop":"2.3.1","mac":"2.4.0"}';
-    expect(desktopBuildOf(mixed, text, 'native'), (version: '2.4.0', source: 'versions.json'));
-    expect(pickInstaller(mixed, '2.4.0', mac, 'native')?['name'], 'Cascade-Native-2.4.0.dmg');
-    expect(desktopBuildOf(mixed, text), (version: '2.3.1', source: 'versions.json'));
-    expect(pickInstaller(mixed, '2.3.1', mac)?['name'], 'Cascade-2.3.1-arm64.dmg');
-    final beta = release('v2.5.0-b1', [native('2.5.0-b1'), 'versions.json']);
-    expect(desktopBuildOf(beta, '{"mac":"2.5.0-b1"}', 'native'), (version: '2.5.0-b1', source: 'versions.json'));
-    expect(pickInstaller(beta, '2.5.0-b1', mac, 'native')?['name'], 'Cascade-Native-2.5.0-b1.dmg');
-    expect(pickInstaller(beta, '2.5.0-b1', (platform: 'darwin', arch: 'x64', linuxKind: null), 'native'), isNull);
-  });
-
-  test('macBuild native offers nothing without a mac entry, a native asset, or a readable file', () {
-    final r = both('2.4.0');
-    expect(desktopBuildOf(r, '{"desktop":"2.4.0"}', 'native'), isNull);
-    expect(desktopBuildOf(r, '{"desktop":"2.4.0","mac":"junk"}', 'native'), isNull);
-    expect(desktopBuildOf(r, null, 'native'), isNull);
-    expect(desktopBuildOf(r, '{"mac":', 'native'), isNull);
-    expect(desktopBuildOf(release('v2.4.0', installerNames('2.4.0')), '{"mac":"2.4.0"}', 'native'), isNull);
-    expect(desktopBuildOf(release('v2.4.0', [native('2.3.0')]), '{"mac":"2.4.0"}', 'native'), isNull);
-    expect(desktopBuildOf(release('v2.4.0', ['Cascade-2.4.0-arm64.dmg']), '{"mac":"2.4.0"}', 'native'), isNull);
-    expect(pickInstaller(release('v2.4.0', ['Cascade-2.4.0-arm64.dmg']), '2.4.0', mac, 'native'), isNull);
-  });
-
-  test('macBuild never changes what Windows and Linux are handed', () {
-    final r = both('2.4.0');
-    expect(pickInstaller(r, '2.4.0', win, 'native')?['name'], 'Cascade.Setup.2.4.0.exe');
-    expect(pickInstaller(r, '2.4.0', linux('deb'), 'native')?['name'], 'cascade_2.4.0_amd64.deb');
-  });
-
-  test('a native DMG alone never proves an Electron build, so a bad versions.json offers nothing', () {
-    final r = release('v2.4.1', [native('2.4.1'), 'versions.json']);
-    expect(desktopBuildOf(r, null), isNull);
-    expect(desktopBuildOf(r, '{"desktop":'), isNull);
-    expect(desktopBuildOf(r, '{"desktop":"2.4.1","mac":"2.4.1"}'), isNull);
-    expect(desktopBuildOf(r, '{"desktop":"2.4.0","mac":"2.4.1"}'), isNull);
+  test('the Flutter app\'s files are never the desktop app\'s', () {
+    final r = release('v2.5.0', ['Cascade-Flutter-macos-arm64.dmg', 'Cascade-Flutter-Setup-x64.exe', ...installerNames('2.4.1'), 'versions.json']);
+    expect(desktopBuildOf(r, '{"desktop":"2.4.1","flutter":"2.5.0"}'), (version: '2.4.1', source: 'versions.json'));
+    expect(pickInstaller(r, '2.4.1', mac)?['name'], 'Cascade-2.4.1-arm64.dmg');
+    // Even if a Flutter name ever gained the version.
+    final named = release('v2.5.0', ['Cascade-Flutter-2.5.0-arm64.dmg', 'versions.json']);
+    expect(desktopBuildOf(named, null), isNull);
+    expect(pickInstaller(named, '2.5.0', mac), isNull);
   });
 }

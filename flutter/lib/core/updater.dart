@@ -1,9 +1,8 @@
-// The Flutter app's own updater, for the Windows installer and the Linux
-// tarball. It reads releases the way the desktop app's updater does
+// The Flutter app's own updater, for the Windows installer, the Linux
+// tarball and the Mac DMG (swapped in place, mac_update.dart). It reads releases the way the desktop app's updater does
 // (update_release.dart): versions.json's `flutter` entry plus this computer's
 // file in the same release. Off where something else updates the app or
-// nothing could be installed: the Flatpak (Flathub's job), Android and macOS,
-// a version that is not a release's (a development build), and a Linux folder
+// nothing could be installed: the Flatpak (Flathub's job), Android, a version that is not a release's (a development build), and a Linux folder
 // this user cannot replace.
 //
 // CASCADE_RELEASES_URL, when set, is read instead of GitHub's release list
@@ -18,6 +17,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:cascade/core/jellyfin.dart' show appVersion;
 import 'package:cascade/core/log.dart';
+import 'package:cascade/core/mac_update.dart';
 import 'package:cascade/core/update_release.dart';
 
 const _repo = 'Cha0s1nc/Cascade-Project';
@@ -26,12 +26,15 @@ const _ua = {'User-Agent': 'cascade-updater'};
 /// A newer release with this computer's file.
 typedef AppUpdate = ({String version, String releaseUrl, String name, String url, int size, String? digest});
 
-enum UpdateKind { installer, tarball }
+enum UpdateKind { installer, tarball, macBundle }
 
 /// How this copy updates itself, or null when it does not.
 UpdateKind? get updateKind {
   if (!isReleaseVersion(appVersion)) return null;
   if (Platform.isWindows) return UpdateKind.installer;
+  // An unsafe place to swap from (the DMG, a translocated copy) is found at
+  // install time, which then opens the DMG instead.
+  if (Platform.isMacOS) return UpdateKind.macBundle;
   if (!Platform.isLinux) return null;
   if (Platform.environment['FLATPAK_ID'] != null || File('/.flatpak-info').existsSync()) return null;
   return _canReplace(_installDir) ? UpdateKind.tarball : null;
@@ -128,12 +131,14 @@ Future<File> downloadUpdate(AppUpdate u, void Function(int got, int total) progr
   }
 }
 
-/// Installs [file] and starts the new version; this copy exits. Windows: the
-/// installer runs silently, closes this app if it is still running and starts
-/// the new one (/relaunch=1, see packaging/windows/cascade.iss). Linux: the
-/// tarball is unpacked beside this folder, the two are swapped and the new one
-/// started; the old one goes on the next launch (cleanUpAfterUpdate).
-Future<void> installUpdate(File file) async {
+/// Installs [file], which holds [version], and starts it; this copy exits.
+/// Windows: the installer runs silently, closes this app if it is still
+/// running and starts the new one (/relaunch=1, see
+/// packaging/windows/cascade.iss). Linux: the tarball is unpacked beside this
+/// folder, the two are swapped and the new one started; the old one goes on
+/// the next launch (cleanUpAfterUpdate). Mac: [installMacDmg].
+Future<void> installUpdate(File file, String version) async {
+  if (Platform.isMacOS) return installMacDmg(file, version);
   if (Platform.isWindows) {
     await Process.start(file.path, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/relaunch=1'], mode: ProcessStartMode.detached);
     exit(0);
@@ -153,6 +158,21 @@ Future<void> installUpdate(File file) async {
   unpacked.renameSync(app.path);
   staging.deleteSync(recursive: true);
   await Process.start('${app.path}/cascade', const [], mode: ProcessStartMode.detached);
+  exit(0);
+}
+
+/// Swaps the app in the DMG [file], which must hold [version] and this app's
+/// bundle id, in place of this one and quits. Where that is not safe the DMG
+/// opens for a drag to Applications, and this throws to say why.
+Future<void> installMacDmg(File file, String version) async {
+  try {
+    await installMacInPlace(dmgPath: file.path, bundle: runningMacBundle, expectedVersion: version, log: (l) => log('updater: $l'))
+        .timeout(const Duration(minutes: 1));
+  } catch (e) {
+    log('updater: in-place swap failed: $e');
+    await Process.run('open', [file.path]);
+    throw StateError('Could not install in place ($e). The installer opened instead: drag Cascade into Applications.');
+  }
   exit(0);
 }
 
