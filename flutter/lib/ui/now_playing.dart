@@ -183,11 +183,6 @@ class ArtBackground extends StatelessWidget {
   );
 }
 
-/// The comparison switch in Settings, About (debug builds): the blobs over a
-/// faint blurred cover instead of on the plain base.
-// ponytail: temporary, remove before 2.5 once the user picks (T072).
-final blobsOverBlur = ValueNotifier(false);
-
 BlobTuning? _tuning;
 BlobTuning? get _blobTuning {
   if (_tuning != null || tuningJson == null) return _tuning;
@@ -297,21 +292,9 @@ class _AlbumBlobsState extends State<_AlbumBlobs> with SingleTickerProviderState
   Widget build(BuildContext context) {
     final tuning = _blobTuning;
     if (tuning == null || widget.song.image == null) return BlurredCover(widget.song.art, image: widget.song.image);
-    CustomPaint blobs(bool base) => CustomPaint(
+    return CustomPaint(
       size: Size.infinite,
-      painter: _BlobPainter(_colors, _still ? const [] : _drift, _t, tuning, light: _light, base: base),
-    );
-    return ValueListenableBuilder(
-      valueListenable: blobsOverBlur,
-      builder: (_, blur, _) => !blur
-          ? blobs(true)
-          : Stack(
-              fit: StackFit.expand,
-              children: [
-                Opacity(opacity: 0.35, child: BlurredCover(widget.song.art, image: widget.song.image)),
-                blobs(false),
-              ],
-            ),
+      painter: _BlobPainter(_colors, _still ? const [] : _drift, _t, tuning, light: _light),
     );
   }
 }
@@ -321,16 +304,16 @@ class _AlbumBlobsState extends State<_AlbumBlobs> with SingleTickerProviderState
 /// edge, the first on top. Light mode multiplies them (theme.css), so where
 /// two meet reads as a deeper mix rather than washing toward white.
 class _BlobPainter extends CustomPainter {
-  _BlobPainter(this.colors, this.drift, this.t, this.tuning, {required this.light, required this.base}) : super(repaint: t);
+  _BlobPainter(this.colors, this.drift, this.t, this.tuning, {required this.light}) : super(repaint: t);
   final List<BlobColor> colors;
   final List<DriftParams> drift;
   final ValueNotifier<double> t;
   final BlobTuning tuning;
-  final bool light, base;
+  final bool light;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (base) canvas.drawColor(Color(light ? blobBaseLight : blobBase), BlendMode.src);
+    canvas.drawColor(Color(light ? blobBaseLight : blobBase), BlendMode.src);
     for (final b in driftedBlobs(colors, drift, t.value, tuning, light: light).reversed) {
       final c = Color.fromARGB((b.alpha * 255).round(), b.color.r, b.color.g, b.color.b);
       canvas
@@ -349,7 +332,7 @@ class _BlobPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BlobPainter old) => old.colors != colors || old.light != light || old.base != base || old.drift != drift;
+  bool shouldRepaint(_BlobPainter old) => old.colors != colors || old.light != light || old.drift != drift;
 }
 
 class NowPlayingView extends StatefulWidget {

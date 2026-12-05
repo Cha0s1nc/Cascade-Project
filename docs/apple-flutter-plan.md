@@ -115,6 +115,7 @@ Release builds on this MacBook, window 800x632, muted, playback reports off, Now
 - The lyrics sheet matters more than the background: the same build goes from about 25% to about 46% between those two songs.
 - Looks: at Flutter's default Background dim of 0.62 (tuned for the blur) the blobs read almost like the blur, a dim wash. At Electron's desktop default of 0.16 they look like Electron's blobs. Screenshots in `flutter/build/share/np-*.png` (not committed).
 - The art accent works: a colorful cover tints the play button, switch and sliders; a black-and-white cover keeps the blue.
+- Picked 2026-12-05: blobs alone. Blobs over blur and its debug switch were removed (T072).
 
 
 Everything the Swift Mac app does (`apple/App/Mac`), in Flutter, most of it already built for Windows and Linux:
