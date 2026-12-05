@@ -80,15 +80,15 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Tests for User Story 6
 
-- [ ] T018 [P] [US6] In `flutter/test/core/remote_control_test.dart`, cover the command gate: with a Waterfall guest active, play, pause, seek and queue commands are refused per `acceptsRemoteCommand` and volume per `acceptsRemoteVolumeCommand` (data-model.md Playback ownership); with no Waterfall all pass
-- [ ] T019 [P] [US6] In `flutter/test/accounts_test.dart`, assert data-model.md Permission flags.isAdmin and Permission flags.canDelete are false during a switch and match the new account's policy after it
+- [X] T018 [P] [US6] In `flutter/test/core/remote_control_test.dart`, cover the command gate: with a Waterfall guest active, play, pause, seek and queue commands are refused per `acceptsRemoteCommand` and volume per `acceptsRemoteVolumeCommand` (data-model.md Playback ownership); with no Waterfall all pass
+- [X] T019 [P] [US6] In `flutter/test/accounts_test.dart`, assert data-model.md Permission flags.isAdmin and Permission flags.canDelete are false during a switch and match the new account's policy after it
 
 ### Implementation for User Story 6
 
-- [ ] T020 [US6] Consult `flutter/lib/core/ownership.dart` in `flutter/lib/platform/remote.dart`'s command handling (`RemoteSocket`, line 16): build the `OwnershipState` from the Waterfall service, refuse with a log line rather than half-apply (data-model.md Playback ownership)
-- [ ] T021 [US6] Reset permission flags before a sign-in, sign-out or switch completes, then set them from the new policy, in `flutter/lib/core/library.dart` / `flutter/lib/core/accounts.dart` (data-model.md Permission flags.isAdmin, Permission flags.canDelete; Electron does it at `desktop/renderer.js` 8261)
-- [ ] T022 [US6] Show gated actions disabled with their reason instead of hiding them in `flutter/lib/ui/pages/common.dart` (lines 880, 936) and wherever `lib.isAdmin` hides a control (`flutter/lib/ui/settings_panel.dart` line 205): "Needs a Jellyfin admin account" for admin, the deletion wording from `desktop/renderer.js` 1682 to 1689 for `canDelete`; the reason goes in the tooltip and the semantics label
-- [ ] T023 [US6] Update `flutter/PARITY.md`: "Shared ownership with cast and Waterfall" and "Admin gating" to built, with what was seen
+- [X] T020 [US6] Consult `flutter/lib/core/ownership.dart` in `flutter/lib/platform/remote.dart`'s command handling (`RemoteSocket`, line 16): build the `OwnershipState` from the Waterfall service, refuse with a log line rather than half-apply (data-model.md Playback ownership)
+- [X] T021 [US6] Reset permission flags before a sign-in, sign-out or switch completes, then set them from the new policy, in `flutter/lib/core/library.dart` / `flutter/lib/core/accounts.dart` (data-model.md Permission flags.isAdmin, Permission flags.canDelete; Electron does it at `desktop/renderer.js` 8261)
+- [X] T022 [US6] Show gated actions disabled with their reason instead of hiding them in `flutter/lib/ui/pages/common.dart` (lines 880, 936) and wherever `lib.isAdmin` hides a control (`flutter/lib/ui/settings_panel.dart` line 205): "Needs a Jellyfin admin account" for admin, the deletion wording from `desktop/renderer.js` 1682 to 1689 for `canDelete`; the reason goes in the tooltip and the semantics label
+- [X] T023 [US6] Update `flutter/PARITY.md`: "Shared ownership with cast and Waterfall" and "Admin gating" to built, with what was seen
 
 **Checkpoint**: no known correctness bug left in the 2.5 cut.
 

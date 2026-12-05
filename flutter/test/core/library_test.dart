@@ -46,4 +46,40 @@ void main() {
     expect(loaded, 1);
     lib.dispose();
   });
+
+  testWidgets('admin and delete rights never carry over to the next sign-in', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var bobUp = false;
+    Jellyfin account(String user, Map policy, bool Function() up) => Jellyfin(
+      'https://jf.test',
+      'D',
+      token: 'T-$user',
+      userId: user,
+      client: MockClient((req) async {
+        if (!up()) throw const SocketException('Connection refused');
+        final body = switch (req.url.path) {
+          '/UserViews' => {'Items': <Object>[]},
+          final p when p == '/Users/$user' => {'Policy': policy},
+          _ => {'Items': <Object>[]},
+        };
+        return http.Response(jsonEncode(body), 200);
+      }),
+    );
+    final lib = Library();
+    await lib.use(account('ann', {'IsAdministrator': true}, () => true));
+    expect((lib.isAdmin, lib.canDelete), (true, true));
+
+    // Bob's server is down: Ann's rights must not stay on screen meanwhile.
+    await lib.use(account('bob', {'EnableContentDeletion': false}, () => bobUp));
+    expect((lib.isAdmin, lib.canDelete), (false, false));
+
+    bobUp = true;
+    await tester.pump(const Duration(seconds: 6));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(lib.error, isNull);
+    expect((lib.isAdmin, lib.canDelete), (false, false));
+    lib.dispose();
+  });
 }

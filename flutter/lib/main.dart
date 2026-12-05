@@ -135,6 +135,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
       _remote = RemoteSocket(
         j!,
         widget.player,
+        ownership: () => waterfall.ownership,
         onMessage: (m) => _messenger.currentState?.showSnackBar(
           SnackBar(
             content: Text(m.header.isEmpty ? m.text : '${m.header}: ${m.text}', style: ts(13)),

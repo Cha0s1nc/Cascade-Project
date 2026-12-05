@@ -816,8 +816,14 @@ Future<bool> confirm(BuildContext context, String title, String body, String yes
     ) ??
     false;
 
-/// A menu at [at]: (label, icon, action) entries, null for a divider.
-Future<void> showItemMenu(BuildContext context, Offset at, List<(String, IconData, VoidCallback)?> entries) async {
+/// Why an action the account may not use is greyed out, in the desktop's words.
+const needsAdmin = 'Needs a Jellyfin admin account';
+const needsDeleteRight = 'Needs delete permission';
+
+/// A menu at [at]: (label, icon, action) entries, null for a divider. An entry
+/// whose label is in [disabled] shows greyed out with that reason beside it,
+/// as the desktop does, rather than missing with no word why.
+Future<void> showItemMenu(BuildContext context, Offset at, List<(String, IconData, VoidCallback)?> entries, {Map<String, String> disabled = const {}}) async {
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
   final pick = await showMenu<VoidCallback>(
     context: context,
@@ -830,11 +836,13 @@ Future<void> showItemMenu(BuildContext context, Offset at, List<(String, IconDat
           PopupMenuItem(
             value: e.$3,
             height: 34,
+            enabled: !disabled.containsKey(e.$1),
             child: Row(
               children: [
-                Icon(e.$2, size: 16, color: K.text2),
+                Icon(e.$2, size: 16, color: disabled.containsKey(e.$1) ? K.text3 : K.text2),
                 const SizedBox(width: 10),
-                Text(e.$1, style: ts(13)),
+                Text(e.$1, style: ts(13, c: disabled.containsKey(e.$1) ? K.text3 : null)),
+                if (disabled[e.$1] case final why?) ...[const SizedBox(width: 12), Text(why, style: ts(11, c: K.text3))],
               ],
             ),
           ),
@@ -856,7 +864,7 @@ void songMenu(
   final p = PlayerScope.read(context);
   final lib = LibraryScope.read(context);
   final fav = lib.isFavorite(song.id, song.favorite);
-  showItemMenu(context, at, [
+  showItemMenu(context, at, disabled: {if (!lib.canDelete) 'Delete from server': needsDeleteRight}, [
     ('Play', Icons.play_arrow_rounded, () => p.play(song, queue ?? [song])),
     ('Play next', Icons.playlist_play_rounded, () => p.playNext([song])),
     ('Add to queue', Icons.queue_music_rounded, () => p.addToQueue([song])),
@@ -877,7 +885,7 @@ void songMenu(
         ('Download', Icons.download_outlined, () => download(context, [song])),
     ],
     if (playlistId != null && song.playlistItemId != null) ...[null, ('Remove from playlist', Icons.remove_circle_outline_rounded, () => onRemoved?.call())],
-    if (lib.canDelete) ...[
+    if (!lib.demo) ...[
       null,
       (
         'Delete from server',
@@ -900,7 +908,7 @@ void albumMenu(BuildContext context, Album a, Offset at) {
   final lib = LibraryScope.read(context);
   final fav = lib.isFavorite(a.id, a.favorite);
   Future<List<Song>> tracks() => lib.tracksOf(a);
-  showItemMenu(context, at, [
+  showItemMenu(context, at, disabled: {if (!a.playlist && !lib.canDelete) 'Delete from server': needsDeleteRight}, [
     ('Play', Icons.play_arrow_rounded, () async => playAll(p, await tracks(), a.title)),
     ('Shuffle', Icons.shuffle_rounded, () async => playAll(p, await tracks(), a.title, shuffle: true)),
     ('Play next', Icons.playlist_play_rounded, () async => p.playNext(await tracks())),
@@ -933,7 +941,7 @@ void albumMenu(BuildContext context, Album a, Offset at) {
           },
         ),
     ],
-    if (a.playlist || lib.canDelete) ...[
+    if (!lib.demo) ...[
       null,
       (
         a.playlist ? 'Delete playlist' : 'Delete from server',

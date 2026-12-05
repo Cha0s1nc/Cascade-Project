@@ -202,19 +202,24 @@ class _SettingsPanelState extends State<SettingsPanel> {
           s.setRadioEnabled,
           subtitle: lib.hasLiveTv ? 'Your server\'s channels, in a Radio view' : 'Your server has no Live TV channels',
         ),
-        if (lib.isAdmin)
-          SettingRow(
-            'Scan library on server',
-            subtitle: 'Look for new and changed files now',
-            trailing: _Btn('Scan', () async {
-              try {
-                await lib.scanServer();
-                if (context.mounted) toast(context, 'The server is scanning.');
-              } catch (e) {
-                if (context.mounted) toast(context, 'Could not start a scan: $e', error: true);
-              }
-            }),
+        SettingRow(
+          'Scan library on server',
+          subtitle: lib.isAdmin ? 'Look for new and changed files now' : needsAdmin,
+          trailing: _Btn(
+            'Scan',
+            !lib.isAdmin
+                ? null
+                : () async {
+                    try {
+                      await lib.scanServer();
+                      if (context.mounted) toast(context, 'The server is scanning.');
+                    } catch (e) {
+                      if (context.mounted) toast(context, 'Could not start a scan: $e', error: true);
+                    }
+                  },
+            reason: lib.isAdmin ? null : needsAdmin,
           ),
+        ),
         SettingRow('Refresh app', subtitle: 'Load everything from the server again', trailing: _Btn('Refresh', lib.refresh)),
       ]),
     ];
@@ -780,12 +785,18 @@ class _QuickConnectApproveState extends State<QuickConnectApprove> {
 }
 
 class _Btn extends StatelessWidget {
-  const _Btn(this.label, this.onTap);
+  const _Btn(this.label, this.onTap, {this.reason});
   final String label;
-  final VoidCallback onTap;
+
+  /// Null greys it out; [reason] then says why, on hover and to a screen reader.
+  final VoidCallback? onTap;
+  final String? reason;
 
   @override
-  Widget build(BuildContext context) => Pill(label, onTap: onTap, primary: false);
+  Widget build(BuildContext context) {
+    final pill = Pill(label, onTap: onTap, primary: false);
+    return reason == null ? pill : Tooltip(message: reason, child: Semantics(label: '$label, $reason', child: pill));
+  }
 }
 
 String? sleepLabel(Player p) {

@@ -9,15 +9,27 @@ import 'dart:io';
 
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/log.dart';
+import 'package:cascade/core/ownership.dart';
 import 'package:cascade/core/remote_control.dart';
 import 'package:cascade/core/server_messages.dart';
 import 'package:cascade/engine/player.dart';
 
 class RemoteSocket {
-  RemoteSocket(this.jf, this.player, {this.onMessage});
+  RemoteSocket(this.jf, this.player, {this.onMessage, this.ownership});
   final Jellyfin jf;
   final Player player;
   final void Function(ServerMessage message)? onMessage;
+
+  /// Who drives playback now (a Waterfall room); missing means always this app.
+  final OwnershipState Function()? ownership;
+
+  // A Waterfall room owns playback: a cast command is refused whole, never half applied.
+  bool _accepts(bool Function(OwnershipState) rule, String what) {
+    final s = ownership?.call();
+    if (s == null || rule(s)) return true;
+    log('remote: refused a $what command, a Waterfall room owns playback');
+    return false;
+  }
 
   WebSocket? _ws;
   Timer? _keepAlive, _reconnect;
@@ -41,6 +53,8 @@ class RemoteSocket {
       setMute: _mute,
       showMessage: onMessage,
     ),
+    () => _accepts(acceptsRemoteCommand, 'playback'),
+    () => _accepts(acceptsRemoteVolumeCommand, 'volume'),
   );
 
   void _mute(bool on) {

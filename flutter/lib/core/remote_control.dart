@@ -85,12 +85,14 @@ double _orZero(double n) => n.isNaN ? 0 : n;
 
 double _clampPercent(double n) => n.isFinite ? n.clamp(0.0, 100.0) : 0;
 
-/// Turns socket messages into handler calls, honoring the gate. Feed it each decoded message.
+/// Turns socket messages into handler calls, honoring the gates. Feed it each decoded message.
+/// [gate] is every playback command ([acceptsRemoteCommand]); [volumeGate] is volume and mute
+/// on top of it ([acceptsRemoteVolumeCommand]), kept apart because volume is personal.
 class RemoteDispatcher {
   final RemoteHandlers handlers;
-  final CommandGate gate;
+  final CommandGate gate, volumeGate;
 
-  const RemoteDispatcher(this.handlers, [this.gate = _open]);
+  const RemoteDispatcher(this.handlers, [this.gate = _open, this.volumeGate = _open]);
 
   static bool _open() => true;
 
@@ -115,7 +117,7 @@ class RemoteDispatcher {
           if (message != null) handlers.showMessage?.call(message);
           return;
         }
-        if (!gate()) return;
+        if (!gate() || !volumeGate()) return;
         _generalCommand(data);
     }
   }

@@ -83,6 +83,9 @@ class Library extends ChangeNotifier {
   Future<void> use(Jellyfin j) async {
     jf = j;
     demo = false;
+    // Another sign-in's rights never carry over, not even while this one
+    // loads or when its server does not answer (the desktop resets them too).
+    policy = null;
     await refresh();
   }
 

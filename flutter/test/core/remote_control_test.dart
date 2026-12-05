@@ -1,8 +1,9 @@
 // Ported from desktop/test/remote-control.test.ts (the socket lifecycle test is not ported).
+import 'package:cascade/core/ownership.dart';
 import 'package:cascade/core/remote_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-({List<String> log, RemoteDispatcher remote}) build([bool Function()? gate]) {
+({List<String> log, RemoteDispatcher remote}) build([bool Function()? gate, bool Function()? volumeGate]) {
   final log = <String>[];
   final handlers = RemoteHandlers(
     play: (ids, start, cmd) => log.add('play:${ids.join('+')}:$start:$cmd'),
@@ -20,7 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
     setMute: (m) => log.add('mute:$m'),
     showMessage: (m) => log.add('message:${m.header}:${m.text}:${m.timeoutMs}'),
   );
-  return (log: log, remote: gate == null ? RemoteDispatcher(handlers) : RemoteDispatcher(handlers, gate));
+  return (log: log, remote: RemoteDispatcher(handlers, gate ?? () => true, volumeGate ?? () => true));
 }
 
 void main() {
@@ -183,5 +184,42 @@ void main() {
     expect(forceKeepAliveIntervalMs(60), 30000);
     expect(forceKeepAliveIntervalMs('junk'), 30000);
     expect(forceKeepAliveIntervalMs(0.2), 500);
+  });
+
+  group('a Waterfall room owns playback', () {
+    // The gates RemoteSocket builds from the room's state.
+    ({List<String> log, RemoteDispatcher remote}) inRoom(OwnershipState s) => build(() => acceptsRemoteCommand(s), () => acceptsRemoteVolumeCommand(s));
+    final everything = <Map<String, dynamic>>[
+      {'MessageType': 'Play', 'Data': {'ItemIds': ['a'], 'StartIndex': 0}},
+      {'MessageType': 'PlayState', 'Data': {'Command': 'Pause'}},
+      {'MessageType': 'PlayState', 'Data': {'Command': 'Seek', 'SeekPositionTicks': 10000000}},
+      {'MessageType': 'Play', 'Data': {'ItemIds': ['b'], 'PlayCommand': 'PlayLast'}},
+      {'MessageType': 'GeneralCommand', 'Data': {'Name': 'SetVolume', 'Arguments': {'Volume': '40'}}},
+      {'MessageType': 'GeneralCommand', 'Data': {'Name': 'Mute', 'Arguments': {}}},
+    ];
+
+    test('a guest refuses play, pause, seek, queue and volume', () {
+      final b = inRoom(const OwnershipState(waterfallActive: true));
+      everything.forEach(b.remote.handleMessage);
+      expect(b.log, isEmpty);
+    });
+
+    test('so does the host: the room, not a cast, drives it', () {
+      final b = inRoom(const OwnershipState(waterfallActive: true, waterfallIsHost: true));
+      everything.forEach(b.remote.handleMessage);
+      expect(b.log, isEmpty);
+    });
+
+    test('with no room every command passes', () {
+      final b = inRoom(const OwnershipState());
+      everything.forEach(b.remote.handleMessage);
+      expect(b.log, ['play:a:0:PlayNow', 'pause', 'seek:10000000', 'play:b:0:PlayLast', 'vol:40', 'mute:true']);
+    });
+
+    test('volume has a gate of its own', () {
+      final b = build(() => true, () => false);
+      everything.forEach(b.remote.handleMessage);
+      expect(b.log, ['play:a:0:PlayNow', 'pause', 'seek:10000000', 'play:b:0:PlayLast']);
+    });
   });
 }

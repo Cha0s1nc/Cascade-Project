@@ -33,7 +33,7 @@ One line per feature in `docs/flutter-plan.md`. Status: built / partial / not bu
 - Windows media controls and keys: built - seen on W
 - Linux MPRIS: built - registers on L's session bus; not yet driven from the desktop's media widget
 - Android notification, lock screen, background: built - seen on A
-- Shared ownership with cast and Waterfall: partial - the rules are ported (core/ownership.dart, tested) but nothing consults them: the remote's command gate is always open, so a cast controller and a Waterfall host are not kept from fighting
+- Shared ownership with cast and Waterfall: built (2026-12-05) - the cast socket asks core/ownership.dart before every command: in a Waterfall room, host or guest, play, pause, seek, queue and volume from a cast controller are refused whole and logged, dashboard messages still show; tested in core/remote_control_test.dart, not yet seen with a real room and a cast at once
 
 ## Phase 2: library and browsing
 
@@ -46,7 +46,7 @@ One line per feature in `docs/flutter-plan.md`. Status: built / partial / not bu
 - Album, artist and playlist pages: built on desktop - album with discs and format, artist with top songs, bio, albums, appears on and similar artists
 - Search and Ctrl+K: built on desktop - typing in the title bar opens Search; songs, albums, artists, movies and shows. The field sits centered or tucks into a pill that widens, as on the desktop; clear button, Esc, recent searches
 - Context menus: built on desktop - songs, albums, artists, playlists (right click or long press); song rows also have a More button and open the menu from the Menu key or Shift+F10
-- Admin gating: partial - Delete only shows with deletion rights
+- Admin gating: built (2026-12-05) - as the desktop: Delete from server and Scan library on server show greyed out with the reason ("Needs delete permission", "Needs a Jellyfin admin account") instead of missing; rights reset on every sign-in and account switch, so one account's never show under another's (tested); not yet seen running
 - Playlist editing, Save as a Playlist: built - create, add, reorder, remove, rename and delete; Save as a playlist from Now Playing's queue
 - Smart playlists: built - a row on Playlists, their page, and a rule editor; stored under the desktop's smartPlaylists key in its format
 - Favorites and played state on the server: built - likes go to /UserFavoriteItems and show at once, put back if the server refuses

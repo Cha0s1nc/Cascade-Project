@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/log.dart';
+import 'package:cascade/core/ownership.dart';
 import 'package:cascade/core/waterfall_protocol.dart';
 import 'package:cascade/engine/player.dart';
 
@@ -47,6 +48,10 @@ class Waterfall extends ChangeNotifier {
   Future<void> _chain = Future.value();
 
   bool get active => _ws != null;
+
+  /// What core/ownership.dart decides from, for the cast socket.
+  OwnershipState get ownership =>
+      OwnershipState(waterfallActive: active, waterfallIsHost: isHost, waterfallApplying: _applying, guestAddsAllowed: guestAddsAllowed);
 
   Future<String> _relay() async =>
       ((await SharedPreferences.getInstance()).getString('waterfallRelay') ?? '').trim().replaceFirst(RegExp(r'/+$'), '').ifEmpty(waterfallDefaultRelay);
