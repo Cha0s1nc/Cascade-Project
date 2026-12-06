@@ -66,7 +66,7 @@ description: "Task list for the Flutter 2.5 release cut"
 - [X] T014 [US1] Handle Electron's Mac handover marker in `flutter/lib/core/electron_handover.dart`: import from `~/Library/Application Support/cascade/config.json`, check GET /Users/Me, and remove nothing on the Mac (the bundle was swapped in place); add a case to `flutter/test/core/electron_import_test.dart`
 - [X] T015 [US1] Mac Switch back in `flutter/lib/core/switch_back.dart`: install Electron's DMG through the same swap as T013, with settings carried back; add a case to `flutter/test/core/electron_export_test.dart`
 - [X] T016 [US1] Add a macOS job to `.github/workflows/flutter.yml` that builds arm64 release, `codesign --force --deep --sign -`, makes `Cascade-Flutter-macos-arm64.dmg` with an Applications link, mounts it and checks bundle id, version (`flutter` entry, betas' `-bN` included) and signature, as `build-mac-native` does in `.github/workflows/build.yml` (line 245); wire it into `build-flutter` (build.yml line 507) and the `Cascade-Flutter-*` asset list in `desktop/src/core/release-plan.ts`
-- [ ] T017 [US1] Run quickstart.md "Mac switch and updater" end to end on this Mac with a packaged Electron, `CASCADE_RELEASES_URL` and `CASCADE_ELECTRON_CONFIG`; record what was seen in `flutter/PARITY.md` (macOS target line and Phase 7's Updater line)
+- [X] T017 [US1] Run quickstart.md "Mac switch and updater" end to end on this Mac with a packaged Electron, `CASCADE_RELEASES_URL` and `CASCADE_ELECTRON_CONFIG`; record what was seen in `flutter/PARITY.md` (macOS target line and Phase 7's Updater line)
 
 **Checkpoint**: Mac users can reach Flutter and stay current. This alone makes a Mac 2.5 possible.
 
