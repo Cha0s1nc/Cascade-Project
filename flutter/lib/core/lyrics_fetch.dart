@@ -262,8 +262,19 @@ class LyricsFetcher {
 
   /// SpicyLyrics' search with the person's own [key] ([spicySearchUrl]).
   /// Throws with SpicyLyrics' own message when it refuses.
-  Future<List<SpicyTrack>> searchSpicy(Uri url, String key) async {
-    final res = await _http.get(url, headers: {..._agent, 'Authorization': 'Bearer $key'}).timeout(_timeout);
+  Future<List<SpicyTrack>> searchSpicy(Uri url, String key) async =>
+      _searchAnswer(await _http.get(url, headers: {..._agent, 'Authorization': 'Bearer $key'}).timeout(_timeout));
+
+  /// The same search through Cascade Server with the server's key (its
+  /// 'spicy-search' capability), for song [itemId]: by its own tags, or by [q].
+  Future<List<SpicyTrack>> searchSpicyOnServer(String itemId, {String? q}) async {
+    final url = Uri.parse(
+      '${jf.server}/CascadeServer/SpicyLyrics/Search',
+    ).replace(queryParameters: {'itemId': itemId, if (q != null && q.trim().isNotEmpty) 'q': q.trim()});
+    return _searchAnswer(await _http.get(url, headers: jf.headers).timeout(_timeout));
+  }
+
+  static List<SpicyTrack> _searchAnswer(http.Response res) {
     Object? d;
     try {
       d = jsonDecode(res.body);

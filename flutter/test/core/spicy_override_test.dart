@@ -126,4 +126,40 @@ void main() {
       expect(asked.where((u) => u.path.startsWith('/CascadeServer/Lyrics')).single.queryParameters, isNot(contains('spotifyId')));
     });
   });
+
+  test("the server's search sends the song and the words, and reads SpicyLyrics' answer and refusals", () async {
+    final asked = <Uri>[];
+    final f = LyricsFetcher(
+      Jellyfin('https://jf.test', 'D', token: 't'),
+      client: MockClient((req) async {
+        asked.add(req.url);
+        if (req.url.queryParameters['q'] == 'nope') return http.Response('{"Body":{"error":"rate_limited","message":"Try again in a minute."}}', 503);
+        return http.Response(
+          jsonEncode({
+            'Body': {
+              'results': [
+                {
+                  'id': _pin,
+                  'title': 'Song',
+                  'artists': ['Artist'],
+                  'tier': 'exact',
+                  'variants': [
+                    {'id': _other, 'duration': 201},
+                  ],
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    final r = await f.searchSpicyOnServer('s1');
+    expect([for (final t in r) t.id], [_pin, _other]);
+    expect(asked.single.path, '/CascadeServer/SpicyLyrics/Search');
+    expect(asked.single.queryParameters, {'itemId': 's1'}, reason: 'no words: the server searches by the song');
+    await f.searchSpicyOnServer('s1', q: '  other words ');
+    expect(asked.last.queryParameters, {'itemId': 's1', 'q': 'other words'});
+    expect(() => f.searchSpicyOnServer('s1', q: 'nope'), throwsA(isA<StateError>().having((e) => e.message, 'message', 'Try again in a minute.')));
+  });
 }

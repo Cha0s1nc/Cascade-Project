@@ -127,6 +127,20 @@ public class SpicyLyricsClient
     }
 
     /// <summary>
+    /// The search answer exactly as received, for a person picking the track by hand
+    /// (Cascade's "Fix the match"); <paramref name="query"/> comes from
+    /// <see cref="SpicyIds.SearchQuery"/> or <see cref="SpicyIds.FreeTextQuery"/>. Nothing is
+    /// remembered: the person's pick travels with their own lyrics requests.
+    /// </summary>
+    public async Task<SpicyLyricsResult> SearchRawAsync(HttpClient client, string? secretKey, string query, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(secretKey)) return new(SpicyLyricsStatus.NotConfigured);
+        if (DateTimeOffset.UtcNow < _backoffUntil) return new(SpicyLyricsStatus.Unavailable);
+        var (status, body, http, code) = await SendAsync(client, secretKey, $"tracks/search?{query}", "a search by hand", ct);
+        return new(status, body, http, code);
+    }
+
+    /// <summary>
     /// One request. Returns <see cref="SpicyLyricsStatus.Hit"/> with the raw body on 200, a
     /// <see cref="SpicyLyricsStatus.Miss"/> only when SpicyLyrics said something about the
     /// track itself (400, 404), and <see cref="SpicyLyricsStatus.Unavailable"/> for everything

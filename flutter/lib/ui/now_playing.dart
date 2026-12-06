@@ -51,11 +51,22 @@ class NowPlaying extends ChangeNotifier {
 
   NpPanel panel = NpPanel.lyrics;
 
+  /// "Fix the match" is open (the top bar's button, or the phone's source
+  /// menu); it fixes the lyrics, so it shows them.
+  bool fixing = false;
+
+  void setFixing(bool on) {
+    fixing = on;
+    if (on) panel = NpPanel.lyrics;
+    notifyListeners();
+  }
+
   /// The Style menu's tab while it is open beside the lyrics.
   String? editing;
 
   void editStyle(String tab) {
     editing = tab;
+    fixing = false;
     open = true;
     notifyListeners();
   }
@@ -88,6 +99,7 @@ class NowPlaying extends ChangeNotifier {
     // leave the bar waiting.
     Timer(const Duration(milliseconds: 900), settled);
     editing = null;
+    fixing = false;
     notifyListeners();
   }
 }
@@ -545,17 +557,23 @@ class _NowPlayingViewState extends State<NowPlayingView> {
           children: [
             Expanded(
               flex: 5,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 48),
-                // ponytail: a window too small for the column shrinks it whole
-                // rather than laying it out again; fine down to the 600 px minimum.
-                child: LayoutBuilder(
-                  builder: (context, lc) => FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(width: max(lc.maxWidth, max(art + 60, _underWidth)), child: left),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    // ponytail: a window too small for the column shrinks it whole
+                    // rather than laying it out again; fine down to the 600 px minimum.
+                    child: LayoutBuilder(
+                      builder: (context, lc) => FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(width: max(lc.maxWidth, max(art + 60, _underWidth)), child: left),
+                      ),
+                    ),
                   ),
-                ),
+                  _FixDrawer(np: np, song: song, bleed: EdgeInsets.fromLTRB(c.maxWidth * 0.06, 16, 0, 24)),
+                ],
               ),
             ),
             const SizedBox(width: 32),
@@ -891,8 +909,8 @@ class _LyricsPanelState extends State<LyricsPanel> {
   Future<Lyrics?>? _lyrics;
   String? _forced;
 
-  /// "Fix the match" is open over the lyrics.
-  bool _fixing = false;
+  /// This song's pinned match, to ask again when Fix the match changes it.
+  String? _pin;
 
   // The fetched lyrics with this song's timing fix applied, kept until either changes.
   Lyrics? _raw, _shifted;
@@ -921,6 +939,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
       lyricsEdited.addListener(_edited);
       _saved = _settings!.lyricsSource;
       _serverOnly = _settings!.serverOnlyLyrics;
+      _pin = _settings!.spicyOverrides[widget.song.id]?.spicyId;
       _forced = lyricSources.contains(_saved) || serverLyricSources.contains(_saved) ? _saved : null;
       _lyrics = _fetch();
     }
@@ -945,6 +964,12 @@ class _LyricsPanelState extends State<LyricsPanel> {
       _saved = saved;
       _serverOnly = only;
       return _force(lyricSources.contains(saved) || serverLyricSources.contains(saved) ? saved : null);
+    }
+    final pin = _settings!.spicyOverrides[widget.song.id]?.spicyId;
+    if (pin != _pin) {
+      _pin = pin;
+      LibraryScope.read(context).lyrics?.forget(widget.song.id);
+      return _force(_forced);
     }
     setState(() {});
   }
@@ -1005,16 +1030,9 @@ class _LyricsPanelState extends State<LyricsPanel> {
                 child: Padding(padding: const EdgeInsets.only(bottom: 8), child: _sourcePill(context, l)),
               ),
             ),
-          if (_fixing)
-            _FixMatch(
-              song: widget.song,
-              settings: _settings!,
-              onPinned: () {
-                LibraryScope.read(context).lyrics?.forget(widget.song.id);
-                _force(_forced);
-              },
-              onClose: () => setState(() => _fixing = false),
-            ),
+          // A computer's opens over the art instead (_FixDrawer).
+          if (widget.phone && NowPlayingScope.of(context).fixing)
+            _FixMatch(key: ValueKey(widget.song.id), song: widget.song, settings: _settings!, onClose: () => NowPlayingScope.read(context).setFixing(false)),
           Expanded(child: body),
           if (l?.credit case final c?)
             Padding(
@@ -1034,80 +1052,177 @@ class _LyricsPanelState extends State<LyricsPanel> {
     },
   );
 
-  Widget _sourcePill(BuildContext context, Lyrics? l) => PopupMenuButton<String>(
-    popUpAnimationStyle: Motion.menu,
-    tooltip: 'Lyrics source',
-    onSelected: (v) => switch (v) {
-      'edit' => openLyricsEditor(context, widget.song),
-      'fix' => setState(() => _fixing = true),
-      _ => _force(v == 'auto' ? null : v),
-    },
-    itemBuilder: (_) => [
-      for (final (v, label) in [('auto', 'Best available'), for (final s in lyricSources) (s, s)])
-        PopupMenuItem(
-          value: v,
-          height: 34,
+  /// The source pill; its menu opens under it at its own width (the pill is
+  /// never narrower than the menu needs). On a computer, Fix the match and
+  /// Edit lyrics are the top bar's buttons; a phone has Fix the match here.
+  Widget _sourcePill(BuildContext context, Lyrics? l) => Builder(
+    builder: (pill) => Tooltip(
+      message: 'Lyrics source',
+      waitDuration: const Duration(milliseconds: 500),
+      child: Hover(
+        radius: 99,
+        onTap: () => _sourceMenu(pill),
+        builder: (_, on) => Container(
+          constraints: const BoxConstraints(minWidth: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: K.surface.withValues(alpha: on ? 0.95 : 0.8),
+            borderRadius: BorderRadius.circular(99),
+          ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              SizedBox(width: 22, child: (_forced ?? 'auto') == v ? Icon(Icons.check_rounded, size: 16, color: K.accent) : null),
-              Text(label, style: ts(13)),
+              Flexible(
+                child: Text(
+                  l == null || l.lines.isEmpty
+                      ? 'Lyrics: ${_forced ?? 'none found'}'
+                      : '${l.karaoke
+                            ? 'Word by word'
+                            : l.synced
+                            ? 'Synced'
+                            : 'Plain'} · ${l.source}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ts(12, c: on ? K.text : K.text2),
+                ),
+              ),
             ],
           ),
         ),
-      if (!widget.song.live && _settings != null && !LibraryScope.read(context).demo) ...[
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          value: 'fix',
-          height: 34,
-          child: Row(
-            children: [
-              SizedBox(width: 22, child: Icon(Icons.tune_rounded, size: 16, color: K.text2)),
-              Text('Fix the match…', style: ts(13)),
-            ],
-          ),
-        ),
-      ],
-      if (!widget.song.live && canEditLyrics(context)) ...[
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          value: 'edit',
-          height: 34,
-          child: Row(
-            children: [
-              SizedBox(width: 22, child: Icon(Icons.edit_note_rounded, size: 16, color: K.text2)),
-              Text('Edit lyrics…', style: ts(13)),
-            ],
-          ),
-        ),
-      ],
-    ],
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(color: K.surface.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(99)),
-      child: Text(
-        l == null || l.lines.isEmpty
-            ? 'Lyrics: ${_forced ?? 'none found'}'
-            : '${l.karaoke
-                  ? 'Word by word'
-                  : l.synced
-                  ? 'Synced'
-                  : 'Plain'} · ${l.source}',
-        style: ts(12, c: K.text2),
       ),
     ),
   );
+
+  Future<void> _sourceMenu(BuildContext pill) async {
+    final box = pill.findRenderObject()! as RenderBox;
+    final overlay = Overlay.of(pill).context.findRenderObject()! as RenderBox;
+    final r = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+    PopupMenuItem<String> item(String v, Widget? lead, String label) => PopupMenuItem(
+      value: v,
+      height: 34,
+      child: Row(
+        children: [
+          SizedBox(width: 22, child: lead),
+          Flexible(
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13)),
+          ),
+        ],
+      ),
+    );
+    final v = await showMenu<String>(
+      context: pill,
+      position: RelativeRect.fromRect(Rect.fromLTWH(r.left, r.bottom + 6, r.width, 0), Offset.zero & overlay.size),
+      constraints: BoxConstraints.tightFor(width: r.width),
+      popUpAnimationStyle: Motion.menu,
+      items: [
+        for (final (v, label) in [('auto', 'Best available'), for (final s in lyricSources) (s, s)])
+          item(v, (_forced ?? 'auto') == v ? Icon(Icons.check_rounded, size: 16, color: K.accent) : null, label),
+        if (widget.phone && canFixMatch(context, widget.song)) ...[
+          const PopupMenuDivider(),
+          item('fix', Icon(Icons.tune_rounded, size: 16, color: K.text2), 'Fix the match…'),
+        ],
+      ],
+    );
+    if (v == null || !mounted) return;
+    if (v == 'fix') return NowPlayingScope.read(context).setFixing(true);
+    _force(v == 'auto' ? null : v);
+  }
 }
+
+/// Fix the match on a computer: it slides left out from beside the lyrics
+/// over the art, and the rest of the column dims, darkest at its edge.
+/// A click on the dimmed part closes it.
+class _FixDrawer extends StatelessWidget {
+  const _FixDrawer({required this.np, required this.song, required this.bleed});
+  final NowPlaying np;
+  final Song song;
+
+  /// The page padding round the column: the dim reaches the window's edge.
+  final EdgeInsets bleed;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: np.fixing ? 1 : 0),
+    duration: Motion.slow,
+    curve: Curves.easeOutCubic,
+    builder: (context, t, _) => t == 0
+        ? const SizedBox.shrink()
+        : LayoutBuilder(
+            builder: (context, c) {
+              final w = min(c.maxWidth, (c.maxWidth * 0.75).clamp(360.0, 460.0));
+              // Darkest behind the panel, easing to a light grey at the window's edge.
+              final edge = w / (c.maxWidth + bleed.left);
+              return Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: -bleed.left,
+                    top: -bleed.top,
+                    right: 0,
+                    bottom: -bleed.bottom,
+                    child: GestureDetector(
+                      onTap: () => np.setFixing(false),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.5 * t),
+                              Colors.black.withValues(alpha: 0.45 * t),
+                              Colors.black.withValues(alpha: 0.15 * t),
+                            ],
+                            stops: [0, edge, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    right: 0,
+                    width: w,
+                    child: Opacity(
+                      opacity: t,
+                      child: Transform.translate(
+                        offset: Offset(calm(context) ? 0 : (1 - t) * 48, 0),
+                        child: _FixMatch(
+                          key: ValueKey(song.id),
+                          song: song,
+                          settings: PlayerScope.read(context).settings,
+                          onClose: () => np.setFixing(false),
+                          tall: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+  );
+}
+
+/// Whether Fix the match is offered for [song]: a real song, signed in.
+bool canFixMatch(BuildContext context, Song song) => !song.live && !LibraryScope.read(context).demo && LibraryScope.read(context).lyrics != null;
 
 /// "Fix the match": pick the right SpicyLyrics track for this song and nudge
 /// its timing, kept per account (core/spicy_lyrics.dart SpicyOverride). Sits
 /// over the lyrics rather than in a dialog, so a nudge shows on them live.
-/// Searching needs the person's own SpicyLyrics key; a pasted Spotify link
-/// works without one.
+/// Searching uses the person's own SpicyLyrics key, else Cascade Server's
+/// (its 'spicy-search' capability); a pasted Spotify link works with neither.
+/// A pick or a clear changes the song's override, and LyricsPanel asks again.
 class _FixMatch extends StatefulWidget {
-  const _FixMatch({required this.song, required this.settings, required this.onPinned, required this.onClose});
+  const _FixMatch({super.key, required this.song, required this.settings, required this.onClose, this.tall = false});
   final Song song;
   final Settings settings;
-  final VoidCallback onPinned, onClose;
+  final VoidCallback onClose;
+
+  /// In the drawer over the art: the results take the height.
+  final bool tall;
 
   @override
   State<_FixMatch> createState() => _FixMatchState();
@@ -1118,7 +1233,9 @@ class _FixMatchState extends State<_FixMatch> {
   final _focus = FocusNode();
   String? _key, _message;
   List<SpicyTrack> _results = const [];
-  bool _busy = false;
+  bool _busy = false, _server = false;
+
+  bool get _canSearch => _key != null || _server;
 
   SpicyOverride? get _fix => widget.settings.spicyOverrides[widget.song.id];
 
@@ -1127,11 +1244,12 @@ class _FixMatchState extends State<_FixMatch> {
     super.initState();
     _focus.requestFocus();
     () async {
-      _key = await LibraryScope.read(context).accounts?.tokens.read(spicyKeySlot);
+      final lib = LibraryScope.read(context);
+      _key = await lib.accounts?.tokens.read(spicyKeySlot);
+      _server = _key == null && ((await lib.lyrics?.plugin())?.caps.contains('spicy-search') ?? false);
       if (!mounted) return;
-      if (_key == null) return setState(() => _message = 'Paste a Spotify song link, or save your SpicyLyrics key in Settings to search.');
-      final s = widget.song;
-      _search(spicySearchUrl(title: s.title, artist: s.searchArtist, album: s.album, seconds: s.seconds.toDouble()));
+      if (!_canSearch) return setState(() => _message = 'Paste a Spotify song link, or save your SpicyLyrics key in Settings to search.');
+      _search();
     }();
   }
 
@@ -1142,12 +1260,19 @@ class _FixMatchState extends State<_FixMatch> {
     super.dispose();
   }
 
-  Future<void> _search(Uri url) async {
+  /// By the song's own tags, or by free text [q].
+  Future<void> _search({String? q}) async {
     final f = LibraryScope.read(context).lyrics;
-    if (f == null || _key == null) return;
+    if (f == null || !_canSearch) return;
+    final s = widget.song;
     setState(() => _busy = true);
     try {
-      final r = await f.searchSpicy(url, _key!);
+      final r = _key != null
+          ? await f.searchSpicy(
+              q == null ? spicySearchUrl(title: s.title, artist: s.searchArtist, album: s.album, seconds: s.seconds.toDouble()) : spicySearchUrl(q: q),
+              _key!,
+            )
+          : await f.searchSpicyOnServer(s.id, q: q);
       if (!mounted) return;
       setState(() {
         _results = r;
@@ -1163,13 +1288,12 @@ class _FixMatchState extends State<_FixMatch> {
   void _submit(String text) {
     final id = parseSpotifyTrackId(text);
     if (id != null) return _pin(id);
-    if (_key == null) return setState(() => _message = 'That is not a Spotify song link. Copy one from Share, Copy Song Link.');
-    if (text.trim().isNotEmpty) _search(spicySearchUrl(q: text));
+    if (!_canSearch) return setState(() => _message = 'That is not a Spotify song link. Copy one from Share, Copy Song Link.');
+    if (text.trim().isNotEmpty) _search(q: text);
   }
 
   void _pin(String? id) {
     widget.settings.setSpicyOverride(widget.song.id, spicyId: id, offsetMs: _fix?.offsetMs ?? 0);
-    widget.onPinned();
     setState(() {});
   }
 
@@ -1179,11 +1303,16 @@ class _FixMatchState extends State<_FixMatch> {
   }
 
   void _clear() {
-    final pinned = _fix?.spicyId != null;
     widget.settings.setSpicyOverride(widget.song.id);
-    if (pinned) widget.onPinned();
     setState(() {});
   }
+
+  /// The results: the drawer's height, or up to 180 px over the lyrics.
+  Widget _sized(Widget list) => widget.tall
+      ? Expanded(
+          child: Padding(padding: const EdgeInsets.only(top: 8), child: list),
+        )
+      : ConstrainedBox(constraints: const BoxConstraints(maxHeight: 180), child: list);
 
   static String _length(double? s) => s == null ? '' : '${s ~/ 60}:${(s.round() % 60).toString().padLeft(2, '0')}';
 
@@ -1195,16 +1324,20 @@ class _FixMatchState extends State<_FixMatch> {
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): widget.onClose},
       child: FocusTraversalGroup(
         child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: K.surface.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(14)),
+          margin: widget.tall ? null : const EdgeInsets.only(bottom: 10),
+          padding: EdgeInsets.all(widget.tall ? 18 : 12),
+          decoration: BoxDecoration(
+            color: K.surface.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(widget.tall ? 18 : 14),
+            boxShadow: widget.tall ? const [BoxShadow(color: Color(0x59000000), blurRadius: 32, offset: Offset(0, 12))] : null,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
                   Expanded(
-                    child: Text('Fix the match', style: ts(13, w: FontWeight.w600)),
+                    child: Text('Fix the match', style: ts(widget.tall ? 15 : 13, w: FontWeight.w600)),
                   ),
                   IconBtn(Icons.close_rounded, 'Close', widget.onClose, size: 16),
                 ],
@@ -1220,7 +1353,7 @@ class _FixMatchState extends State<_FixMatch> {
                   isDense: true,
                   filled: true,
                   fillColor: K.surface2,
-                  labelText: _key == null ? 'Spotify song link' : 'Search SpicyLyrics or paste a Spotify link',
+                  labelText: _canSearch ? 'Search SpicyLyrics or paste a Spotify link' : 'Spotify song link',
                   labelStyle: ts(12, c: K.text3),
                   suffixIcon: _busy
                       ? const Padding(
@@ -1235,11 +1368,12 @@ class _FixMatchState extends State<_FixMatch> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(m, style: ts(12, c: K.text2)),
                 ),
-              if (_results.isNotEmpty)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 180),
-                  child: ListView(
-                    shrinkWrap: true,
+              if (_results.isEmpty && widget.tall)
+                const Spacer()
+              else if (_results.isNotEmpty)
+                _sized(
+                  ListView(
+                    shrinkWrap: !widget.tall,
                     children: [
                       for (final t in _results)
                         ListTile(

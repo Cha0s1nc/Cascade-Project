@@ -54,6 +54,16 @@ public class SpicyIdsTests
         => Assert.Equal(expected, SpicyIds.NormalizeIsrc(input));
 
     [Fact]
+    public void FreeTextQueryIsTrimmedEscapedAndClamped()
+    {
+        Assert.Equal("q=creep%20radiohead", SpicyIds.FreeTextQuery("  creep radiohead "));
+        Assert.Equal(string.Empty, SpicyIds.FreeTextQuery("   "));
+        Assert.Equal(string.Empty, SpicyIds.FreeTextQuery(null));
+        Assert.Equal("q=A%20%26%20B", SpicyIds.FreeTextQuery("A & B"));
+        Assert.Equal(200 + "q=".Length, SpicyIds.FreeTextQuery(new string('a', 300)).Length);
+    }
+
+    [Fact]
     public void SearchQuerySendsWhatItHas()
     {
         Assert.Equal(

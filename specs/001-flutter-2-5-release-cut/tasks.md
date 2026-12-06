@@ -205,7 +205,7 @@ description: "Task list for the Flutter 2.5 release cut"
 
 **Purpose**: the see-it-run pass, docs, and removing the temporary switch.
 
-- [ ] T067 [P] See the lyrics editor open and save from the source menu on Windows, Linux and the Mac; update PARITY.md's Lyrics editor line
+- [ ] T067 [P] See the lyrics editor open and save from the Now Playing top bar on Windows, Linux and the Mac; update PARITY.md's Lyrics editor line
 - [ ] T068 [P] See Discord Rich Presence show the song on Windows, Linux and the Mac; update PARITY.md's Discord line
 - [ ] T069 Compare Flutter's shortcuts (`flutter/lib/ui/pages/common.dart` list near line 742) against Electron's full list in `desktop/renderer.js`; add what is missing, Command on the Mac; update PARITY.md's Keyboard shortcuts line
 - [ ] T070 [P] Keyboard and screen reader pass over every new control (override dialog, presets, font picker, key entry, translate bar, disabled gated actions) on Windows with Narrator and the Mac with VoiceOver

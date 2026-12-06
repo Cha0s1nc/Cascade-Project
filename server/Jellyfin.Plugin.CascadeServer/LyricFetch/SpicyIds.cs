@@ -56,6 +56,17 @@ public static partial class SpicyIds
     }
 
     /// <summary>
+    /// Free text for <c>GET /v1/tracks/search?q=</c>, for a person searching by hand: trimmed,
+    /// clamped to the 200 the spec allows, escaped. Empty when there is nothing to search.
+    /// </summary>
+    public static string FreeTextQuery(string? text)
+    {
+        var t = text?.Trim() ?? string.Empty;
+        if (t.Length > MaxFieldLength) t = t[..MaxFieldLength];
+        return t.Length == 0 ? string.Empty : $"q={Uri.EscapeDataString(t)}";
+    }
+
+    /// <summary>
     /// The query for a search. <c>artist</c> and <c>album</c> are left out when empty, since
     /// the spec gives them a minimum length of one and refuses a blank with a 400, and the
     /// duration is formatted invariantly so a comma-decimal host does not send "238,64".

@@ -276,7 +276,7 @@ public class LyricsFetcher
     }
 
     /// <summary>The file's length in seconds, or <c>null</c> when Jellyfin does not know it.</summary>
-    private static double? DurationSec(Audio item)
+    internal static double? DurationSec(Audio item)
         => item.RunTimeTicks is > 0 ? TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds : null;
 
     /// <summary>Slack for rounding and trailing silence, as in Cascade's spicyFitsTrack.</summary>

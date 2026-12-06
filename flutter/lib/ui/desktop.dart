@@ -14,6 +14,7 @@ import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/platform/touch_bar.dart';
+import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/now_playing.dart';
 import 'package:cascade/ui/pages/pages.dart';
 import 'package:cascade/ui/panels.dart';
@@ -391,6 +392,8 @@ class _DesktopShellState extends State<DesktopShell> {
                           IconBtn(Icons.phonelink_lock_rounded, 'Approve a device (Quick Connect)', () => showQuickConnectApprove(context)),
                           const SizedBox(width: 4),
                         ],
+                        // Now Playing's spare top right: the lyrics' own fixes, out of the source menu.
+                        if (full && _np.editing == null) ..._lyricsButtons(context),
                         // Kept in every layout: Now Playing has no brush of its own.
                         IconBtn(
                           Icons.brush_outlined,
@@ -411,6 +414,27 @@ class _DesktopShellState extends State<DesktopShell> {
         ),
       ),
     );
+  }
+
+  /// Fix the match (beside the lyrics, so not in Focus) and Edit lyrics.
+  List<Widget> _lyricsButtons(BuildContext context) {
+    final p = PlayerScope.read(context), song = p.song;
+    if (song == null) return const [];
+    return [
+      if (p.settings.nowPlayingLayout != 'focus' && canFixMatch(context, song)) ...[
+        IconBtn(
+          Icons.tune_rounded,
+          _np.fixing ? 'Close Fix the match' : 'Fix the match',
+          () => _np.setFixing(!_np.fixing),
+          color: _np.fixing ? K.accent : K.text2,
+        ),
+        const SizedBox(width: 4),
+      ],
+      if (!song.live && canEditLyrics(context)) ...[
+        IconBtn(Icons.edit_note_rounded, 'Edit lyrics', () => openLyricsEditor(context, song)),
+        const SizedBox(width: 4),
+      ],
+    ];
   }
 
   /// Search as the desktop's: centered on Home when there is room; elsewhere
