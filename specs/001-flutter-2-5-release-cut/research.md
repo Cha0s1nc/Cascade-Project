@@ -50,6 +50,7 @@ Decisions behind the plan. The first nine come from the 2026-12-03 interview; th
 - **Rationale**: Flutter has no WASM runtime. Windows and Linux have no built-in on-device translator. Apple Translation covers all five bergamot languages and 14 more on the Mac, already verified offline (memory note apple-translation-multilingual-model). The FFI surface stays small (contracts/bergamot-ffi.md).
 - **Alternatives considered**: moving translation after 2.5 (offered, declined); a hidden webview (desktop_webview_window has no headless mode); ML Kit (Android only, Android isn't in 2.5).
 - **Risks**: bergamot's CMake build pulls marian and intgemm (x86 SIMD). Windows needs MSVC and the Linux tarball needs the library beside the binary. ARM needs the ruy backend. Start here, since it is the item most likely to slip.
+- **Outcome, 2026-12-05**: the macOS arm64 build is clean (9.5 MB, system libraries only, Accelerate for the float math), and translated the Japanese model on this Mac, so every Mac gets Cascade's models; on 26 and newer Apple Translation is still preferred unless the person picks Cascade's model. The pinned tree (no tag past v0.4.5, so commit 9271618, main of May 2024, which carries 0.4.9) needed two one-line fixes for current compilers, applied by the CMakeLists. On x86 the build uses ruy instead of a BLAS, so no MKL, and targets x86-64-v2. Linux x64 was built on rogserver; Windows is first built by CI.
 
 ## 9. Client certificates
 

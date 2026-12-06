@@ -15,14 +15,17 @@ import 'package:flutter/services.dart';
 import 'package:cascade/core/album_colors.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/lyrics.dart';
+import 'package:cascade/core/lyric_translation.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/core/translation_models.dart' show modelBytes;
 import 'package:cascade/core/tuning_defaults.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/engine/player.dart';
+import 'package:cascade/engine/translator.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/lyrics_view.dart';
 import 'package:cascade/ui/pages/common.dart';
@@ -1027,7 +1030,19 @@ class _LyricsPanelState extends State<LyricsPanel> {
               duration: Motion.long,
               child: Align(
                 alignment: widget.center ? Alignment.center : Alignment.centerLeft,
-                child: Padding(padding: const EdgeInsets.only(bottom: 8), child: _sourcePill(context, l)),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  // Rebuilt as a translation moves along (the pill's label).
+                  child: ListenableBuilder(
+                    listenable: lyricTranslator ?? Listenable.merge(const []),
+                    builder: (context, _) => Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: widget.center ? WrapAlignment.center : WrapAlignment.start,
+                      children: [_sourcePill(context, l), ?_translatePill(l)],
+                    ),
+                  ),
+                ),
               ),
             ),
           // A computer's opens over the art instead (_FixDrawer).
@@ -1093,6 +1108,80 @@ class _LyricsPanelState extends State<LyricsPanel> {
       ),
     ),
   );
+
+  /// Translate, for a sheet something here can translate (the desktop's
+  /// Translate button): Show original while on, the progress while busy, and
+  /// Install X… while the sheet waits on a language in macOS.
+  Widget? _translatePill(Lyrics? l) {
+    final t = lyricTranslator;
+    if (t == null || l == null || l.lines.isEmpty || t.languageFor([for (final x in l.lines) x.text]) == null) return null;
+    final on = t.settings.lyricsTranslateOn;
+    final label = t.status.isNotEmpty
+        ? t.status
+        : t.pendingInstall != null
+        ? 'Install ${translationLanguageName(t.pendingInstall!)}…'
+        : on
+        ? 'Show original'
+        : 'Translate';
+    return Hover(
+      radius: 99,
+      label: on ? 'Show original' : 'Translate lyrics',
+      onTap: () async {
+        if (on && t.pendingInstall != null) return _installPrompt(t, t.pendingInstall!);
+        await t.toggle();
+        // Only a press asks to install; a song change never opens a dialog.
+        if (t.pendingInstall case final key? when mounted && t.settings.lyricsTranslateOn) _installPrompt(t, key);
+      },
+      builder: (_, hover) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: on ? K.accent.withValues(alpha: hover ? 0.32 : 0.22) : K.surface.withValues(alpha: hover ? 0.95 : 0.8),
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.translate_rounded, size: 14, color: hover || on ? K.text : K.text2),
+            const SizedBox(width: 6),
+            Text(label, style: ts(12, c: hover || on ? K.text : K.text2)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The desktop's install prompt: Apple Translation can take this language
+  /// once macOS has it; or Cascade's own model, where there is one.
+  Future<void> _installPrompt(LyricTranslator t, String key) async {
+    final name = translationLanguageName(key);
+    final model = t.mozillaAvailable ? t.models.manifest.models[key] : null;
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: K.panel,
+        title: Text('Install $name in macOS?', style: Txt.section()),
+        content: SizedBox(
+          width: 400,
+          child: Text(
+            'Apple Translation is recommended: it is more accurate, runs on this Mac, and downloads nothing through Cascade. '
+            '$name just needs to be installed in macOS first.\n\n'
+            'In System Settings, click Translation Languages in Language & Region and download it, then press Translate again.'
+            '${model != null ? " Or use Cascade's own model for it, which downloads now." : ''}',
+            style: ts(13, c: K.text2, h: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          if (model != null)
+            TextButton(onPressed: () => Navigator.pop(ctx, 'mozilla'), child: Text("Use Cascade's model (${(modelBytes(model) / 1e6).round()} MB)")),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'open'), child: const Text('Open System Settings')),
+        ],
+      ),
+    );
+    if (v == 'mozilla') return t.chooseMozilla(key);
+    if (v == 'open') t.apple?.openSettings().ignore();
+    t.dismissInstall();
+  }
 
   Future<void> _sourceMenu(BuildContext pill) async {
     final box = pill.findRenderObject()! as RenderBox;

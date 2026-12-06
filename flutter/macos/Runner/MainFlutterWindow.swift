@@ -3,6 +3,7 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var cascadeTouchBar: CascadeTouchBar?
+  private var translation: CascadeTranslation?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -12,6 +13,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     cascadeTouchBar = CascadeTouchBar(messenger: flutterViewController.engine.binaryMessenger, window: self)
+    translation = CascadeTranslation(messenger: flutterViewController.engine.binaryMessenger)
 
     // Cascade draws its own top bar (window_manager hides the title, see title_bar.dart). An empty
     // unified toolbar makes the title band about as tall as that 48 pt bar, so the traffic lights

@@ -127,6 +127,35 @@ class Settings extends ChangeNotifier {
     _changed(_p?.setBool('serverOnlyMode', on));
   }
 
+  /// Lyric translation exists at all (default on); off hides Translate and
+  /// downloads nothing. Separate from [lyricsTranslateOn], whether
+  /// translations are showing right now (default off).
+  late bool lyricsTranslationEnabled = _p?.getBool('lyricsTranslationEnabled') ?? true;
+  void setLyricsTranslationEnabled(bool on) {
+    lyricsTranslationEnabled = on; // before _p?., which skips its arguments without a store
+    _changed(_p?.setBool('lyricsTranslationEnabled', on));
+  }
+
+  late bool lyricsTranslateOn = _p?.getBool('lyricsTranslateOn') ?? false;
+  void setLyricsTranslateOn(bool on) {
+    lyricsTranslateOn = on;
+    _changed(_p?.setBool('lyricsTranslateOn', on));
+  }
+
+  /// Apple Translation on a Mac that has it (default on), and the languages
+  /// the person chose Cascade's model for instead of installing them in macOS.
+  late bool appleTranslationEnabled = _p?.getBool('appleTranslationEnabled') ?? true;
+  void setAppleTranslationEnabled(bool on) {
+    appleTranslationEnabled = on;
+    _changed(_p?.setBool('appleTranslationEnabled', on));
+  }
+
+  late Set<String> appleMozillaChosen = {...?_p?.getStringList('appleTranslationMozillaChosen')};
+  void setAppleMozillaChosen(Set<String> keys) {
+    appleMozillaChosen = {...keys};
+    _changed(_p?.setStringList('appleTranslationMozillaChosen', [...keys]));
+  }
+
   /// Discord Rich Presence (desktop's discordRpcEnabled), off by default as there.
   late bool discordRpc = _p?.getBool('discordRpcEnabled') ?? false;
   void setDiscordRpc(bool on) => _changed(_p?.setBool('discordRpcEnabled', discordRpc = on));

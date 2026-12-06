@@ -11,8 +11,10 @@ The only native surface 2.5 adds on Windows and Linux (and macOS arm64 if that b
 ## C functions
 
 ```c
-// Load one language's model from a verified folder. Returns a handle or NULL.
-void *ct_load(const char *model_dir, const char *config_yaml);
+// Load one language's model. config_yaml is its bergamot config with absolute
+// paths into the verified folder (bergamotConfig in translation_models.dart).
+// Returns a handle or NULL.
+void *ct_load(const char *config_yaml);
 
 // Translate a batch of lines into English. Lines in and out are UTF-8 and
 // newline-free; returns a malloc'd array of `count` strings or NULL on failure.
@@ -28,7 +30,8 @@ void ct_unload(void *handle);
 ## Dart side
 
 - `lib/engine/translator.dart` binds these four with dart:ffi and runs `ct_translate` on a background isolate so the UI never waits on it.
-- `lib/core/lyric_translation.dart` decides what to translate (ported from `lyric-translation.ts` and `translation-models.ts`, language detection from the existing `core/language.dart`), uses the cache, and calls the engine. Its tests use a fake engine; only the quickstart exercises the real library.
+- `lib/core/lyric_translation.dart` decides what to translate (ported from `lyric-translation.ts` and `translation-models.ts`). `LyricTranslator` in `lib/engine/translator.dart` picks the engine, downloads the model, uses the cache and asks line by line from the playhead (the desktop's `ensureLyricsTranslation` and `translateLines`). Its tests use a fake engine; one more test runs the real library when `CASCADE_TRANSLATE_LIB` and `CASCADE_TRANSLATE_MODELS` point at a build and a downloaded model.
+- One line per `ct_translate` call, as the desktop does, so one line's context never bleeds into the next.
 
 ## Mac
 

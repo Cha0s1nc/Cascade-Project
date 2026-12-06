@@ -28,6 +28,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:cascade/core/lyric_clock.dart';
 import 'package:cascade/core/lyric_style.dart';
 import 'package:cascade/core/lyrics.dart';
+import 'package:cascade/engine/translator.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/tuning_defaults.dart';
 import 'package:cascade/engine/player.dart';
@@ -158,6 +159,34 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
     _keys = [for (final _ in widget.lyrics.lines) GlobalKey()];
     _breaks = interludes(widget.lyrics.lines);
     _ticker = createTicker(_tick)..start();
+    lyricTranslator?.addListener(_translated);
+    _showSheet();
+  }
+
+  /// Hands the sheet to the translator, which translates it if translations
+  /// are on, from the line being sung.
+  void _showSheet() {
+    final lines = widget.lyrics.lines;
+    lyricTranslator?.show(lines, [for (final l in lines) l.text], () => max(0, _active)).ignore();
+  }
+
+  void _translated() {
+    if (mounted) setState(() {});
+  }
+
+  /// The English under line [i], if any (lyricTranslator.under).
+  Widget? _under(int i, LyricLine line, double fs, TextAlign align) {
+    final english = lyricTranslator?.under(widget.lyrics.lines, i, line.text);
+    if (english == null) return null;
+    // The desktop's .ov-lyric-trans: about half the line, medium, 72%.
+    return Padding(
+      padding: EdgeInsets.only(top: 0.2 * fs),
+      child: Text(
+        english,
+        textAlign: align,
+        style: lyricFont((fs * 0.5).clamp(14.0, 22.0), weight: FontWeight.w500, color: K.text.withValues(alpha: 0.72)),
+      ),
+    );
   }
 
   @override
@@ -171,11 +200,13 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
       _active = _first = -1;
       _scan = 0;
       _placed = false;
+      _showSheet();
     }
   }
 
   @override
   void dispose() {
+    lyricTranslator?.removeListener(_translated);
     _ticker.dispose();
     _browseEnd?.cancel();
     _y.dispose();
@@ -465,14 +496,18 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
     Widget text = line.words?.isNotEmpty ?? false
         ? _Karaoke(words: line.words!, style: style, align: wrap, active: active, now: _now, st: st, emphasis: emphasis, onWord: (w) => _seekTo(w.start))
         : Text(line.text, textAlign: line.opposite ? TextAlign.right : (widget.center ? TextAlign.center : TextAlign.left), style: style);
+    final cross = line.opposite
+        ? CrossAxisAlignment.end
+        : widget.center
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start;
+    if (_under(i, line, fs, line.opposite ? TextAlign.right : (widget.center ? TextAlign.center : TextAlign.left)) case final english?) {
+      text = Column(crossAxisAlignment: cross, children: [text, english]);
+    }
     if (line.background?.isNotEmpty ?? false) {
       final bg = lyricFont(fs * _s(st, 'backgroundVocalSize', 0.64), weight: lyricWeight(st, less: 2), st: st);
       text = Column(
-        crossAxisAlignment: line.opposite
-            ? CrossAxisAlignment.end
-            : widget.center
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
+        crossAxisAlignment: cross,
         children: [
           text,
           // Background vocals open under the line only while it is current,
@@ -550,15 +585,21 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
       child: Column(
         crossAxisAlignment: widget.center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
-          for (final line in widget.lyrics.lines)
+          for (final (i, line) in widget.lyrics.lines.indexed)
             Padding(
               padding: EdgeInsets.symmetric(vertical: _s(_st, 'lineGap', 8) / 2),
               child: Opacity(
                 opacity: 0.92,
-                child: Text(
-                  line.text,
-                  textAlign: widget.center ? TextAlign.center : TextAlign.left,
-                  style: lyricFont(fs, st: _st),
+                child: Column(
+                  crossAxisAlignment: widget.center ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      line.text,
+                      textAlign: widget.center ? TextAlign.center : TextAlign.left,
+                      style: lyricFont(fs, st: _st),
+                    ),
+                    ?_under(i, line, fs, widget.center ? TextAlign.center : TextAlign.left),
+                  ],
                 ),
               ),
             ),
@@ -594,7 +635,6 @@ class _Dots extends StatelessWidget {
 
   // Opening and folding take 0.4 s at each end of the break.
   static const _edge = 4000000;
-
 
   @override
   Widget build(BuildContext context) {

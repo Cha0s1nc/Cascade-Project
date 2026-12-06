@@ -137,15 +137,15 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Implementation for User Story 5
 
-- [ ] T040 [US5] Create `flutter/native/bergamot/` with a CMake build of bergamot-translator 0.4.9 and the four-function C wrapper from contracts/bergamot-ffi.md (`ct_load`, `ct_translate`, `ct_free_result`, `ct_unload`); build it locally on mintvm first
+- [X] T040 [US5] Create `flutter/native/bergamot/` with a CMake build of bergamot-translator 0.4.9 and the four-function C wrapper from contracts/bergamot-ffi.md (`ct_load`, `ct_translate`, `ct_free_result`, `ct_unload`); build it locally on mintvm first (done 2026-12-05 on this Mac and on rogserver for Linux x64, since mintvm is offline; pinned to commit 9271618, main of May 2024, which carries 0.4.9)
 - [ ] T041 [US5] Build the library in CI for Windows x64 and Linux x64 in `.github/workflows/flutter.yml` and bundle it: next to the exe in the Inno Setup package (`flutter/packaging/windows/cascade.iss`) and in the tarball's `lib/` (`flutter/packaging/linux/package.sh`)
-- [ ] T042 [US5] Try a macOS arm64 build (ruy backend) in the same job; if it is clean, bundle `libcascade_translate.dylib` in the app's Frameworks, otherwise record in research.md decision 8 that Macs below 26 have no Translate in 2.5
+- [X] T042 [US5] Try a macOS arm64 build (ruy backend) in the same job; if it is clean, bundle `libcascade_translate.dylib` in the app's Frameworks, otherwise record in research.md decision 8 that Macs below 26 have no Translate in 2.5 (clean: the dylib goes in Frameworks, research.md decision 8)
 - [X] T043 [P] [US5] Port `desktop/src/core/translation-models.ts` and `lyric-translation.ts` to new `flutter/lib/core/lyric_translation.dart` (language detection through the existing `flutter/lib/core/language.dart`; manifest and SHA-256 pins from Electron's `translation-models.json`; downloads per data-model.md Translation model into `<app data>/translation-models/`)
 - [X] T044 [P] [US5] Port `desktop/src/core/translation-cache.ts` to new `flutter/lib/core/translation_cache.dart` (data-model.md Translation cache)
-- [ ] T045 [US5] New `flutter/lib/engine/translator.dart`: dart:ffi bindings to the four functions, loaded lazily, `ct_translate` on a background isolate; a failed load hides Translate and logs
-- [ ] T046 [US5] Apple Translation on the Mac: a method channel `translate(lines, from)` in a new `flutter/macos/Runner/Translation.swift` registered from `flutter/macos/Runner/MainFlutterWindow.swift`, ported from `apple/CascadeKit/Sources/CascadeKit/Translation.swift`; macOS 26+ only; preferred over bergamot on the Mac unless `appleTranslationMozillaChosen`
-- [ ] T047 [US5] Translate bar and translations under each line in `flutter/lib/ui/lyrics_view.dart`, keyed by `lyricsTranslateOn`
-- [ ] T048 [US5] Settings, Lyrics: `lyricsTranslationEnabled`, the Apple switches on the Mac, and each Mozilla model's status with Download and Remove, in `flutter/lib/ui/settings_panel.dart` (keys per contracts/settings-keys.md)
+- [X] T045 [US5] New `flutter/lib/engine/translator.dart`: dart:ffi bindings to the four functions, loaded lazily, `ct_translate` on a background isolate; a failed load hides Translate and logs
+- [X] T046 [US5] Apple Translation on the Mac: a method channel `translate(lines, from)` in a new `flutter/macos/Runner/Translation.swift` registered from `flutter/macos/Runner/MainFlutterWindow.swift`, ported from `apple/CascadeKit/Sources/CascadeKit/Translation.swift`; macOS 26+ only; preferred over bergamot on the Mac unless `appleTranslationMozillaChosen`
+- [X] T047 [US5] Translate bar and translations under each line in `flutter/lib/ui/lyrics_view.dart`, keyed by `lyricsTranslateOn`
+- [X] T048 [US5] Settings, Lyrics: `lyricsTranslationEnabled`, the Apple switches on the Mac, and each Mozilla model's status with Download and Remove, in `flutter/lib/ui/settings_panel.dart` (keys per contracts/settings-keys.md)
 - [ ] T049 [US5] Run quickstart.md "Translation" on winvm, mintvm and this Mac, network off for step 2; update PARITY.md's Translation line
 
 **Checkpoint**: translation works on every 2.5 platform, or the Mac gap below 26 is written down.

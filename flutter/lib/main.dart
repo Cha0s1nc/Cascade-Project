@@ -22,6 +22,8 @@ import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/list_cache.dart';
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/core/translation_cache.dart';
+import 'package:cascade/core/translation_models.dart';
 import 'package:cascade/core/updater.dart';
 import 'package:cascade/platform/discord.dart';
 import 'package:cascade/platform/media_controls.dart';
@@ -30,6 +32,7 @@ import 'package:cascade/platform/waterfall.dart';
 import 'package:cascade/ui/panels.dart';
 import 'package:cascade/ui/phone.dart';
 import 'package:cascade/engine/player.dart';
+import 'package:cascade/engine/translator.dart';
 import 'package:cascade/ui/sign_in.dart';
 import 'package:cascade/ui/update_dialog.dart';
 import 'package:cascade/ui/lyrics_view.dart';
@@ -65,7 +68,21 @@ Future<void> main(List<String> args) async {
   final session = await accounts.load();
   final downloads = Downloads()..folder = accounts.active?.downloads ?? 'downloads';
   await downloads.load();
-  final cacheDir = Directory('${(await getApplicationSupportDirectory()).path}/cache');
+  final support = (await getApplicationSupportDirectory()).path;
+  final cacheDir = Directory('$support/cache');
+  final models = TranslationModels(
+    Directory('$support/translation-models'),
+    TranslationManifest.parse(await rootBundle.loadString('assets/translation-models.json')),
+  );
+  final bergamot = Bergamot(models);
+  lyricTranslator = LyricTranslator(
+    settings: player.settings,
+    models: models,
+    cache: TranslationCache(File('$support/translation-cache.json')),
+    mozilla: bergamot,
+    apple: Platform.isMacOS ? AppleTranslation() : null,
+    libraryLoads: () => bergamot.available,
+  )..refreshApple().ignore();
   player.localFile = (s) => downloads.fileOf(s.id);
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) DiscordPresence(player, player.settings);
   runApp(CascadeApp(player: player, session: session, accounts: accounts, downloads: downloads, cacheDir: cacheDir));

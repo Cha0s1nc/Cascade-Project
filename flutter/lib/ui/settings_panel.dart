@@ -17,12 +17,15 @@ import 'package:cascade/core/electron_import.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/log.dart';
+import 'package:cascade/core/lyric_translation.dart';
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/switch_back.dart';
+import 'package:cascade/core/translation_models.dart';
 import 'package:cascade/core/updater.dart';
 import 'package:cascade/engine/player.dart';
+import 'package:cascade/engine/translator.dart';
 import 'package:cascade/platform/waterfall.dart' show waterfallDefaultRelay;
 import 'package:cascade/ui/audio_calibration.dart';
 import 'package:cascade/ui/controls.dart';
@@ -317,7 +320,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     ];
   }
 
-  List<Widget> _lyrics(BuildContext context) => const [_StyleGroup(lyrics: true)];
+  List<Widget> _lyrics(BuildContext context) => [const _StyleGroup(lyrics: true), if (lyricTranslator case final t?) _TranslationGroup(t)];
 
   /// Everything that reaches outside Cascade and Jellyfin: Discord, Spicy
   /// Lyrics (through Cascade Server) and Waterfall's relay, as the desktop app
@@ -349,11 +352,18 @@ class _SettingsPanelState extends State<SettingsPanel> {
     return [
       if (lib.demo || accounts == null)
         SettingsGroup('Account', [
-          SettingRow(lib.demo ? 'You are looking at the demo' : 'Signed in as ${lib.jf?.userName ?? '?'}', subtitle: lib.demo ? null : lib.jf?.server,
-            trailing: Pill(lib.demo ? 'Leave the demo' : 'Sign out', primary: false, danger: !lib.demo, onTap: () async {
-              await p.stop();
-              await lib.signOut();
-            }),
+          SettingRow(
+            lib.demo ? 'You are looking at the demo' : 'Signed in as ${lib.jf?.userName ?? '?'}',
+            subtitle: lib.demo ? null : lib.jf?.server,
+            trailing: Pill(
+              lib.demo ? 'Leave the demo' : 'Sign out',
+              primary: false,
+              danger: !lib.demo,
+              onTap: () async {
+                await p.stop();
+                await lib.signOut();
+              },
+            ),
           ),
         ])
       else
@@ -403,7 +413,11 @@ class _SettingsPanelState extends State<SettingsPanel> {
     ]),
     if (updateKind != null)
       SettingsGroup('Updates', [
-        SettingRow('Check for updates', subtitle: 'Cascade also looks once a day on its own', trailing: _Btn('Check now', () => maybeOfferUpdate(context, s, manual: true))),
+        SettingRow(
+          'Check for updates',
+          subtitle: 'Cascade also looks once a day on its own',
+          trailing: _Btn('Check now', () => maybeOfferUpdate(context, s, manual: true)),
+        ),
         ToggleRow('Beta updates', s.betaUpdates, s.setBetaUpdates, subtitle: 'Offer test versions before they are released'),
         if (canSwitchBack)
           SettingRow(
@@ -498,6 +512,102 @@ Future<void> _runBenchmark(BuildContext context) async {
   );
 }
 
+/// Lyric translation: the switch, Apple Translation on a Mac that has it,
+/// and each of Cascade's models with Download and Remove (the desktop's rows).
+class _TranslationGroup extends StatelessWidget {
+  const _TranslationGroup(this.t);
+  final LyricTranslator t;
+
+  static String _mb(int bytes) => '${(bytes / 1e6).round()} MB';
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: t.apple?.supported ?? Future.value(false),
+    builder: (context, snap) => ListenableBuilder(
+      listenable: Listenable.merge([t, t.models, t.settings]),
+      builder: (context, _) {
+        final s = t.settings, on = s.lyricsTranslationEnabled, apple = snap.data ?? false, models = t.mozillaAvailable;
+        return SettingsGroup('Translation', [
+          ToggleRow(
+            'Lyric translation',
+            on,
+            t.setEnabled,
+            subtitle: models
+                ? "Translates Japanese, Korean, Chinese and Spanish lyrics into English on this computer. Each language's model (about 35-70 MB, from Mozilla's Firefox Translations) downloads the first time it's needed, from Cascade's GitHub or Mozilla's servers. Your lyrics never leave your computer."
+                : 'Translates lyrics into English on this Mac with the translation built into macOS. Your lyrics never leave your computer.',
+          ),
+          if (apple) ...[
+            ToggleRow(
+              'Use Apple Translation',
+              s.appleTranslationEnabled,
+              on ? t.setAppleEnabled : null,
+              subtitle:
+                  "Recommended on this Mac. Translates with the translation built into macOS${models ? " instead of Cascade's downloadable models: more accurate, and nothing downloads through Cascade, though it is a little slower" : ''}. Each language needs to be installed in macOS first, under Translation Languages in Language & Region.",
+            ),
+            SettingRow(
+              'Languages in macOS',
+              subtitle: _appleLanguages(s),
+              enabled: s.appleTranslationEnabled,
+              trailing: Wrap(
+                spacing: 8,
+                children: [
+                  if (s.appleMozillaChosen.isNotEmpty) _Btn('Ask again', () => t.resetMozillaChosen().ignore()),
+                  _Btn('Language & Region', () => t.apple!.openSettings().ignore()),
+                ],
+              ),
+            ),
+          ],
+          if (models)
+            for (final m in t.models.manifest.models.values) _model(m, on),
+        ]);
+      },
+    ),
+  );
+
+  String _appleLanguages(Settings s) {
+    final status = t.appleStatus;
+    if (status.isEmpty) return 'Could not check which languages are installed in macOS.';
+    List<String> names(AppleLanguageStatus want) => [
+      for (final k in appleTranslationKeys)
+        if (status[k] == want) k,
+    ];
+    String list(List<String> keys) => (keys.map(translationLanguageName).toList()..sort()).join(', ');
+    final installed = names(AppleLanguageStatus.installed), missing = names(AppleLanguageStatus.supported);
+    return [
+      if (installed.isNotEmpty) 'Installed in macOS (${installed.length}): ${list(installed)}.',
+      if (missing.isNotEmpty)
+        'Not installed: ${[for (final k in missing) translationLanguageName(k) + (s.appleMozillaChosen.contains(k) ? " (using Cascade's model)" : '')].join(', ')}.',
+    ].join(' ');
+  }
+
+  Widget _model(ModelInfo m, bool on) {
+    final state = t.models.state(m.key), bytes = modelBytes(m), error = t.models.errors[m.key];
+    Future<void> download() async {
+      try {
+        await t.models.download(m.key);
+      } catch (_) {} // shown from models.errors
+    }
+
+    return SettingRow(
+      m.name,
+      error: state == ModelState.absent && error != null,
+      subtitle: switch (state) {
+        ModelState.verified => 'Downloaded · ${_mb(bytes)}',
+        ModelState.downloading =>
+          'Downloading ${(t.models.progress(m.key) * 100).round()}% · ${_mb((t.models.progress(m.key) * bytes).round())} of ${_mb(bytes)}',
+        ModelState.absent when error != null => 'Download failed: $error',
+        ModelState.absent => 'Not downloaded · ${_mb(bytes)}',
+      },
+      // Remove works with translation off, to free the space; fetching does not.
+      trailing: switch (state) {
+        ModelState.verified => _Btn('Remove', () => t.removeModel(m.key).ignore()),
+        ModelState.downloading => const _Btn('Downloading…', null),
+        ModelState.absent => _Btn('Download', on ? () => download().ignore() : null, reason: on ? null : 'Lyric translation is off'),
+      },
+    );
+  }
+}
+
 /// Where the look settings went: a group that says so and opens Style.
 class _StyleGroup extends StatelessWidget {
   const _StyleGroup({this.lyrics = false});
@@ -569,7 +679,10 @@ class _WaterfallRelayState extends State<_WaterfallRelay> {
       children: [
         Text('Relay server', style: ts(14, w: FontWeight.w500)),
         const SizedBox(height: 2),
-        Text('Hands out room codes and keeps listeners in sync. It only carries small control messages, never audio. Leave it empty for Cascade\'s own.', style: ts(12, c: K.text3)),
+        Text(
+          'Hands out room codes and keeps listeners in sync. It only carries small control messages, never audio. Leave it empty for Cascade\'s own.',
+          style: ts(12, c: K.text3),
+        ),
         const SizedBox(height: 10),
         TextField(
           controller: _text,
@@ -795,7 +908,12 @@ class _Btn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pill = Pill(label, onTap: onTap, primary: false);
-    return reason == null ? pill : Tooltip(message: reason, child: Semantics(label: '$label, $reason', child: pill));
+    return reason == null
+        ? pill
+        : Tooltip(
+            message: reason,
+            child: Semantics(label: '$label, $reason', child: pill),
+          );
   }
 }
 
@@ -855,17 +973,22 @@ class _AccountRow extends StatelessWidget {
         spacing: 8,
         children: [
           if (active && !account.signedOut)
-            Pill('Sign out', primary: false, danger: true, onTap: () async {
-              if (!await confirm(
-                context,
-                'Sign out of ${account.userName}?',
-                'Playback stops. The account stays in this list with its downloads; signing back in takes a Quick Connect code or the password.',
-                'Sign out',
-              )) {
-                return;
-              }
-              await lib.signOutActive?.call();
-            })
+            Pill(
+              'Sign out',
+              primary: false,
+              danger: true,
+              onTap: () async {
+                if (!await confirm(
+                  context,
+                  'Sign out of ${account.userName}?',
+                  'Playback stops. The account stays in this list with its downloads; signing back in takes a Quick Connect code or the password.',
+                  'Sign out',
+                )) {
+                  return;
+                }
+                await lib.signOutActive?.call();
+              },
+            )
           else
             Pill(account.signedOut ? 'Sign in' : 'Switch', primary: false, onTap: () => lib.switchTo?.call(account)),
           if (!active)
@@ -885,4 +1008,3 @@ class _AccountRow extends StatelessWidget {
     );
   }
 }
-

@@ -74,8 +74,9 @@ jobs:
     needs: check
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
-    # A first build compiles smtc_windows' Rust crates from scratch.
-    timeout-minutes: 45
+    # A first build compiles smtc_windows' Rust crates from scratch, and a
+    # release build the translator (bergamot) too.
+    timeout-minutes: 75
     env:
       # Off C:\Users\...\AppData: cargokit's resolve_symlinks.ps1 follows the
       # plugin's symlink into the pub cache and cannot Get-Item the hidden
@@ -140,6 +141,19 @@ jobs:
       - name: Build
         run: flutter build windows --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
 
+      # Lyric translation's engine (native/bergamot), next to the exe, where
+      # the installer picks it up with the rest. Built every release, never
+      # cached (as above: no build output carried between runs), and skipped
+      # for a pull request's check.
+      - name: Build the translator
+        if: github.event_name != 'pull_request'
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+        run: |
+          cmake -S native/bergamot -B build/bergamot -A x64
+          cmake --build build/bergamot --config Release --target cascade_translate -j 4
+          cp build/bergamot/Release/cascade_translate.dll build/windows/x64/runner/Release/
+
       # Flutter does not ship the Visual C++ runtime, and a fresh Windows may
       # not have it. Microsoft allows copying these three next to the exe.
       - name: Add the Visual C++ runtime
@@ -174,7 +188,7 @@ jobs:
     # The glibc here (2.39) is the oldest the build runs on: Ubuntu 24.04,
     # Debian 13 and newer.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: flutter
@@ -248,6 +262,16 @@ jobs:
       - name: Build
         run: flutter build linux --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
 
+      # Lyric translation's engine (native/bergamot), in the bundle's lib/,
+      # where the tarball picks it up with the rest.
+      - name: Build the translator
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+        run: |
+          cmake -S native/bergamot -B build/bergamot -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/bergamot --target cascade_translate -j 4
+          cp build/bergamot/libcascade_translate.so build/linux/x64/release/bundle/lib/
+
       - name: Package
         run: packaging/linux/package.sh build/linux/x64/release/bundle "$VERSION" dist
 
@@ -264,7 +288,7 @@ jobs:
     needs: check
     if: github.event_name != 'pull_request'
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: flutter
@@ -310,6 +334,16 @@ jobs:
       # versions.json promised. Set before signing, which seals Info.plist.
       # --deep because the app embeds frameworks; the strict verify is the
       # check the swaps run on every user's Mac.
+      # Lyric translation's engine (native/bergamot) in the app's Frameworks,
+      # for Macs below 26, which have no Apple Translation; before signing.
+      - name: Build the translator
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+        run: |
+          cmake -S native/bergamot -B build/bergamot -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
+          cmake --build build/bergamot --target cascade_translate -j 4
+          cp build/bergamot/libcascade_translate.dylib build/macos/Build/Products/Release/Cascade.app/Contents/Frameworks/
+
       - name: Sign ad hoc and package the DMG
         run: |
           set -euo pipefail

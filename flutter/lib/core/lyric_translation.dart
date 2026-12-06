@@ -22,6 +22,15 @@ const appleTranslationKeys = [
 
 bool isModelKey(String key) => translationModelKeys.contains(key);
 
+const _languageNames = {
+  'ar': 'Arabic', 'de': 'German', 'es': 'Spanish', 'fr': 'French', 'hi': 'Hindi', 'id': 'Indonesian', 'it': 'Italian', //
+  'ja': 'Japanese', 'ko': 'Korean', 'nl': 'Dutch', 'pl': 'Polish', 'pt': 'Portuguese', 'ru': 'Russian', 'th': 'Thai', //
+  'tr': 'Turkish', 'uk': 'Ukrainian', 'vi': 'Vietnamese', 'zh-Hans': 'Chinese (Simplified)', 'zh-Hant': 'Chinese (Traditional)',
+};
+
+/// A language key as the Translate bar and Settings say it.
+String translationLanguageName(String key) => _languageNames[key] ?? key;
+
 // Common characters written differently in the two Chinese scripts, paired by
 // position. Only unambiguous ones: a simplified form that is also an ordinary
 // traditional character (后, 里, 几 ...) is left out.
