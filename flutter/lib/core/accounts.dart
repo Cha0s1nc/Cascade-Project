@@ -15,7 +15,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:cascade/core/profile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/core/jellyfin.dart';
@@ -139,7 +139,7 @@ class TokenStore {
   bool get _useSecure => !_fileOnly && !_secureDown;
 
   Future<File> _file(String id) async {
-    final dir = Directory('${(_dir ?? await getApplicationSupportDirectory()).path}/tokens');
+    final dir = Directory('${(_dir ?? await appDataDir()).path}/tokens');
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
       if (!Platform.isWindows) Process.runSync('chmod', ['700', dir.path]);
@@ -332,7 +332,7 @@ class Accounts extends ChangeNotifier {
     await tokens.delete(a.id);
     list.remove(a);
     await _save(await SharedPreferences.getInstance());
-    final dir = Directory('${(support ?? await getApplicationSupportDirectory()).path}/${a.downloads}');
+    final dir = Directory('${(support ?? await appDataDir()).path}/${a.downloads}');
     if (dir.existsSync()) await dir.delete(recursive: true);
     notifyListeners();
   }

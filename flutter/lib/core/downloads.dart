@@ -12,7 +12,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
+import 'package:cascade/core/profile.dart';
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
@@ -55,7 +55,7 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> load() async {
-    _dir = _dirOverride ?? Directory('${(await getApplicationSupportDirectory()).path}/$folder');
+    _dir = _dirOverride ?? Directory('${(await appDataDir()).path}/$folder');
     await Directory('${_dir.path}/media').create(recursive: true);
     await Directory('${_dir.path}/art').create(recursive: true);
     try {

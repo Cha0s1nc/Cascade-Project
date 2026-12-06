@@ -16,6 +16,7 @@ import 'package:cascade/core/benchmark.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/data_move.dart';
 import 'package:cascade/core/electron_handover.dart';
+import 'package:cascade/core/profile.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/downloads.dart';
 import 'package:cascade/core/jellyfin.dart';
@@ -52,11 +53,13 @@ Future<void> main(List<String> args) async {
   } catch (e) {
     log('app data move failed: $e');
   }
+  await applyProfile();
   _benchmarkLaunch = benchmarkArgs(args) != null;
   cleanUpAfterUpdate();
   await loadConnectionHeaders();
   // Before the saved sign-in is read: a switch from the classic app brings one.
-  await runElectronHandover();
+  // Not into a test profile, which would use up the real switch's marker.
+  if (profile == null) await runElectronHandover();
   MediaKit.ensureInitialized();
   await setUpWindow();
   await loadTuning();
@@ -68,7 +71,7 @@ Future<void> main(List<String> args) async {
   final session = await accounts.load();
   final downloads = Downloads()..folder = accounts.active?.downloads ?? 'downloads';
   await downloads.load();
-  final support = (await getApplicationSupportDirectory()).path;
+  final support = (await appDataDir()).path;
   final cacheDir = Directory('$support/cache');
   final models = TranslationModels(
     Directory('$support/translation-models'),

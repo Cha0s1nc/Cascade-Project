@@ -14,7 +14,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:cascade/core/profile.dart';
 
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/log.dart';
@@ -161,7 +161,7 @@ Future<Map<String, Object?>> runBenchmark(Player player, {String? track, int set
 /// Writes [report] and says where.
 Future<String> saveBenchmark(Map<String, Object?> report, {String? out}) async {
   final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(RegExp(r'[:.]'), '-');
-  final path = out ?? '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}benchmarks${Platform.pathSeparator}benchmark-flutter-$stamp.json';
+  final path = out ?? '${(await appDataDir()).path}${Platform.pathSeparator}benchmarks${Platform.pathSeparator}benchmark-flutter-$stamp.json';
   final f = File(path);
   await f.parent.create(recursive: true);
   await f.writeAsString(const JsonEncoder.withIndent('  ').convert(report));
