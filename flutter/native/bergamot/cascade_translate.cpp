@@ -12,7 +12,11 @@
 #include "translator/service.h"
 #include "translator/translation_model.h"
 
-using namespace marian::bergamot;
+// Not "using namespace": bergamot's Logger then clashes with marian's on MSVC.
+using marian::bergamot::BlockingService;
+using marian::bergamot::ResponseOptions;
+using marian::bergamot::TranslationModel;
+using marian::bergamot::parseOptionsFromString;
 
 #ifdef _WIN32
 #define CT_API extern "C" __declspec(dllexport)

@@ -62,9 +62,25 @@ ct_patch(sentencepiece/src/trainer_interface.cc
 # zlib took every Mac for classic Mac OS and defined fdopen away; zlib 1.2.12
 # dropped TARGET_OS_MAC from this test for that reason.
 ct_patch(zlib/zutil.h "#if defined(MACOS) || defined(TARGET_OS_MAC)" "#if defined(MACOS)")
-# marian builds with -Werror, and every newer compiler finds a new warning.
-if(NOT MSVC)
+# marian builds with -Werror (/WX on MSVC), and every newer compiler finds a new warning. On MSVC
+# it is the "#pragma GCC" in prod_blas.h (C4068); the later /WX- wins.
+if(MSVC)
+  target_compile_options(marian PRIVATE /WX-)
+else()
   target_compile_options(marian PRIVATE -Wno-error)
+endif()
+
+# ssplit links its downloaded pcre2 as "pcre2-8.lib", but pcre2's MSVC build names it pcre2-8-static.lib,
+# and without PCRE2_STATIC the headers ask for the DLL's __imp_ symbols.
+if(MSVC AND TARGET ssplit)
+  target_compile_definitions(ssplit PRIVATE PCRE2_STATIC)
+  foreach(prop LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+    get_target_property(libs ssplit ${prop})
+    if(libs)
+      string(REPLACE "/pcre2-8.lib" "/pcre2-8-static.lib" libs "${libs}")
+      set_target_properties(ssplit PROPERTIES ${prop} "${libs}")
+    endif()
+  endforeach()
 endif()
 
 add_library(cascade_translate SHARED cascade_translate.cpp)
