@@ -131,17 +131,17 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Tests for User Story 5
 
-- [ ] T037 [P] [US5] New `flutter/test/core/translation_models_test.dart` ported from `desktop/test/translation-models.test.ts` (language keys, the Chinese script heuristic, which engine takes a sheet)
-- [ ] T038 [P] [US5] New `flutter/test/core/translation_cache_test.dart` ported from `desktop/test/translation-cache.test.ts` (data-model.md Translation cache: 25 days, 5000 entries, oldest dropped first)
-- [ ] T039 [P] [US5] New `flutter/test/core/lyric_translation_test.dart` ported from `desktop/test/lyric-translation.test.ts`, with a fake engine; covers data-model.md Translation model states (absent, downloading, verified, loaded) and that a failed SHA-256 deletes the files
+- [X] T037 [P] [US5] New `flutter/test/core/translation_models_test.dart` ported from `desktop/test/translation-models.test.ts` (language keys, the Chinese script heuristic, which engine takes a sheet)
+- [X] T038 [P] [US5] New `flutter/test/core/translation_cache_test.dart` ported from `desktop/test/translation-cache.test.ts` (data-model.md Translation cache: 25 days, 5000 entries, oldest dropped first)
+- [X] T039 [P] [US5] New `flutter/test/core/lyric_translation_test.dart` ported from `desktop/test/lyric-translation.test.ts`, with a fake engine; covers data-model.md Translation model states (absent, downloading, verified, loaded) and that a failed SHA-256 deletes the files
 
 ### Implementation for User Story 5
 
 - [ ] T040 [US5] Create `flutter/native/bergamot/` with a CMake build of bergamot-translator 0.4.9 and the four-function C wrapper from contracts/bergamot-ffi.md (`ct_load`, `ct_translate`, `ct_free_result`, `ct_unload`); build it locally on mintvm first
 - [ ] T041 [US5] Build the library in CI for Windows x64 and Linux x64 in `.github/workflows/flutter.yml` and bundle it: next to the exe in the Inno Setup package (`flutter/packaging/windows/cascade.iss`) and in the tarball's `lib/` (`flutter/packaging/linux/package.sh`)
 - [ ] T042 [US5] Try a macOS arm64 build (ruy backend) in the same job; if it is clean, bundle `libcascade_translate.dylib` in the app's Frameworks, otherwise record in research.md decision 8 that Macs below 26 have no Translate in 2.5
-- [ ] T043 [P] [US5] Port `desktop/src/core/translation-models.ts` and `lyric-translation.ts` to new `flutter/lib/core/lyric_translation.dart` (language detection through the existing `flutter/lib/core/language.dart`; manifest and SHA-256 pins from Electron's `translation-models.json`; downloads per data-model.md Translation model into `<app data>/translation-models/`)
-- [ ] T044 [P] [US5] Port `desktop/src/core/translation-cache.ts` to new `flutter/lib/core/translation_cache.dart` (data-model.md Translation cache)
+- [X] T043 [P] [US5] Port `desktop/src/core/translation-models.ts` and `lyric-translation.ts` to new `flutter/lib/core/lyric_translation.dart` (language detection through the existing `flutter/lib/core/language.dart`; manifest and SHA-256 pins from Electron's `translation-models.json`; downloads per data-model.md Translation model into `<app data>/translation-models/`)
+- [X] T044 [P] [US5] Port `desktop/src/core/translation-cache.ts` to new `flutter/lib/core/translation_cache.dart` (data-model.md Translation cache)
 - [ ] T045 [US5] New `flutter/lib/engine/translator.dart`: dart:ffi bindings to the four functions, loaded lazily, `ct_translate` on a background isolate; a failed load hides Translate and logs
 - [ ] T046 [US5] Apple Translation on the Mac: a method channel `translate(lines, from)` in a new `flutter/macos/Runner/Translation.swift` registered from `flutter/macos/Runner/MainFlutterWindow.swift`, ported from `apple/CascadeKit/Sources/CascadeKit/Translation.swift`; macOS 26+ only; preferred over bergamot on the Mac unless `appleTranslationMozillaChosen`
 - [ ] T047 [US5] Translate bar and translations under each line in `flutter/lib/ui/lyrics_view.dart`, keyed by `lyricsTranslateOn`

@@ -8,4 +8,8 @@ void main() {
   test('assets/tuning-defaults.json matches shared/tuning-defaults.json', () {
     expect(File('assets/tuning-defaults.json').readAsStringSync(), File('../shared/tuning-defaults.json').readAsStringSync());
   });
+
+  test('assets/translation-models.json matches desktop/translation-models.json', () {
+    expect(File('assets/translation-models.json').readAsStringSync(), File('../desktop/translation-models.json').readAsStringSync());
+  });
 }

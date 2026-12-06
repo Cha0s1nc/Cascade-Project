@@ -79,6 +79,7 @@ flutter:
   assets:
     - assets/icon.png
     - assets/tuning-defaults.json
+    - assets/translation-models.json
   fonts:
     - family: Inter
       fonts:
