@@ -146,7 +146,7 @@ description: "Task list for the Flutter 2.5 release cut"
 - [X] T046 [US5] Apple Translation on the Mac: a method channel `translate(lines, from)` in a new `flutter/macos/Runner/Translation.swift` registered from `flutter/macos/Runner/MainFlutterWindow.swift`, ported from `apple/CascadeKit/Sources/CascadeKit/Translation.swift`; macOS 26+ only; preferred over bergamot on the Mac unless `appleTranslationMozillaChosen`
 - [X] T047 [US5] Translate bar and translations under each line in `flutter/lib/ui/lyrics_view.dart`, keyed by `lyricsTranslateOn`
 - [X] T048 [US5] Settings, Lyrics: `lyricsTranslationEnabled`, the Apple switches on the Mac, and each Mozilla model's status with Download and Remove, in `flutter/lib/ui/settings_panel.dart` (keys per contracts/settings-keys.md)
-- [ ] T049 [US5] Run quickstart.md "Translation" on winvm, mintvm and this Mac, network off for step 2; update PARITY.md's Translation line
+- [X] T049 [US5] Run quickstart.md "Translation" on winvm, mintvm and this Mac, network off for step 2; update PARITY.md's Translation line
 
 **Checkpoint**: translation works on every 2.5 platform, or the Mac gap below 26 is written down.
 
