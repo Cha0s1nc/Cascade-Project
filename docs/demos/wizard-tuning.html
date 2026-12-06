@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wizard and What's New tuning</title>
+<style>
+/* A tuning bench for the Flutter first-run wizard (flutter/lib/ui/first_run.dart)
+   and the proposed What's New dialog after an Electron handover. The defaults
+   are the look tuned on 2026-12-06 and built into the app; the rest comes from K palette and Txt styles from flutter/lib/ui/widgets.dart,
+   Material 3 AlertDialog padding and corners. Tune, then Copy settings. */
+@font-face { font-family: 'Inter'; src: url('../../flutter/assets/fonts/Inter-400.ttf'); font-weight: 400; }
+@font-face { font-family: 'Inter'; src: url('../../flutter/assets/fonts/Inter-500.ttf'); font-weight: 500; }
+@font-face { font-family: 'Inter'; src: url('../../flutter/assets/fonts/Inter-600.ttf'); font-weight: 600; }
+@font-face { font-family: 'Inter'; src: url('../../flutter/assets/fonts/Inter-700.ttf'); font-weight: 700; }
+@font-face { font-family: 'Hanken Grotesk'; src: url('../../flutter/assets/fonts/HankenGrotesk-500.ttf'); font-weight: 500; }
+@font-face { font-family: 'Hanken Grotesk'; src: url('../../flutter/assets/fonts/HankenGrotesk-600.ttf'); font-weight: 600; }
+@font-face { font-family: 'Hanken Grotesk'; src: url('../../flutter/assets/fonts/HankenGrotesk-700.ttf'); font-weight: 700; }
+@font-face { font-family: 'Hanken Grotesk'; src: url('../../flutter/assets/fonts/HankenGrotesk-Italic-400.ttf'); font-weight: 400; font-style: italic; }
+@font-face { font-family: 'Hanken Grotesk'; src: url('../../flutter/assets/fonts/HankenGrotesk-Italic-600.ttf'); font-weight: 600; font-style: italic; }
+
+:root, .dark {
+  --root: #0A0E13; --panel: #111821; --surface: #18222E; --surface2: #223041; --line: rgba(255,255,255,.08);
+  --text: #EEF3F8; --text2: #A7B4C4; --text3: #8A99AB;
+  --accent: #7CC4FF; --accent-tint: rgba(124,196,255,.14); --accent-deep: #2B6CB0; --ink: #06121F; --foam: #D7EEFF;
+  --glass: rgba(24,34,46,.92); --wash: rgba(43,108,176,.38);
+}
+.light {
+  --root: #F2F2F7; --panel: #FFFFFF; --surface: #FFFFFF; --surface2: #E8E8ED; --line: rgba(0,0,0,.10);
+  --text: #1C1C1E; --text2: #48484A; --text3: #636366;
+  --accent: #2B6CB0; --accent-tint: rgba(43,108,176,.14); --accent-deep: #1E4F86; --ink: #FFFFFF; --foam: #3A7FC6;
+  --glass: rgba(255,255,255,.92); --wash: rgba(43,108,176,.18);
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 340px; font: 13px/1.35 Inter, system-ui, sans-serif; background: #05070a; color: #EEF3F8; }
+
+/* The fake app behind the dialog. */
+.stage { position: relative; overflow: hidden; background: var(--root); color: var(--text); }
+.app { position: absolute; inset: 0; display: grid; grid-template-columns: 220px 1fr; background: linear-gradient(var(--wash), transparent 38%); }
+.side { background: var(--panel); padding: 20px 14px; display: flex; flex-direction: column; gap: 10px; }
+.side i { display: block; height: 10px; border-radius: 5px; background: var(--surface2); }
+.side i:nth-child(odd) { width: 70%; }
+.main { padding: 28px; }
+.main h1 { font: 600 28px/1.1 'Hanken Grotesk'; margin: 0 0 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px; }
+.grid b { aspect-ratio: 1; border-radius: 8px; }
+.barrier { position: absolute; inset: 0; background: rgba(0,0,0,var(--dim)); backdrop-filter: blur(calc(var(--blur) * 1px)); display: grid; place-items: center; padding: 24px; }
+
+/* The dialog. Every knob is a CSS variable set from the controls. */
+.card { position: relative; overflow: hidden; width: calc(var(--w) * 1px); max-width: 100%; max-height: calc(100% - 24px); overflow-y: auto;
+  border-radius: calc(var(--r) * 1px); padding: calc(var(--pad) * 1px); background: var(--card-bg);
+  border: 1px solid var(--card-line); box-shadow: 0 24px 60px rgba(0,0,0,var(--shadow)), 0 2px 8px rgba(0,0,0,calc(var(--shadow) * .6)); }
+.card.glassy { backdrop-filter: blur(30px) saturate(1.4); }
+.card::before { content: ''; position: absolute; inset: 0 0 auto; height: 60%; pointer-events: none; background: linear-gradient(rgba(43,108,176,var(--card-wash)), transparent); }
+.card > * { position: relative; }
+.eyebrow { font: 600 calc(var(--eb) * 1px)/1.2 Inter; letter-spacing: calc(var(--ebls) * 1px); color: var(--eb-c); text-transform: uppercase; }
+.dots { display: flex; gap: 6px; } .dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--surface2); transition: width .2s; }
+.dots span.on { width: 18px; background: var(--accent); }
+.bar { height: 3px; border-radius: 2px; background: var(--surface2); } .bar span { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width .2s; }
+.title { font: var(--tw) calc(var(--ts) * 1px)/1.1 'Hanken Grotesk'; margin-top: 8px; }
+.voice { font: var(--vstyle) 400 calc(var(--vs) * 1px)/1.3 'Hanken Grotesk'; color: var(--text2); margin-top: calc(var(--hg) * 1px); }
+[contenteditable]:focus { outline: 1px dashed var(--accent); outline-offset: 2px; }
+.body { margin-top: calc(var(--bodygap) * 1px); display: flex; flex-direction: column; gap: calc(var(--rowgap) * 1px); }
+.row { display: flex; align-items: center; gap: 12px; min-height: 36px; font-size: calc(var(--ls) * 1px); }
+.row small { display: block; color: var(--text3); font-size: calc(var(--ls) * 1px - 1px); }
+.row .grow { flex: 1; }
+.cards .row { padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.cards .row.sel { border-color: var(--accent); background: var(--accent-tint); }
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--accent); margin: 0; }
+.switch { width: 36px; height: 20px; border-radius: 10px; background: var(--surface2); position: relative; flex: none; cursor: pointer; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 7px; background: var(--text3); transition: .15s; }
+.switch.on { background: var(--accent); } .switch.on::after { left: 19px; background: var(--ink); }
+.actions { display: flex; gap: 8px; margin-top: 24px; justify-content: flex-end; align-items: center; }
+.actions.spread { justify-content: space-between; } .actions.full > * { flex: 1; text-align: center; }
+.actions.stack { flex-direction: column; align-items: stretch; } .actions.stack > * { text-align: center; }
+.btn { font: 500 14px Inter; border: 0; cursor: pointer; padding: calc(var(--bp) * 1px) 16px; border-radius: calc(var(--br) * 1px); }
+.btn.primary { background: var(--accent); color: var(--ink); } .btn.primary:hover { background: var(--foam); }
+.btn.pill { background: var(--surface); color: var(--text); } .btn.pill:hover { background: var(--surface2); }
+.btn.text { background: none; color: var(--accent); }
+.hero { margin: calc(var(--pad) * -1px) calc(var(--pad) * -1px) 18px; height: calc(var(--hh) * 1px); position: relative; overflow: hidden; display: grid; place-items: center; }
+.hero .blob { position: absolute; width: 60%; aspect-ratio: 1; border-radius: 50%; filter: blur(40px); opacity: .75; animation: drift 14s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate(18%, -12%) scale(1.15); } }
+.hero img { width: calc(var(--hh) * .55px); position: relative; filter: drop-shadow(0 10px 24px rgba(0,0,0,.4)); }
+.bullets { list-style: none; padding: 0; margin: 16px 0 0; display: flex; flex-direction: column; gap: calc(var(--bg) * 1px); }
+.bullets li { display: flex; gap: 12px; font-size: calc(var(--ls) * 1px); line-height: 1.4; }
+.bullets .mk { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; color: var(--accent); background: var(--accent-tint); font: 600 12px Inter; }
+.bullets.dots .mk { width: 6px; height: 6px; margin: 7px 8px 0; border-radius: 3px; background: var(--accent); font-size: 0; }
+.bullets b { font-weight: 600; }
+
+/* Controls panel. */
+.panel { overflow-y: auto; padding: 14px 16px 40px; background: #0d1218; border-left: 1px solid #1f2a36; }
+.panel h2 { font: 600 11px Inter; letter-spacing: .9px; text-transform: uppercase; color: #8A99AB; margin: 18px 0 8px; }
+.seg { display: flex; background: #18222E; border-radius: 9px; padding: 3px; gap: 3px; margin-bottom: 8px; }
+.seg button { flex: 1; border: 0; border-radius: 7px; padding: 6px 4px; background: none; color: #A7B4C4; font: 500 12px Inter; cursor: pointer; }
+.seg button.on { background: #2B3B50; color: #EEF3F8; }
+.ctl { display: grid; grid-template-columns: 110px 1fr 38px; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; color: #A7B4C4; }
+.ctl input[type=range] { width: 100%; accent-color: #7CC4FF; }
+.ctl select { grid-column: 2 / 4; background: #18222E; color: #EEF3F8; border: 1px solid #2B3B50; border-radius: 6px; padding: 4px; font: 12px Inter; }
+.ctl input[type=checkbox] { justify-self: start; accent-color: #7CC4FF; }
+.ctl output { text-align: right; font-variant-numeric: tabular-nums; color: #EEF3F8; }
+.ctl.changed > span { color: #7CC4FF; }
+.tools { display: flex; gap: 6px; margin-top: 18px; } .tools button { flex: 1; padding: 8px; border-radius: 8px; border: 0; font: 500 12px Inter; cursor: pointer; background: #7CC4FF; color: #06121F; }
+.tools button + button { background: #18222E; color: #EEF3F8; }
+textarea { width: 100%; height: 160px; margin-top: 8px; background: #05070a; color: #A7B4C4; border: 1px solid #1f2a36; border-radius: 8px; font: 11px ui-monospace, Menlo, monospace; padding: 8px; }
+.intro-layer { position: absolute; inset: calc(var(--pad) * 1px); pointer-events: none; }
+.intro-logo { position: absolute; left: 0; top: 0; width: 96px; height: 96px; border-radius: 22px; transform-origin: 0 0; box-shadow: 0 10px 40px rgba(0,0,0,.45); }
+.intro-name { position: absolute; top: 0; font: 700 44px/1 'Hanken Grotesk'; color: var(--text); white-space: nowrap; }
+.welcome-mark { width: 56px; height: 56px; margin-bottom: 18px; }
+.hint { color: #8A99AB; font-size: 11px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="app">
+    <div class="side"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="main"><h1>Good evening</h1><div class="grid" id="tiles"></div></div>
+  </div>
+  <div class="barrier"><div class="card" id="card"></div></div>
+</div>
+
+<div class="panel">
+  <div class="seg" id="mode"><button data-v="wizard">Setup wizard</button><button data-v="new">What's New</button></div>
+  <div class="seg" id="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+  <div class="seg" id="steps"></div>
+  <p class="hint">Text in the dialog is editable: click it and type. Blue labels differ from the app. Click Welcome to replay the intro; a click on the card skips it.</p>
+  <div id="controls"></div>
+  <div class="tools"><button id="copy">Copy settings</button><button id="reset">Reset</button></div>
+  <textarea id="out" readonly></textarea>
+</div>
+
+<script>
+// [key, label, group, kind, default, min/options, max, step, where] where: both, wizard or new.
+const CONTROLS = [
+  ['w', 'Width', 'Card', 'range', 444, 380, 680, 4, 'both'],
+  ['r', 'Corner radius', 'Card', 'range', 28, 6, 40, 1, 'both'],
+  ['pad', 'Padding', 'Card', 'range', 33, 14, 44, 1, 'both'],
+  ['bgKind', 'Background', 'Card', 'select', 'panel', ['panel', 'surface', 'glass'], 0, 0, 'both'],
+  ['hairline', 'Hairline border', 'Card', 'check', false, 0, 0, 0, 'both'],
+  ['shadow', 'Shadow', 'Card', 'range', 0.35, 0, 0.9, 0.05, 'both'],
+  ['cardWash', 'Blue wash on top', 'Card', 'range', 0, 0, 0.6, 0.02, 'both'],
+  ['dim', 'Backdrop dim', 'Behind', 'range', 0.22, 0, 0.9, 0.02, 'both'],
+  ['blur', 'Backdrop blur', 'Behind', 'range', 15, 0, 30, 1, 'both'],
+  ['progress', 'Progress', 'Header', 'select', 'dots', ['text', 'dots', 'bar', 'none'], 0, 0, 'wizard'],
+  ['ebColor', 'Eyebrow color', 'Header', 'select', 'text3', ['text3', 'text2', 'accent'], 0, 0, 'both'],
+  ['eb', 'Eyebrow size', 'Header', 'range', 11, 9, 14, 0.5, 'both'],
+  ['ebls', 'Eyebrow spacing', 'Header', 'range', 0.88, 0, 2.4, 0.04, 'both'],
+  ['ts', 'Title size', 'Header', 'range', 30, 20, 44, 1, 'both'],
+  ['tw', 'Title weight', 'Header', 'select', '600', ['500', '600', '700'], 0, 0, 'both'],
+  ['vs', 'Subtitle size', 'Header', 'range', 15, 12, 22, 0.5, 'both'],
+  ['italic', 'Subtitle italic', 'Header', 'check', false, 0, 0, 0, 'both'],
+  ['hg', 'Title to subtitle', 'Header', 'range', 10, 0, 20, 1, 'both'],
+  ['bodygap', 'Header to body', 'Body', 'range', 22, 4, 40, 1, 'both'],
+  ['rows', 'Option style', 'Body', 'select', 'list', ['list', 'cards'], 0, 0, 'wizard'],
+  ['rowgap', 'Option gap', 'Body', 'range', 7, 0, 14, 1, 'wizard'],
+  ['ls', 'Body text size', 'Body', 'range', 14, 11, 17, 0.5, 'both'],
+  ['align', 'Button layout', 'Buttons', 'select', 'end', ['end', 'spread', 'full', 'stack'], 0, 0, 'both'],
+  ['br', 'Button radius', 'Buttons', 'range', 99, 4, 99, 1, 'both'],
+  ['bp', 'Button height pad', 'Buttons', 'range', 8, 5, 16, 1, 'both'],
+  ['back', 'Back / Got it', 'Buttons', 'select', 'pill', ['text', 'pill'], 0, 0, 'both'],
+  ['hero', 'Hero', "What's New", 'select', 'blobs+icon', ['none', 'icon', 'blobs', 'blobs+icon'], 0, 0, 'new'],
+  ['hh', 'Hero height', "What's New", 'range', 150, 80, 240, 2, 'new'],
+  ['bullets', 'Bullet marks', "What's New", 'select', 'icons', ['icons', 'numbers', 'dots'], 0, 0, 'new'],
+  ['bg', 'Bullet gap', "What's New", 'range', 10, 2, 20, 1, 'new'],
+];
+const DEFAULTS = Object.fromEntries(CONTROLS.map(c => [c[0], c[4]]));
+const COPY = {
+  welcome: ['Welcome to Cascade', 'This will guide you along the process of setting up Cascade for your experience. Click "Next" to continue.'],
+  wizard: [
+    ['Your libraries', 'Pick what Cascade shows. You can change this in Settings > Library.'],
+    ['Crossfade', 'Fade each song into the next, or play them back to back.'],
+    ['Streaming quality', 'Above this, the server converts files down. Original plays them as they are.'],
+    ['Now Playing', 'Where the controls go, and whether what is next peeks out behind the cover.'],
+  ],
+  newEyebrow: 'Cascade 2.5',
+  newTitle: 'Welcome to the new Cascade',
+  newVoice: 'Same library, same settings, a lot less weight. Here is what changed.',
+  newBullets: [
+    ['◐', 'Now Playing, redrawn.', 'Colors drift in from the cover, and the accent follows the album.'],
+    ['文', 'Lyric translation.', 'Japanese, Korean and Chinese songs get English under each line, on your device.'],
+    ['♪', 'Fix the match.', 'Wrong lyrics? Search for the right ones and nudge the timing.'],
+    ['⚡', 'Lighter.', 'A native app now, easier on your CPU and battery.'],
+  ],
+  newPrimary: 'Show me around',
+  newSecondary: 'Got it',
+};
+const store = (() => { try { return localStorage; } catch { return null; } })(); // throws on data: URLs
+const saved = JSON.parse(store?.getItem('cascade-wizard-tuning') || '{}');
+const S = { mode: 'wizard', theme: 'dark', step: 0, intro: true, v: { ...DEFAULTS, ...saved.v }, copy: { ...structuredClone(COPY), ...saved.copy } };
+const $ = id => document.getElementById(id);
+const save = () => store?.setItem('cascade-wizard-tuning', JSON.stringify({ v: S.v, copy: S.copy }));
+
+// Album tiles behind the dialog.
+const hues = [205, 330, 28, 160, 260, 12, 190, 45, 290, 120, 350, 220];
+$('tiles').innerHTML = hues.map(h => `<b style="background:linear-gradient(135deg,hsl(${h} 60% 55%),hsl(${h + 40} 50% 25%))"></b>`).join('');
+
+function seg(id, values, get, set) {
+  const el = $(id);
+  if (values) el.innerHTML = values.map(([v, l]) => `<button data-v="${v}">${l}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', String(get()) === b.dataset.v);
+    b.onclick = () => { set(b.dataset.v); render(); };
+  });
+}
+
+function controls() {
+  let html = '', group = '';
+  for (const [k, label, g, kind, def, a, b, step, where] of CONTROLS) {
+    if (where !== 'both' && where !== S.mode) continue;
+    if (g !== group) { html += `<h2>${g}</h2>`; group = g; }
+    const v = S.v[k], changed = v !== def ? ' changed' : '';
+    if (kind === 'range') html += `<label class="ctl${changed}"><span>${label}</span><input type="range" data-k="${k}" min="${a}" max="${b}" step="${step}" value="${v}"><output>${v}</output></label>`;
+    if (kind === 'select') html += `<label class="ctl${changed}"><span>${label}</span><select data-k="${k}">${a.map(o => `<option${o === v ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`;
+    if (kind === 'check') html += `<label class="ctl${changed}"><span>${label}</span><input type="checkbox" data-k="${k}"${v ? ' checked' : ''}></label>`;
+  }
+  $('controls').innerHTML = html;
+  $('controls').querySelectorAll('[data-k]').forEach(el => {
+    el.oninput = () => {
+      const k = el.dataset.k;
+      S.v[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+      if (el.type === 'range') el.nextElementSibling.value = el.value;
+      el.closest('.ctl').classList.toggle('changed', S.v[k] !== DEFAULTS[k]);
+      apply(); save();
+      if (el.tagName === 'SELECT') dialog();
+    };
+  });
+}
+
+function apply() {
+  const v = S.v, st = $('stage').style, card = $('card');
+  st.setProperty('--dim', v.dim); st.setProperty('--blur', v.blur);
+  for (const k of ['w', 'r', 'pad', 'shadow', 'eb', 'ebls', 'ts', 'vs', 'hg', 'bodygap', 'rowgap', 'ls', 'br', 'bp', 'hh', 'bg']) card.style.setProperty('--' + k, v[k]);
+  card.style.setProperty('--card-wash', v.cardWash);
+  card.style.setProperty('--tw', v.tw);
+  card.style.setProperty('--vstyle', v.italic ? 'italic' : 'normal');
+  card.style.setProperty('--eb-c', `var(--${v.ebColor})`);
+  card.style.setProperty('--card-bg', `var(--${v.bgKind})`);
+  card.style.setProperty('--card-line', v.hairline ? 'var(--line)' : 'transparent');
+  card.classList.toggle('glassy', v.bgKind === 'glass');
+  $('stage').className = 'stage ' + S.theme;
+}
+
+const ed = (path, text, tag = 'span', cls = '') => `<${tag} class="${cls}" contenteditable data-copy="${path}">${text}</${tag}>`;
+const sw = on => `<span class="switch${on ? ' on' : ''}" onclick="this.classList.toggle('on')"></span>`;
+
+function wizardBody(i) {
+  const row = (lead, label, sub = '', sel = false) => `<label class="row${sel ? ' sel' : ''}">${lead}<span class="grow">${label}${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+  const radio = (name, on) => `<input type="radio" name="${name}"${on ? ' checked' : ''}>`;
+  if (i === 0) return ['Music', 'Audiobooks', 'Movies (movies)', 'Shows (shows)'].map((l, n) => row(`<input type="checkbox"${n !== 1 ? ' checked' : ''}>`, l, '', n !== 1)).join('');
+  if (i === 1) return row('', 'Crossfade', '', true).replace('</label>', sw(true) + '</label>') +
+    `<div class="row"><input type="range" min="1" max="15" value="6" class="grow" oninput="this.nextElementSibling.textContent=this.value+' s'"><span style="color:var(--text2)">6 s</span></div>`;
+  if (i === 2) return ['Original', '320 kbps', '192 kbps', '128 kbps', '96 kbps'].map((l, n) => row(radio('q', !n), l, '', !n)).join('');
+  return row(radio('np', true), '<b style="font-weight:500">Controls under the art</b>', 'Now Playing takes the window, with the controls under the cover.', true) +
+    row(radio('np', false), '<b style="font-weight:500">Focus</b>', 'The lyrics take the window; the controls hide until the mouse moves.') +
+    row('', "Show what's next behind the art").replace('</label>', sw(true) + '</label>');
+}
+
+function buttons(primary, secondary, onPrimary, onSecondary) {
+  const v = S.v, sec = secondary ? `<button class="btn ${v.back}" data-act="sec">${secondary}</button>` : '';
+  const pri = `<button class="btn primary" data-act="pri">${primary}</button>`;
+  return `<div class="actions ${v.align}">${v.align === 'stack' ? pri + sec : (v.align === 'spread' && !secondary ? '<span></span>' : '') + sec + pri}</div>`;
+}
+
+function dialog() {
+  const v = S.v, c = S.copy, card = $('card');
+  if (S.mode === 'wizard' && S.step === 0) {
+    card.innerHTML = `<div class="welcome"><div class="welcome-mark"></div>` + ed('welcome.0', c.welcome[0], 'div', 'title') + ed('welcome.1', c.welcome[1], 'div', 'voice') +
+      buttons('Next', '') + `</div><div class="intro-layer"><div class="intro-name">Cascade</div><img class="intro-logo" src="../../shared/assets/icon.png" alt=""></div>`;
+    card.querySelector('.welcome .title').style.marginTop = '0';
+    card.querySelector('[data-act=pri]').onclick = () => { S.step = 1; render(); };
+    playIntro(card, S.intro);
+    S.intro = false;
+  } else if (S.mode === 'wizard') {
+    const i = S.step - 1, n = c.wizard.length, [title, voice] = c.wizard[i];
+    const eyebrow = { text: `<div class="eyebrow">Welcome to Cascade · ${i + 1} of ${n}</div>`,
+      dots: `<div class="dots">${c.wizard.map((_, j) => `<span class="${j === i ? 'on' : ''}"></span>`).join('')}</div>`,
+      bar: `<div class="bar"><span style="width:${(i + 1) / n * 100}%"></span></div>`, none: '' }[v.progress];
+    card.innerHTML = eyebrow + ed(`wizard.${i}.0`, title, 'div', 'title') + ed(`wizard.${i}.1`, voice, 'div', 'voice') +
+      `<div class="body ${v.rows === 'cards' ? 'cards' : ''}">${wizardBody(i)}</div>` +
+      buttons(i === n - 1 ? 'Start listening' : 'Next', 'Back');
+    card.querySelector('[data-act=pri]').onclick = () => { S.step = (S.step + 1) % (n + 1); S.intro = S.step === 0; render(); };
+    card.querySelector('[data-act=sec]').onclick = () => { S.step--; render(); };
+  } else {
+    const blobs = `<span class="blob" style="background:#2B6CB0;left:-10%;top:-30%"></span><span class="blob" style="background:#7CC4FF;right:-15%;top:-10%;animation-delay:-5s"></span><span class="blob" style="background:#6e4ff6;left:30%;top:20%;animation-delay:-9s"></span>`;
+    const hero = v.hero === 'none' ? '' : `<div class="hero">${v.hero.includes('blobs') ? blobs : ''}${v.hero.includes('icon') ? '<img src="../../shared/assets/icon.png" alt="">' : ''}</div>`;
+    const mark = (m, i) => v.bullets === 'numbers' ? i + 1 : m;
+    card.innerHTML = hero + ed('newEyebrow', c.newEyebrow, 'div', 'eyebrow') + ed('newTitle', c.newTitle, 'div', 'title') + ed('newVoice', c.newVoice, 'div', 'voice') +
+      `<ul class="bullets ${v.bullets}" style="margin-top:calc(var(--bodygap) * 1px)">${c.newBullets.map(([m, h, t], i) =>
+        `<li><span class="mk">${mark(m, i)}</span><span>${ed(`newBullets.${i}.1`, h, 'b')} ${ed(`newBullets.${i}.2`, t)}</span></li>`).join('')}</ul>` +
+      buttons(ed('newPrimary', c.newPrimary), ed('newSecondary', c.newSecondary));
+  }
+  card.querySelectorAll('[data-copy]').forEach(el => el.oninput = () => {
+    const path = el.dataset.copy.split('.'), last = path.pop();
+    path.reduce((o, p) => o[p], S.copy)[last] = el.textContent; save();
+  });
+}
+
+// The desktop's launch splash inside the card, then the logo into the top left
+// corner as the name drops out; timings match first_run.dart's _Intro.
+function playIntro(card, play) {
+  const layer = card.querySelector('.intro-layer'), logo = layer.querySelector('.intro-logo'), name = layer.querySelector('.intro-name');
+  const content = card.querySelector('.welcome');
+  const W = layer.clientWidth, H = layer.clientHeight, nw = name.offsetWidth, gap = 18, big = 96, small = 56, T = 2400;
+  const x0 = (W - big) / 2, x1 = (W + nw + gap - big) / 2, y = (H - big) / 2, nameLeft = (W - nw - gap - big) / 2;
+  name.style.left = nameLeft + 'px'; name.style.top = (y + (big - 44) / 2) + 'px';
+  const at = (x, yy, size, s) => `translate(${x + size * (1 - s) / 2}px, ${yy + size * (1 - s) / 2}px) scale(${size * s / big})`;
+  const k = (ms, o) => ({ offset: ms / T, ...o });
+  const anims = [
+    logo.animate([
+      k(0, { transform: at(x0, y, big, 0.8), opacity: 0, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' }),
+      k(350, { transform: at(x0, y, big, 1), opacity: 1 }),
+      k(450, { transform: at(x0, y, big, 1), opacity: 1 }),
+      k(550, { transform: at(x0, y, big, 0.88), opacity: 1 }),
+      k(612, { transform: at(x0, y, big, 1.04), opacity: 1 }),
+      k(650, { transform: at(x0, y, big, 1), opacity: 1, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }),
+      k(1150, { transform: at(x1, y, big, 1), opacity: 1 }),
+      k(1400, { transform: at(x1, y, big, 1), opacity: 1, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' }),
+      k(2000, { transform: at(0, 0, small, 1), opacity: 1 }),
+      k(T, { transform: at(0, 0, small, 1), opacity: 1 }),
+    ], { duration: T, fill: 'both' }),
+    name.animate([
+      k(0, { transform: `translate(${(nw + gap) / 2 + 60}px, 0)`, clipPath: 'inset(0 100% 0 0)', opacity: 0 }),
+      k(650, { transform: `translate(${(nw + gap) / 2 + 60}px, 0)`, clipPath: 'inset(0 100% 0 0)', opacity: 0, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }),
+      k(1150, { transform: 'translate(0, 0)', clipPath: 'inset(0 0 0 0)', opacity: 1 }),
+      k(1250, { transform: 'translate(0, 0)', clipPath: 'inset(0 0 0 0)', opacity: 1, easing: 'ease-in-out' }),
+      k(1425, { transform: 'translate(0, 24px)', clipPath: 'inset(0 0 0 0)', opacity: 0.75, easing: 'ease-in-out' }),
+      k(1600, { transform: 'translate(0, 48px)', clipPath: 'inset(0 0 0 0)', opacity: 0 }),
+      k(T, { transform: 'translate(0, 48px)', clipPath: 'inset(0 0 0 0)', opacity: 0 }),
+    ], { duration: T, fill: 'both' }),
+    content.animate([
+      k(0, { opacity: 0, transform: 'translateY(12px)' }),
+      k(1800, { opacity: 0, transform: 'translateY(12px)', easing: 'cubic-bezier(0.33, 1, 0.68, 1)' }),
+      k(T, { opacity: 1, transform: 'none' }),
+    ], { duration: T, fill: 'both' }),
+  ];
+  const skip = () => anims.forEach(a => a.finish());
+  if (!play || matchMedia('(prefers-reduced-motion: reduce)').matches) skip();
+  card.onclick = e => { if (anims[0].playState === 'running') { skip(); e.stopPropagation(); } };
+}
+
+function render() {
+  seg('mode', null, () => S.mode, m => { S.mode = m; });
+  seg('theme', null, () => S.theme, t => { S.theme = t; });
+  $('steps').style.display = S.mode === 'wizard' ? '' : 'none';
+  seg('steps', ['Welcome', 'Libraries', 'Crossfade', 'Quality', 'Look'].map((l, i) => [i, l]), () => S.step, s => { S.step = +s; S.intro = S.step === 0; });
+  controls(); apply(); dialog();
+}
+
+$('copy').onclick = () => {
+  const changed = Object.fromEntries(Object.entries(S.v).filter(([k, v]) => v !== DEFAULTS[k]));
+  const copyChanged = JSON.stringify(S.copy) !== JSON.stringify(COPY);
+  const out = JSON.stringify({ changed, ...(copyChanged ? { copy: S.copy } : {}), all: S.v }, null, 2);
+  $('out').value = out; navigator.clipboard?.writeText(out);
+};
+$('reset').onclick = () => { S.v = { ...DEFAULTS }; S.copy = structuredClone(COPY); save(); render(); $('out').value = ''; };
+render();
+</script>
+</body>
+
+</html>

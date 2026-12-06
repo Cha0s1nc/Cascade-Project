@@ -1,8 +1,15 @@
 // The first-run wizard, after the first sign-in: the few choices worth making
-// up front, as the desktop's (renderer.js FIRSTRUN_STEPS). Libraries (only
+// up front, as the desktop's (renderer.js FIRSTRUN_STEPS). A welcome slide
+// that plays the desktop's launch splash inside the card, then libraries (only
 // when there is a choice), crossfade, streaming quality, and how Now Playing
 // looks. The desktop's button, translation and telemetry steps have nothing
 // to set here yet. Bumping the revision shows the steps added since.
+//
+// The look was tuned in docs/demos/wizard-tuning.html (2026-12-06): a 444 px
+// card with 33 px padding, a light dim with a blur behind it, progress dots,
+// an upright subtitle, and Back as a pill.
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,16 +30,24 @@ Future<void> maybeShowFirstRun(BuildContext context, Library lib, Settings s) as
   try {
     final prefs = await SharedPreferences.getInstance();
     if ((prefs.getInt(_key) ?? 0) >= firstRunRevision || !context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _FirstRun(lib: lib, s: s),
-    );
+    await showFirstRun(context, lib, s);
     await prefs.setInt(_key, firstRunRevision);
   } finally {
     _showing = false;
   }
 }
+
+/// The wizard itself, seen or not.
+Future<void> showFirstRun(BuildContext context, Library lib, Settings s) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  barrierColor: Colors.black.withValues(alpha: 0.22),
+  // No clip above it, so the blur covers the whole window behind the card.
+  builder: (_) => BackdropFilter(
+    filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+    child: _FirstRun(lib: lib, s: s),
+  ),
+);
 
 class _FirstRun extends StatefulWidget {
   const _FirstRun({required this.lib, required this.s});
@@ -43,8 +58,26 @@ class _FirstRun extends StatefulWidget {
   State<_FirstRun> createState() => _FirstRunState();
 }
 
-class _FirstRunState extends State<_FirstRun> {
+class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixin {
   int _step = 0;
+
+  /// The welcome slide's opening, played once; Back to it shows the end.
+  late final _intro = AnimationController(vsync: this, duration: _Intro.length);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      calm(context) ? _intro.value = 1 : _intro.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _intro.dispose();
+    super.dispose();
+  }
 
   List<(String, String, Widget Function())> get _steps => [
     if (widget.lib.musicLibs.length > 1 || widget.lib.movieLibs.isNotEmpty || widget.lib.showLibs.isNotEmpty)
@@ -57,28 +90,47 @@ class _FirstRunState extends State<_FirstRun> {
   @override
   Widget build(BuildContext context) {
     final steps = _steps;
-    final (title, voice, body) = steps[_step];
-    final last = _step == steps.length - 1;
+    final welcome = _step == 0;
+    final last = _step == steps.length;
+    final actions = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      spacing: 8,
+      children: [
+        if (!welcome) Pill('Back', primary: false, onTap: () => setState(() => _step--)),
+        Pill(last ? 'Start listening' : 'Next', onTap: () => last ? Navigator.pop(context) : setState(() => _step++)),
+      ],
+    );
     return ListenableBuilder(
       listenable: Listenable.merge([widget.s, widget.lib]),
-      builder: (context, _) => AlertDialog(
+      builder: (context, _) => Dialog(
         backgroundColor: K.panel,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('WELCOME TO CASCADE · ${_step + 1} OF ${steps.length}', style: Txt.caps()),
-            const SizedBox(height: 8),
-            Text(title, style: Txt.title()),
-            const SizedBox(height: 4),
-            Text(voice, style: Txt.voice()),
-          ],
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: SizedBox(
+          width: 444,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(33),
+            child: welcome ? _Intro(anim: _intro, actions: actions) : _page(steps, actions),
+          ),
         ),
-        content: SizedBox(width: 460, child: SingleChildScrollView(child: body())),
-        actions: [
-          if (_step > 0) TextButton(onPressed: () => setState(() => _step--), child: const Text('Back')),
-          Pill(last ? 'Start listening' : 'Next', onTap: () => last ? Navigator.pop(context) : setState(() => _step++)),
-        ],
       ),
+    );
+  }
+
+  Widget _page(List<(String, String, Widget Function())> steps, Widget actions) {
+    final (title, voice, body) = steps[_step - 1];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _Dots(count: steps.length, at: _step - 1),
+        const SizedBox(height: 8),
+        Text(title, style: Txt.title()),
+        const SizedBox(height: 10),
+        Text(voice, style: _voice),
+        const SizedBox(height: 22),
+        body(),
+        const SizedBox(height: 24),
+        actions,
+      ],
     );
   }
 
@@ -90,7 +142,7 @@ class _FirstRunState extends State<_FirstRun> {
     controlAffinity: ListTileControlAffinity.leading,
     activeColor: K.accent,
     checkColor: K.ink,
-    title: Text(label, style: ts(13)),
+    title: Text(label, style: ts(14)),
   );
 
   Widget _libraries() {
@@ -98,6 +150,7 @@ class _FirstRunState extends State<_FirstRun> {
     final music = lib.jf?.libraryIds ?? const <String>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 7,
       children: [
         for (final l in lib.musicLibs)
           _check('${l['Name']}', music.contains(l['Id']), (on) {
@@ -156,13 +209,14 @@ class _FirstRunState extends State<_FirstRun> {
     groupValue: widget.s.maxStreamingBitrate,
     onChanged: (v) => v == null ? null : widget.s.setMaxBitrate(v),
     child: Column(
+      spacing: 7,
       children: [
         for (final q in qualitySteps)
           RadioListTile<int>(
             value: q.bitrate,
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text(q.label, style: ts(13)),
+            title: Text(q.label, style: ts(14)),
           ),
       ],
     ),
@@ -174,6 +228,7 @@ class _FirstRunState extends State<_FirstRun> {
       groupValue: s.nowPlayingLayout,
       onChanged: (v) => v == null ? null : s.setNowPlayingLayout(v),
       child: Column(
+        spacing: 7,
         children: [
           for (final (v, label, sub) in [
             ('under', 'Controls under the art', 'Now Playing takes the window, with the controls under the cover.'),
@@ -183,17 +238,181 @@ class _FirstRunState extends State<_FirstRun> {
               value: v,
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text(label, style: ts(13, w: FontWeight.w500)),
-              subtitle: Text(sub, style: ts(12, c: K.text3)),
+              title: Text(label, style: ts(14, w: FontWeight.w500)),
+              subtitle: Text(sub, style: ts(13, c: K.text3)),
             ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text("Show what's next behind the art", style: ts(13)),
+            title: Text("Show what's next behind the art", style: ts(14)),
             value: s.showArtStack,
             onChanged: s.setShowArtStack,
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The subtitle under each title: upright, smaller than [Txt.voice].
+TextStyle get _voice => ds(15, w: FontWeight.w400, c: K.text2, h: 1.3);
+
+/// Where the wizard is, one dot per setup step; the current one is a dash.
+class _Dots extends StatelessWidget {
+  const _Dots({required this.count, required this.at});
+  final int count, at;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Step ${at + 1} of $count',
+    child: Row(
+      spacing: 6,
+      children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: Motion.base,
+            width: i == at ? 18 : 6,
+            height: 6,
+            decoration: BoxDecoration(color: i == at ? K.accent : K.surface2, borderRadius: BorderRadius.circular(3)),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The welcome slide. The desktop's launch splash (desktop/styles/splash.css)
+/// plays inside the card: the logo pops in and clicks, "Cascade" slides out
+/// to its left. Then the logo moves into the card's top left corner while the
+/// name drops out, and the welcome text and Next come in. A click skips it.
+class _Intro extends StatelessWidget {
+  const _Intro({required this.anim, required this.actions});
+  final AnimationController anim;
+  final Widget actions;
+
+  static const length = Duration(milliseconds: 2400);
+  static const _big = 96.0, _small = 56.0, _gap = 18.0;
+  static double _at(double ms) => ms / length.inMilliseconds;
+
+  // The splash's own timings: in 0-350 ms, click 450-700, name 650-1150.
+  static const _popIn = Interval(0, 350 / 2400, curve: Cubic(0.2, 0.9, 0.3, 1.2));
+  static final _click = TweenSequence([
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.88), weight: 40),
+    TweenSequenceItem(tween: Tween(begin: 0.88, end: 1.04), weight: 35),
+    TweenSequenceItem(tween: Tween(begin: 1.04, end: 1.0), weight: 25),
+  ]);
+  static const _nameOut = Interval(650 / 2400, 1150 / 2400, curve: Cubic(0.2, 0.8, 0.2, 1));
+  // Then into the corner, and the text in.
+  static const _move = Interval(1400 / 2400, 2000 / 2400, curve: Curves.easeInOutCubic);
+  // The name is mostly gone before the logo crosses where it was.
+  static const _drop = Interval(1250 / 2400, 1600 / 2400, curve: Curves.easeInOut);
+  static const _textIn = Interval(1800 / 2400, 1, curve: Curves.easeOutCubic);
+
+  @override
+  Widget build(BuildContext context) {
+    final name = TextPainter(
+      text: TextSpan(text: 'Cascade', style: _nameStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final nameW = name.width;
+    name.dispose();
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => anim.isAnimating ? anim.value = 1 : null,
+      child: AnimatedBuilder(
+        animation: anim,
+        builder: (context, _) {
+          final t = anim.value;
+          final text = _textIn.transform(t);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // The slide as it ends; it sets the card's size from the start,
+              // so the card never jumps.
+              Opacity(
+                opacity: text,
+                child: Transform.translate(
+                  offset: Offset(0, 12 * (1 - text)),
+                  child: IgnorePointer(
+                    ignoring: text < 1,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: _small),
+                        const SizedBox(height: 18),
+                        Text('Welcome to Cascade', style: Txt.title()),
+                        const SizedBox(height: 10),
+                        Text('This will guide you along the process of setting up Cascade for your experience. Click "Next" to continue.', style: _voice),
+                        const SizedBox(height: 24),
+                        actions,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(child: LayoutBuilder(builder: (context, box) => _mark(box, t, nameW))),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  TextStyle get _nameStyle => ds(44, w: FontWeight.w700, c: K.text, h: 1);
+
+  /// The logo and the name, laid out across the whole card.
+  Widget _mark(BoxConstraints box, double t, double nameW) {
+    final grow = _nameOut.transform(t), move = _move.transform(t), drop = _drop.transform(t);
+    // As in the splash, the pair stays centered while the name grows out.
+    final shown = (nameW + _gap) * grow;
+    final startLeft = (box.maxWidth - shown - _big) / 2 + shown, startTop = (box.maxHeight - _big) / 2;
+    final size = _big + (_small - _big) * move;
+    final pop = _popIn.transform(t);
+    final clickT = ((t - _at(450)) / _at(250)).clamp(0.0, 1.0);
+    final scale = (0.8 + 0.2 * pop) * _click.transform(clickT);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (drop < 1)
+          Positioned(
+            left: (box.maxWidth - shown - _big) / 2,
+            top: startTop + (_big - 44) / 2,
+            child: Opacity(
+              // Fades late, so the slide down shows.
+              opacity: (grow * (1 - drop * drop)).clamp(0, 1),
+              child: Transform.translate(
+                offset: Offset(60 * (1 - grow), 48 * drop),
+                child: ClipRect(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: grow,
+                    child: Text('Cascade', style: _nameStyle, maxLines: 1, softWrap: false),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          left: startLeft * (1 - move),
+          top: startTop * (1 - move),
+          width: size,
+          height: size,
+          child: Opacity(
+            opacity: pop.clamp(0, 1),
+            child: Transform.scale(
+              scale: scale,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(size * 22 / 96),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 40 * size / 96, offset: Offset(0, 10 * size / 96))],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(size * 22 / 96),
+                  child: Image.asset('assets/icon.png', width: size, height: size),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
