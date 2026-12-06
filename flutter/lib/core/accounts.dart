@@ -113,17 +113,30 @@ class Account {
 ///
 /// The same file is the fallback anywhere the secret store fails (a Linux
 /// desktop with no keyring running), so nobody is signed out by it.
+///
+/// Each token is asked of the secret store once per run and kept in memory
+/// after that (the Jellyfin client holds it in memory anyway), and a write
+/// that changes nothing is skipped. If the store refuses once (a locked
+/// keyring whose unlock prompt was cancelled), the file is used until the
+/// next launch, so that is one prompt, not one per read and write.
 class TokenStore {
-  TokenStore({Directory? dir}) : _dir = dir, _memory = null; // ignore: prefer_initializing_formals
+  TokenStore({Directory? dir, @visibleForTesting bool? useSecretStore}) : _dir = dir, _memory = null, _fileOnly = !(useSecretStore ?? !Platform.isMacOS); // ignore: prefer_initializing_formals
 
   /// Keeps tokens in memory only: for tests.
-  TokenStore.memory() : _dir = null, _memory = {};
+  TokenStore.memory() : _dir = null, _memory = {}, _fileOnly = true;
 
   final Directory? _dir;
   final Map<String, String>? _memory;
+  final bool _fileOnly;
+  final _cache = <String, String>{};
   static const _secure = FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false));
 
-  bool get _fileOnly => Platform.isMacOS;
+  /// The secret store refused this run; shared, since every TokenStore asks the same one.
+  static bool _secureDown = false;
+  @visibleForTesting
+  static void resetSecretStore() => _secureDown = false;
+
+  bool get _useSecure => !_fileOnly && !_secureDown;
 
   Future<File> _file(String id) async {
     final dir = Directory('${(_dir ?? await getApplicationSupportDirectory()).path}/tokens');
@@ -136,16 +149,20 @@ class TokenStore {
 
   Future<String?> read(String id) async {
     if (_memory != null) return _memory[id];
-    if (!_fileOnly) {
+    if (_cache[id] case final v?) return v;
+    if (_useSecure) {
       try {
         final v = await _secure.read(key: 'token.$id');
-        if (v != null) return v;
+        if (v != null) return _cache[id] = v;
       } catch (e) {
-        log('secret store unavailable, reading the token file: $e');
+        _secureDown = true;
+        log('secret store unavailable, using the token file until the next launch: $e');
       }
     }
     final f = await _file(id);
-    return f.existsSync() ? f.readAsStringSync() : null;
+    final v = f.existsSync() ? f.readAsStringSync() : null;
+    if (v != null) _cache[id] = v;
+    return v;
   }
 
   Future<void> write(String id, String token) async {
@@ -153,13 +170,16 @@ class TokenStore {
       _memory[id] = token;
       return;
     }
+    if (_cache[id] == token) return; // already stored, wherever it came from
+    _cache[id] = token;
     final f = await _file(id);
-    if (!_fileOnly) {
+    if (_useSecure) {
       try {
         await _secure.write(key: 'token.$id', value: token);
         if (f.existsSync()) f.deleteSync();
         return;
       } catch (e) {
+        _secureDown = true;
         log('secret store unavailable, keeping the token in a private file: $e');
       }
     }
@@ -174,10 +194,13 @@ class TokenStore {
       _memory.remove(id);
       return;
     }
-    if (!_fileOnly) {
+    _cache.remove(id);
+    if (_useSecure) {
       try {
         await _secure.delete(key: 'token.$id');
-      } catch (_) {}
+      } catch (_) {
+        _secureDown = true;
+      }
     }
     final f = await _file(id);
     if (f.existsSync()) f.deleteSync();

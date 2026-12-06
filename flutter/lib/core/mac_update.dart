@@ -17,9 +17,10 @@
 import 'dart:io';
 
 /// desktop/mac-update.js's SWAP_SCRIPT, unchanged: POSIX sh and stock macOS
-/// tools, giving up after a minute if the app never quits.
+/// tools, giving up after a minute if the app never quits. Once the app has
+/// quit it deletes the DMG and itself, so updates leave nothing in TMPDIR.
 const macSwapScript = r'''#!/bin/sh
-PID="$1"; TARGET="$2"; STAGED="$3"; BACKUP="$4"; LOG="$5"
+PID="$1"; TARGET="$2"; STAGED="$3"; BACKUP="$4"; LOG="$5"; DMG="$6"
 exec >>"$LOG" 2>&1
 echo "$(date) waiting for pid $PID to quit"
 tries=0
@@ -27,7 +28,7 @@ while kill -0 "$PID" 2>/dev/null; do
   tries=$((tries + 1))
   if [ "$tries" -gt 300 ]; then
     echo "gave up waiting; update not applied"
-    rm -rf "$STAGED"
+    rm -rf "$STAGED" "$0"
     exit 1
   fi
   sleep 0.2
@@ -46,6 +47,8 @@ else
   echo "could not move the old app aside; update not applied"
   rm -rf "$STAGED"
 fi
+# The app has quit, so nothing will open the DMG now; this script goes too.
+rm -f ${DMG:+"$DMG"} "$0"
 open "$TARGET"
 ''';
 
@@ -109,7 +112,7 @@ Future<void> installMacInPlace({required String dmgPath, required String bundle,
   }
   final script = File('${Directory.systemTemp.path}/cascade-update-$pid.sh');
   await script.writeAsString(macSwapScript);
-  await Process.start('/bin/sh', [script.path, '$pid', bundle, staged.path, paths.backup, macUpdateLog], mode: ProcessStartMode.detached);
+  await Process.start('/bin/sh', [script.path, '$pid', bundle, staged.path, paths.backup, macUpdateLog, dmgPath], mode: ProcessStartMode.detached);
   log?.call('Installing $expectedVersion and restarting…');
 }
 
