@@ -266,7 +266,7 @@ function dialog() {
     card.innerHTML = `<div class="welcome"><div class="welcome-mark"></div>` + ed('welcome.0', c.welcome[0], 'div', 'title') + ed('welcome.1', c.welcome[1], 'div', 'voice') +
       buttons('Next', '') + `</div><div class="intro-layer"><div class="intro-name">Cascade</div><img class="intro-logo" src="../../shared/assets/icon.png" alt=""></div>`;
     card.querySelector('.welcome .title').style.marginTop = '0';
-    card.querySelector('[data-act=pri]').onclick = () => { S.step = 1; render(); };
+    card.querySelector('[data-act=pri]').onclick = () => turn(1, () => { S.step = 1; });
     playIntro(card, S.intro);
     S.intro = false;
   } else if (S.mode === 'wizard') {
@@ -277,8 +277,8 @@ function dialog() {
     card.innerHTML = eyebrow + ed(`wizard.${i}.0`, title, 'div', 'title') + ed(`wizard.${i}.1`, voice, 'div', 'voice') +
       `<div class="body ${v.rows === 'cards' ? 'cards' : ''}">${wizardBody(i)}</div>` +
       buttons(i === n - 1 ? 'Start listening' : 'Next', 'Back');
-    card.querySelector('[data-act=pri]').onclick = () => { S.step = (S.step + 1) % (n + 1); S.intro = S.step === 0; render(); };
-    card.querySelector('[data-act=sec]').onclick = () => { S.step--; render(); };
+    card.querySelector('[data-act=pri]').onclick = () => turn(1, () => { S.step = (S.step + 1) % (n + 1); S.intro = S.step === 0; });
+    card.querySelector('[data-act=sec]').onclick = () => turn(-1, () => { S.step--; });
   } else {
     const blobs = `<span class="blob" style="background:#2B6CB0;left:-10%;top:-30%"></span><span class="blob" style="background:#7CC4FF;right:-15%;top:-10%;animation-delay:-5s"></span><span class="blob" style="background:#6e4ff6;left:30%;top:20%;animation-delay:-9s"></span>`;
     const hero = v.hero === 'none' ? '' : `<div class="hero">${v.hero.includes('blobs') ? blobs : ''}${v.hero.includes('icon') ? '<img src="../../shared/assets/icon.png" alt="">' : ''}</div>`;
@@ -337,6 +337,23 @@ function playIntro(card, play) {
   card.onclick = e => { if (anims[0].playState === 'running') { skip(); e.stopPropagation(); } };
 }
 
+// A step change, as first_run.dart's: the old page slides out the way the
+// wizard is heading and fades, then the card takes the new page's height and
+// the new page slides in. The progress dots stay put.
+function turn(dir, change) {
+  const card = $('card'), from = card.offsetHeight;
+  const moving = () => [...card.children].filter(k => !k.matches('.dots, .bar, .eyebrow'));
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); render(); return; }
+  const out = moving().map(k => k.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-dir * 40}px)` }],
+    { duration: 180, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' }));
+  Promise.all(out.map(a => a.finished)).then(() => {
+    change(); render();
+    card.animate([{ height: from + 'px' }, { height: card.offsetHeight + 'px' }], { duration: 320, easing: 'cubic-bezier(0.65, 0, 0.35, 1)' });
+    moving().forEach(k => k.animate([{ opacity: 0, transform: `translateX(${dir * 40}px)` }, { opacity: 1, transform: 'none' }],
+      { duration: 270, easing: 'cubic-bezier(0.33, 1, 0.68, 1)' }));
+  });
+}
+
 function render() {
   seg('mode', null, () => S.mode, m => { S.mode = m; });
   seg('theme', null, () => S.theme, t => { S.theme = t; });
@@ -349,7 +366,7 @@ $('copy').onclick = () => {
   const changed = Object.fromEntries(Object.entries(S.v).filter(([k, v]) => v !== DEFAULTS[k]));
   const copyChanged = JSON.stringify(S.copy) !== JSON.stringify(COPY);
   const out = JSON.stringify({ changed, ...(copyChanged ? { copy: S.copy } : {}), all: S.v }, null, 2);
-  $('out').value = out; navigator.clipboard?.writeText(out);
+  $('out').value = out; navigator.clipboard?.writeText(out).catch(() => {}); // the box below has it either way
 };
 $('reset').onclick = () => { S.v = { ...DEFAULTS }; S.copy = structuredClone(COPY); save(); render(); $('out').value = ''; };
 render();

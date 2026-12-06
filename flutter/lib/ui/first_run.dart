@@ -61,6 +61,13 @@ class _FirstRun extends StatefulWidget {
 class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixin {
   int _step = 0;
 
+  /// Which way the last step change went, for the slide: 1 on, -1 back.
+  int _dir = 1;
+  void _go(int d) => setState(() {
+    _dir = d;
+    _step += d;
+  });
+
   /// The welcome slide's opening, played once; Back to it shows the end.
   late final _intro = AnimationController(vsync: this, duration: _Intro.length);
 
@@ -96,8 +103,8 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
       mainAxisAlignment: MainAxisAlignment.end,
       spacing: 8,
       children: [
-        if (!welcome) Pill('Back', primary: false, onTap: () => setState(() => _step--)),
-        Pill(last ? 'Start listening' : 'Next', onTap: () => last ? Navigator.pop(context) : setState(() => _step++)),
+        if (!welcome) Pill('Back', primary: false, onTap: () => _go(-1)),
+        Pill(last ? 'Start listening' : 'Next', onTap: () => last ? Navigator.pop(context) : _go(1)),
       ],
     );
     return ListenableBuilder(
@@ -109,8 +116,68 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
           width: 444,
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(33),
-            child: welcome ? _Intro(anim: _intro, actions: actions) : _page(steps, actions),
+            // The card's height follows each page, and the pages slide past:
+            // the old one out, the new one in, the other way going Back.
+            child: AnimatedSize(
+              duration: Motion.slow,
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Not part of a page, so only the dash moves between steps.
+                  AnimatedSize(
+                    duration: Motion.slow,
+                    curve: Curves.easeInOutCubic,
+                    child: welcome
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _Dots(count: steps.length, at: _step - 1),
+                          ),
+                  ),
+                  AnimatedSwitcher(
+                    duration: Motion.long,
+                    // One after the other, never both at once: the old page
+                    // is gone in the first 40%, the new one comes in after.
+                    switchInCurve: const Interval(0.4, 1, curve: Curves.easeOutCubic),
+                    switchOutCurve: const Interval(0.6, 1, curve: Curves.easeInCubic),
+                    // The old page takes no room, so the card goes straight
+                    // for the new page's height.
+                    layoutBuilder: (current, previous) => Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        for (final p in previous) Positioned(left: 0, right: 0, top: 0, child: p),
+                        ?current,
+                      ],
+                    ),
+                    transitionBuilder: (child, anim) => _slide(child, anim, calm(context)),
+                    child: KeyedSubtree(
+                      key: ValueKey(_step),
+                      child: welcome ? _Intro(anim: _intro, actions: actions) : _page(steps, actions),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The new page comes in from the side the wizard is heading and the old
+  /// one leaves by the other; with reduce motion they only fade.
+  Widget _slide(Widget child, Animation<double> anim, bool calm) {
+    final incoming = child.key == ValueKey(_step);
+    return AnimatedBuilder(
+      animation: anim,
+      child: child,
+      builder: (context, child) => Opacity(
+        opacity: anim.value.clamp(0, 1),
+        child: Transform.translate(
+          offset: Offset(calm ? 0 : (incoming ? 1 : -1) * _dir * 40 * (1 - anim.value), 0),
+          child: IgnorePointer(ignoring: !incoming, child: child),
         ),
       ),
     );
@@ -121,8 +188,6 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Dots(count: steps.length, at: _step - 1),
-        const SizedBox(height: 8),
         Text(title, style: Txt.title()),
         const SizedBox(height: 10),
         Text(voice, style: _voice),
