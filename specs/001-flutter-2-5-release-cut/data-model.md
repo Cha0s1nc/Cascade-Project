@@ -67,3 +67,13 @@ What 2.5 stores or derives, where, and the rules on it. Store keys shared with E
 
 - **Shape**: `Cascade-Flutter-macos-arm64.dmg` (fixed name like `Cascade-Flutter-Setup-x64.exe` and `Cascade-Flutter-linux-x64.tar.gz`) holding one `Cascade.app` (bundle id `xyz.chaosinc.cascade`, `CFBundleShortVersionString` equal to versions.json's `flutter` entry, ad-hoc signed) and an Applications link.
 - **Rules**: see [contracts/mac-release.md](contracts/mac-release.md).
+
+## Local library (User Story 7)
+
+As Electron keeps it (`desktop/local-library.js`, `src/core/local-scan.ts`), so a switch either way keeps it.
+
+- **Store keys**: `libraryMode` (`local` or absent), `localLibraryRoots` (folder paths, set only from the folder picker), `localLibraryIds` and `localSingleLibraryMode` (the library choices), `localLastQueue` (the saved queue in Local mode, apart from `lastQueue`).
+- **Files** under `<app data>/local/` (`appDataDir()`, so profiles keep their own): `index.json` (version 2: per file its mtime, size, first seen and tags, plus sidecars and .m3u playlists; paths relative, each starting with its folder's key from `rootKeys`), `user.json` (favorites, plays, positions and Cascade playlists by item id, apart so a play does not rewrite the scan), `art/<id>` (covers, posters and stills, at most the downloads' art width).
+- **Ids**: `fileId`, `albumId`, `artistId`, `genreId`, `seriesId`, `seasonId`, `playlistFileId` hash exactly as Electron's do, so user data and playlists match across apps. Tested against the same cases as `desktop/test/local-scan.test.ts`.
+- **Limits**: walk at most 40 folders deep, skip `node_modules`, `$RECYCLE.BIN`, `System Volume Information`, `@eaDir`, `#recycle`, `lost+found`; 4 files read at once; 30 s per file for tags; 10,000 entries per playlist. Every path is resolved under its folder and checked for escape.
+

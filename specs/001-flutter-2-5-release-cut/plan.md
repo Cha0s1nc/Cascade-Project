@@ -12,7 +12,7 @@ Ship Flutter 2.5 on Windows, Linux and macOS. The Mac moves from the scrapped Sw
 
 **Language/Version**: Dart 3.12 / Flutter 3.44 (`flutter/`); Swift 6 for the Mac service plugin; C++ (bergamot-translator 0.4.9, built from source) behind dart:ffi; TypeScript in `desktop/` for the Electron switch button.
 
-**Primary Dependencies**: Already installed: media_kit, window_manager, desktop_webview_window, flutter_secure_storage, ffi, http, shared_preferences. New: the bergamot-translator native library (approved in the interview). No new Dart packages planned.
+**Primary Dependencies**: Already installed: media_kit, window_manager, desktop_webview_window, flutter_secure_storage, ffi, http, shared_preferences. New: the bergamot-translator native library (approved in the interview); `file_selector` (approved 2026-12-06); `audio_metadata_reader` for Local mode's tags (the user's pick 2026-12-07, research.md decision 16).
 
 **Storage**: shared_preferences under Electron's electron-store key names; the secret store (0600 file on the Mac) for tokens and the SpicyLyrics key; files under the app data folder for translation models and the translation cache.
 
@@ -26,7 +26,7 @@ Ship Flutter 2.5 on Windows, Linux and macOS. The Mac moves from the scrapped Sw
 
 **Constraints**: on-device translation only; no shared keys; Electron's store keys and formats wherever the behavior is shared; Apple builds arm64 only.
 
-**Scale/Scope**: 13 functional requirements; 3 platforms; about 8 desktop core modules to port (album-colors, presets, font, server-style, lyric-translation, translation-cache, translation-models, the Spicy search path).
+**Scale/Scope**: 15 functional requirements; 3 platforms; about 8 desktop core modules to port (album-colors, presets, font, server-style, lyric-translation, translation-cache, translation-models, the Spicy search path).
 
 ## Constitution Check
 

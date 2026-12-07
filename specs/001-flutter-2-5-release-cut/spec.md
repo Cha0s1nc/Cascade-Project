@@ -12,6 +12,7 @@
 - Electron's switch button moves people to Flutter on every desktop OS, Mac included. "Try the native Mac app" goes away.
 - The Swift Mac code (`apple/App/Mac`, the CascadeMac target) is deleted in its own commit after 2.5 ships. iOS, tvOS and CascadeKit stay.
 - Local mode and the Cha0s Stream control server are built before 3.0, not dropped.
+- **Changed 2026-12-07**: Local mode moves into 2.5 as User Story 7, music and video, so the redesigned sign-in screen can offer "Or use a folder on this computer". The control server stays after 2.5.
 - The "Player bar stays" Now Playing layout is removed. Anyone on it moves to "Controls under the art".
 
 ## User Scenarios and Testing
@@ -73,12 +74,32 @@ A Mac user on Electron presses the switch button in Settings, About and lands in
 2. **Given** a user without the right, **Then** admin-only and delete actions show disabled with "Needs a Jellyfin admin account" (or the deletion equivalent), as Electron does, readable by screen readers.
 3. **Given** an account switch, **Then** isAdmin and canDelete come from the new account and never carry over.
 
+### User Story 7 - Local mode (Priority: P2)
+
+Someone with no Jellyfin server, or who wants a folder of their own files, points Cascade at folders on their computer and uses them as the library: music and video, with Cascade's lyrics, crossfade, EQ, theming and translation. It is a separate mode from a Jellyfin server, picked on the sign-in screen and switchable in Settings, as in the classic app (`docs/local-mode-plan.md`).
+
+**Why this priority**: the classic app has it, 3.0 needs parity, and the new sign-in screen offers it.
+
+**Independent Test**: with no server, choose a folder of FLAC, MP3 and M4A files plus a video folder with an MKV and an SRT; browse albums, artists, genres and shows; play with crossfade; see lyrics from an .lrc; favorite a song, quit, and see it still favorited.
+
+**Acceptance Scenarios**:
+
+1. **Given** the sign-in screen, **When** the user picks "Or use a folder on this computer" and chooses a folder, **Then** Cascade scans it with visible progress and opens to a library built from its tags, with no request sent to any Jellyfin server.
+2. **Given** several folders, **Then** each is its own library, and the library choices (merged or one at a time) work as they do with a server.
+3. **Given** a video file in a format Chromium cannot play (MKV, HEVC, AC3), **Then** it plays, since playback is mpv's, with its embedded and sidecar subtitles.
+4. **Given** a song with an .lrc file or tagged lyrics, **Then** they show where Jellyfin's lyrics would; SpicyLyrics works with the person's own key.
+5. **Given** favorites, plays, positions and playlists made in Cascade, **Then** they survive a rescan and a restart, and the folders themselves are never written to.
+6. **Given** a classic app user in Local mode, **When** they switch to the new app, **Then** they land in Local mode with the same folders, favorites and playlists.
+
 ### Edge Cases
 
 - A Mac that still has a Swift debug build installed (only the maintainer's) shares the `xyz.chaosinc.cascade` defaults domain; Flutter's keys carry the `flutter.` prefix, so nothing collides, and no Swift import is written.
 - A SpicyLyrics override pointing at a result that no longer exists falls back to the automatic match.
 - The bergamot library failing to load (missing CPU feature, broken download) hides Translate instead of crashing.
 - A translation model download that stops halfway is discarded, not used.
+- A Local folder that is gone (unplugged drive, unmounted share) shows as missing with Locate and Remove, and its items are hidden, not deleted, until it is back.
+- A file that cannot be read for tags in 30 s is listed under its file name, not left out.
+- A symlink or a path in an .m3u that leads outside the chosen folders is ignored.
 
 ## Requirements
 
@@ -97,10 +118,12 @@ A Mac user on Electron presses the switch button in Settings, About and lands in
 - **FR-011**: Shared ownership MUST gate remote commands.
 - **FR-012**: Permission-gated actions MUST show disabled with the reason, as Electron does.
 - **FR-013**: The lyrics editor, Discord and keyboard shortcuts MUST be seen running on each 2.5 platform, and shortcuts MUST be checked against Electron's full list.
+- **FR-014**: Local mode MUST use folders on the computer as libraries for music and video, under Electron's store keys and ids, and MUST NOT send anything to a Jellyfin server or write to the folders.
+- **FR-015**: Local mode MUST carry over from the classic app on the switch, and back on Switch back.
 
 ### After 2.5 (out of scope here, before 3.0)
 
-Metadata editor; video downloads; the rest of Video (transcode fallback, external subtitles, trickplay); the rest of Offline Mode (lyrics, video, resume, held plays, storage limit); Local mode; the Cha0s Stream control server; Miniplayer as a second window; client certificates (a .p12 file); Discord cover art; the Android APK; Android translation.
+Metadata editor; video downloads; the rest of Video (transcode fallback, external subtitles, trickplay); the rest of Offline Mode (lyrics, video, resume, held plays, storage limit); the Cha0s Stream control server; Miniplayer as a second window; client certificates (a .p12 file); Discord cover art; the Android APK; Android translation.
 
 ## Success Criteria
 
@@ -108,3 +131,4 @@ Metadata editor; video downloads; the rest of Video (transcode fallback, externa
 - **SC-002**: Every "2.5" line above reads "built" in PARITY.md with what was seen running and where.
 - **SC-003**: Now Playing with the new background uses no more CPU than the current BlurredCover on the Mac (27.4% with plain lyrics, measured 2026-11-29).
 - **SC-004**: A Japanese lyric sheet translates on Windows, Linux and Mac with the network off after the model is present.
+- **SC-005**: A 5,000-song folder scans in under 2 minutes on the first run and under 10 s on a rescan with nothing changed, on this Mac.

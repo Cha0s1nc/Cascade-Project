@@ -24,6 +24,7 @@ Decisions behind the plan. The first nine come from the 2026-12-03 interview; th
 ## 4. Local mode and the Cha0s Stream control server
 
 - **Decision**: both built before 3.0, not in 2.5. The control server is a dart:io `HttpServer` on 127.0.0.1:47847 with Electron's routes.
+- **Changed 2026-12-07**: Local mode is in 2.5 (User Story 7), music and video. Flutter already has its base: the offline query engine (`core/offline_query.dart`, `offline_index.dart`), the `local` offline state (`offline_mode.dart`) and Local user data (`local_user_data.dart`). mpv plays nearly every file, so the classic app's tier 2 (ffmpeg for formats Chromium cannot play) is not needed here; `playability()` is left out of the port. Media files are played by path, with no local HTTP server.
 - **Rationale**: 3.0 needs parity; both exist in Electron and people (the maintainer included) use them.
 
 ## 5. Removing "Player bar stays"
@@ -81,3 +82,11 @@ Decisions behind the plan. The first nine come from the 2026-12-03 interview; th
 
 - **Decision**: remove duplicates (each setting lives in Settings or the Style menu, not both), regroup and reword each tab, and add tips and server messages. Client certificates are deferred (decision 9).
 - **Rationale**: the user picked these three; a visual spacing pass was not picked.
+
+## 16. Local mode tag reader
+
+- **Decision (2026-12-07, the user's pick)**: `audio_metadata_reader` 1.8.1, MIT, pure Dart (its own dependencies: intl, mime, charset). Reads ID3v1/v2 (MP3), iTunes ilst (MP4, M4A), Vorbis comments (FLAC, Ogg, Opus), Matroska tags, RIFF (WAV), AIFF and APEv2: title, artists, album artist, album, year, track and disc numbers, genres, duration, lyrics, pictures. ReplayGain comes through `readAllMetadata` (Vorbis fields, ID3 TXXX frames, APE items), not for MP4. Its source makes no network or process calls. Reads are synchronous, so the scanner runs them on a worker isolate. It can also write tags: Cascade never calls its writers (FR-014).
+- **Was pending**: the user picks before T090 (no new Dart package without asking). Candidates: a pure-Dart tag reader (nothing to build, works in the Flatpak and CI as is); a Rust-backed reader (lofty through flutter_rust_bridge, already pinned for smtc_windows, but every build would need a Rust toolchain); or no package, reading only durations and codecs by probing with mpv and naming everything from folders and file names.
+- **Recommendation**: the pure-Dart reader, after checking its license and that it covers ID3v2, Vorbis comments (FLAC, Ogg, Opus), MP4 atoms, embedded art and lyrics, and ReplayGain. The mpv probe stays for video files (tracks and codecs), which tag readers do not cover.
+- **Why it matters**: without tags, albums and artists come only from folder names, which the classic app shows is a much worse library.
+

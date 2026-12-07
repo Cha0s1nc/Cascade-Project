@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vinyl crossfade concept</title>
+<style>
+/* A concept for the Flutter cover animation during a crossfade, modeled on
+   records: as the crossfade starts the playing sleeve slides left (not off),
+   the next song's sleeve comes up and its record slides out and spins up;
+   as it ends the old record slides back into its sleeve and the sleeve is
+   tossed away. Everything is a pure function of time, so the scrubber shows
+   any moment. Tune, then Copy settings. */
+@font-face { font-family: 'Inter'; src: url('../../flutter/assets/fonts/Inter-400.ttf'); font-weight: 400; }
+@font-face { font-family: 'Inter'; src: url('../../flutter/assets/fonts/Inter-500.ttf'); font-weight: 500; }
+@font-face { font-family: 'Inter'; src: url('../../flutter/assets/fonts/Inter-600.ttf'); font-weight: 600; }
+@font-face { font-family: 'Hanken Grotesk'; src: url('../../flutter/assets/fonts/HankenGrotesk-600.ttf'); font-weight: 600; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 340px; font: 13px/1.35 Inter, system-ui, sans-serif; background: #05070a; color: #EEF3F8; }
+
+.stage { position: relative; overflow: hidden; background: #0A0E13; }
+.bg { position: absolute; inset: -20%; filter: blur(90px) saturate(1.2); opacity: .55; }
+.dim { position: absolute; inset: 0; background: rgba(10,14,19,.45); }
+.deck { position: absolute; left: 0; top: 0; }
+.sleeve, .record { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.sleeve { border-radius: 6px; overflow: hidden; transform-origin: 50% 100%; }
+.sleeve::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.14), transparent 40%, rgba(0,0,0,.18)); }
+.sleeve b { position: absolute; left: 14px; bottom: 12px; font: 600 15px/1.15 'Hanken Grotesk'; text-shadow: 0 1px 8px rgba(0,0,0,.4); }
+.sleeve b small { display: block; font: 500 11px Inter; opacity: .8; }
+.record { border-radius: 50%; }
+.disc { position: absolute; inset: 0; border-radius: 50%;
+  background:
+    radial-gradient(circle, #0b0b0b 0 1.6%, transparent 1.7%),
+    radial-gradient(circle, var(--l0) 0 17%, #0c0c0c 17.3% 18.6%, transparent 18.7%),
+    radial-gradient(circle, transparent 0 46%, #161616 46.2% 47%, transparent 47.2%),
+    repeating-radial-gradient(circle, #121212 0 1.2px, #1b1b1b 1.3px 2.6px); }
+.disc::before { content: ''; position: absolute; inset: 33%; border-radius: 50%; background: linear-gradient(135deg, var(--l0), var(--l1)); }
+.disc i { position: absolute; left: 50%; top: 36%; transform: translateX(-50%); font: 600 9px Inter; letter-spacing: 1.5px; color: rgba(255,255,255,.85); }
+.disc::after { content: ''; position: absolute; inset: 49%; border-radius: 50%; background: #0A0E13; }
+.sheen { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 20deg, transparent 0 4%, rgba(255,255,255,var(--sheen)) 9%, transparent 16% 50%, rgba(255,255,255,calc(var(--sheen) * .8)) 59%, transparent 66%); }
+.meter { position: absolute; left: 24px; bottom: 20px; display: flex; flex-direction: column; gap: 6px; width: 260px; font-size: 11px; color: #A7B4C4; }
+.meter div { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 8px; }
+.meter span { height: 4px; border-radius: 2px; background: #223041; overflow: hidden; } .meter span i { display: block; height: 100%; background: #7CC4FF; }
+.phase { position: absolute; right: 24px; bottom: 20px; font-size: 11px; color: #8A99AB; text-align: right; }
+
+.panel { overflow-y: auto; padding: 14px 16px 40px; background: #0d1218; border-left: 1px solid #1f2a36; }
+.panel h2 { font: 600 11px Inter; letter-spacing: .9px; text-transform: uppercase; color: #8A99AB; margin: 18px 0 8px; }
+.ctl { display: grid; grid-template-columns: 120px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; color: #A7B4C4; }
+.ctl input[type=range] { width: 100%; accent-color: #7CC4FF; }
+.ctl select { grid-column: 2 / 4; background: #18222E; color: #EEF3F8; border: 1px solid #2B3B50; border-radius: 6px; padding: 4px; font: 12px Inter; }
+.ctl input[type=checkbox] { justify-self: start; accent-color: #7CC4FF; }
+.ctl output { text-align: right; font-variant-numeric: tabular-nums; color: #EEF3F8; }
+.ctl.changed > span { color: #7CC4FF; }
+.tools { display: flex; gap: 6px; margin-top: 10px; } .tools button { flex: 1; padding: 8px; border-radius: 8px; border: 0; font: 500 12px Inter; cursor: pointer; background: #18222E; color: #EEF3F8; }
+.tools button.primary { background: #7CC4FF; color: #06121F; }
+.scrub { width: 100%; accent-color: #7CC4FF; margin-top: 8px; }
+textarea { width: 100%; height: 150px; margin-top: 8px; background: #05070a; color: #A7B4C4; border: 1px solid #1f2a36; border-radius: 8px; font: 11px ui-monospace, Menlo, monospace; padding: 8px; }
+.hint { color: #8A99AB; font-size: 11px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="bg" id="bg"></div><div class="dim"></div>
+  <div class="deck" id="deck"></div>
+  <div class="meter" id="meter"></div>
+  <div class="phase" id="phase"></div>
+</div>
+<div class="panel" id="panel">
+  <h2>Playback</h2>
+  <div class="tools"><button class="primary" id="play">Pause</button><button id="step">Next crossfade</button><button id="slow">Slow ×0.25</button></div>
+  <input type="range" class="scrub" id="scrub" min="0" max="1000" value="0">
+  <p class="hint">Drag to scrub one cycle: rest, then the crossfade.</p>
+  <div id="ctls"></div>
+  <div class="tools"><button class="primary" id="copy">Copy settings</button><button id="reset">Reset</button></div>
+  <textarea id="out" readonly></textarea>
+</div>
+<script>
+// [key, label, group, kind, default, min, max, step, unit]
+const KNOBS = [
+  ['size', 'Cover size', 'Layout', 'range', 260, 180, 440, 2, 'px'],
+  ['crossfade', 'Crossfade', 'Timing', 'range', 6, 2, 12, 0.1, 's'],
+  ['rest', 'Rest between', 'Timing', 'range', 2.5, 0.5, 6, 0.1, 's'],
+  ['enter', 'Slide over', 'Timing', 'range', 0.28, 0.08, 0.5, 0.01, 'of'],
+  ['out', 'Record out', 'Timing', 'range', 0.3, 0.08, 0.5, 0.01, 'of'],
+  ['end', 'Put away + toss', 'Timing', 'range', 1.5, 0.5, 3.5, 0.05, 's'],
+  ['easing', 'Easing', 'Timing', 'select', 'smooth', ['smooth', 'snappy', 'linear']],
+  ['shift', 'Old slides left', 'Positions', 'range', 0.6, 0.1, 0.8, 0.01, '×'],
+  ['land', 'Next lands at', 'Positions', 'range', 0.72, 0.2, 1.0, 0.01, '×'],
+  ['from', 'Next comes from', 'Positions', 'select', 'behind', ['behind', 'right', 'below']],
+  ['peek', 'Record at rest', 'Positions', 'range', 0.16, 0, 0.5, 0.01, '×'],
+  ['outAmt', 'Record pulled out', 'Positions', 'range', 0.42, 0.15, 0.7, 0.01, '×'],
+  ['rpm', 'Spin', 'Record', 'range', 33, 0, 78, 1, 'rpm'],
+  ['spinDown', 'Old spins down', 'Record', 'check', true],
+  ['spinUp', 'Next spins up', 'Record', 'check', true],
+  ['sheen', 'Sheen', 'Record', 'range', 0.1, 0, 0.3, 0.01, ''],
+  ['tilt', 'Toss tilt', 'Toss', 'range', 12, 0, 35, 1, '°'],
+  ['travel', 'Toss travel', 'Toss', 'range', 1.5, 0.6, 3, 0.05, '×'],
+  ['shadow', 'Shadow', 'Look', 'range', 0.5, 0, 1, 0.01, ''],
+  ['labels', 'Titles on covers', 'Look', 'check', true],
+  ['meter', 'Volume meter', 'Look', 'check', true],
+]
+const DEF = Object.fromEntries(KNOBS.map(k => [k[0], k[4]]))
+const K = { ...DEF }
+
+const SONGS = [
+  { t: 'Glass Harbor', a: 'The Low Tides', g: ['#e0703a', '#3b2a6e'] },
+  { t: 'Paper Moon Motel', a: 'Ivy Vale', g: ['#2fb39a', '#1d3f6e'] },
+  { t: 'Static Bloom', a: 'Northbound', g: ['#d34b7a', '#2a1f4a'] },
+  { t: 'Slow Weather', a: 'Mara Quinn', g: ['#e8c04a', '#6b2f2a'] },
+]
+
+// Controls.
+const ctls = document.getElementById('ctls')
+let group = ''
+for (const [key, label, g, kind, def, a, b, step, unit] of KNOBS) {
+  if (g !== group) { group = g; ctls.insertAdjacentHTML('beforeend', `<h2>${g}</h2>`) }
+  const row = document.createElement('label'); row.className = 'ctl'; row.dataset.key = key
+  row.innerHTML = `<span>${label}</span>`
+  let input
+  if (kind === 'range') {
+    input = Object.assign(document.createElement('input'), { type: 'range', min: a, max: b, step, value: def })
+    const o = document.createElement('output')
+    const show = () => { o.textContent = (+input.value).toFixed(step < 1 ? (step < 0.1 ? 2 : 1) : 0) + (unit === 's' || unit === 'px' || unit === '°' ? unit : '') }
+    input.addEventListener('input', () => { K[key] = +input.value; show(); mark(row, key) }); show()
+    row.append(input, o)
+  } else if (kind === 'select') {
+    input = document.createElement('select'); for (const v of a) input.add(new Option(v, v)); input.value = def
+    input.addEventListener('change', () => { K[key] = input.value; mark(row, key) }); row.append(input)
+  } else {
+    input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: def })
+    input.addEventListener('change', () => { K[key] = input.checked; mark(row, key) }); row.append(input)
+  }
+  row._set = v => { if (kind === 'check') input.checked = v; else input.value = v; input.dispatchEvent(new Event(kind === 'range' ? 'input' : 'change')) }
+  ctls.append(row)
+}
+function mark(row, key) { row.classList.toggle('changed', K[key] !== DEF[key]) }
+
+// The deck: one sleeve and one record per song, reused.
+const deck = document.getElementById('deck'), bg = document.getElementById('bg')
+const els = SONGS.map((s, i) => {
+  const record = document.createElement('div'); record.className = 'record'
+  record.innerHTML = `<div class="disc" style="--l0:${s.g[0]};--l1:${s.g[1]}"><i>SIDE A</i></div><div class="sheen"></div>`
+  const sleeve = document.createElement('div'); sleeve.className = 'sleeve'
+  sleeve.style.background = `linear-gradient(135deg, ${s.g[0]}, ${s.g[1]})`
+  sleeve.innerHTML = `<b>${s.t}<small>${s.a}</small></b>`
+  // Sleeve and record are layered separately, so a next sleeve can come out
+  // from behind the playing one and its record. A record all the way in is
+  // hidden, so a fading sleeve never shows it through.
+  deck.append(record, sleeve)
+  return { sleeve, record, disc: record.firstChild, angle: 0 }
+})
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const ease = x => K.easing === 'linear' ? x : K.easing === 'snappy' ? 1 - Math.pow(1 - x, 4) : x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
+const seg = (u, a, len) => ease(clamp((u - a) / Math.max(len, 1e-6)))
+
+// One song's pose: sleeve x/y/scale/rotation/opacity/brightness, record
+// offset out of the sleeve (fraction of the size), spin (0..1 of rpm), and the
+// sleeve's and record's layers. Layers, back to front: the one after next 1,
+// next record 2, next sleeve 3, playing record 4, playing sleeve 5. So the
+// next song is under the playing one, record and all, until it is out.
+function pose(x, { y = 0, scale = 1, rot = 0, op = 1, dim = 1, rec = K.peek, spin = 1, zs = 5, zr = 4, recOp = 1 } = {}) { return { x, y, scale, rot, op, dim, rec, spin, zs, zr, recOp } }
+
+// The next song waiting in the stack, as the app's ArtStack shows it: a
+// little smaller, darker, peeking out on the right, its record in.
+const waiting = (extra = {}) => pose(0.16, { scale: 0.9, dim: 0.55, rec: 0, zs: 3, zr: 2, ...extra })
+
+// Where everything is at time t (s) into a cycle of rest + crossfade.
+function frame(t) {
+  const L = K.crossfade, cyc = K.rest + L
+  const n = Math.floor(t / cyc), tc = t - n * cyc
+  const cur = n % SONGS.length, next = (n + 1) % SONGS.length, after = (n + 2) % SONGS.length
+  const behind = K.from === 'behind'
+  const poses = {}
+  if (tc < K.rest) {
+    poses[cur] = pose(0)
+    if (behind) poses[next] = waiting()
+    return { poses, vol: [[cur, 1]], phase: 'Playing', cur, next, u: 0 }
+  }
+  const u = (tc - K.rest) / L
+  const endLen = clamp(K.end / L, 0.05, 0.6), endAt = 1 - endLen
+  const a = seg(u, 0, K.enter)                         // old slides left, next comes out
+  const b = seg(u, K.enter * 0.7, K.out)               // next record slides out
+  const putAway = seg(u, endAt, endLen * 0.5)          // old record back in
+  const toss = seg(u, endAt + endLen * 0.4, endLen * 0.6) // old sleeve tossed, next to center
+  // Old.
+  poses[cur] = pose(-K.shift * a - K.travel * toss, {
+    rot: -K.tilt * toss, op: 1 - toss * toss,
+    rec: K.peek + (K.outAmt - K.peek) * a - K.outAmt * putAway,
+    spin: K.spinDown ? 1 - clamp(u / endAt) : 1,
+  })
+  // Next: from its spot (in the stack behind, off to the right, or below) to
+  // `land`, then to the center as the old one goes.
+  const start = behind ? { x: 0.16, y: 0, scale: 0.9, op: 1, dim: 0.55 } : K.from === 'right' ? { x: 1.6, y: 0, scale: 1, op: 0, dim: 1 } : { x: K.land, y: 0.5, scale: 0.96, op: 0, dim: 1 }
+  const landX = start.x + (K.land - start.x) * a
+  poses[next] = pose(landX + (0 - landX) * toss, {
+    y: start.y * (1 - a), scale: start.scale + (1 - start.scale) * a, op: start.op + (1 - start.op) * a, dim: start.dim + (1 - start.dim) * a,
+    rec: K.outAmt * b + (K.peek - K.outAmt) * toss,
+    spin: K.spinUp ? b : 1, zs: 3, zr: 2,
+  })
+  // The one after that takes the waiting spot as the toss goes.
+  if (behind && toss > 0) poses[after] = waiting({ op: toss, zs: 1, zr: 0 })
+  const phase = u < K.enter ? 'Slide over' : u < K.enter * 0.7 + K.out ? 'Record out' : u < endAt ? 'Crossfading' : toss > 0 ? 'Toss' : 'Put away'
+  return { poses, vol: [[cur, Math.cos(u * Math.PI / 2)], [next, Math.sin(u * Math.PI / 2)]], phase, cur, next, u }
+}
+
+// Draw.
+let last = performance.now(), t = 0, playing = true, speed = 1
+const stage = document.getElementById('stage')
+function draw(dt) {
+  const f = frame(t)
+  const S = K.size, R = S * 0.96
+  const w = stage.clientWidth, h = stage.clientHeight
+  const ox = w / 2 - S * 0.55, oy = h / 2 - S / 2 - 20
+  els.forEach((e, i) => {
+    const p = f.poses[i]
+    e.sleeve.style.display = e.record.style.display = p ? '' : 'none'
+    if (!p) return
+    const x = ox + p.x * S, y = oy + p.y * S
+    e.sleeve.style.width = e.sleeve.style.height = S + 'px'
+    e.sleeve.style.transform = `translate(${x}px, ${y}px) scale(${p.scale}) rotate(${p.rot}deg)`
+    e.sleeve.style.opacity = p.op
+    e.sleeve.style.zIndex = p.zs
+    e.sleeve.style.boxShadow = `0 ${S * .06}px ${S * .16}px rgba(0,0,0,${K.shadow})`
+    e.sleeve.style.filter = p.dim < 1 ? `brightness(${p.dim})` : ''
+    e.sleeve.querySelector('b').style.display = K.labels ? '' : 'none'
+    // The record rides the sleeve's transform: centered in it, slid right by
+    // `rec` of the size, scaled and turned about the sleeve's bottom center.
+    const rx = x + (S - R) / 2 + p.rec * S, ry = y + (S - R) / 2
+    e.record.style.width = e.record.style.height = R + 'px'
+    e.record.style.transformOrigin = `${S / 2 - (S - R) / 2 - p.rec * S}px ${S - (S - R) / 2}px`
+    e.record.style.transform = `translate(${rx}px, ${ry}px) scale(${p.scale}) rotate(${p.rot}deg)`
+    e.record.style.opacity = p.rec <= 0.002 ? 0 : p.op * p.recOp
+    e.record.style.zIndex = p.zr
+    e.record.style.filter = `drop-shadow(0 ${S * .03}px ${S * .06}px rgba(0,0,0,${K.shadow * .8}))${p.dim < 1 ? ` brightness(${p.dim})` : ''}`
+    e.record.style.setProperty('--sheen', K.sheen)
+    e.angle = (e.angle + dt * K.rpm / 60 * 360 * p.spin) % 360
+    e.disc.style.transform = `rotate(${e.angle}deg)`
+  })
+  // Background follows the volumes.
+  bg.style.background = f.vol.map(([i, v]) => `radial-gradient(circle at ${i === f.cur ? 35 : 65}% 45%, ${SONGS[i].g[0]}${Math.round(clamp(v) * 200).toString(16).padStart(2, '0')}, transparent 60%)`).join(',')
+  const meter = document.getElementById('meter')
+  meter.style.display = K.meter ? '' : 'none'
+  meter.innerHTML = f.vol.map(([i, v]) => `<div>${SONGS[i].t}<span><i style="width:${clamp(v) * 100}%"></i></span></div>`).join('')
+  document.getElementById('phase').textContent = `${f.phase}${f.u ? ` · ${Math.round(f.u * 100)}% of the crossfade` : ''}`
+  const cyc = K.rest + K.crossfade
+  if (!scrubbing) document.getElementById('scrub').value = Math.round(((t % cyc) / cyc) * 1000)
+}
+function tick(now) {
+  const dt = Math.min(0.1, (now - last) / 1000) * speed; last = now
+  if (playing) t += dt
+  draw(playing ? dt : 0)
+  requestAnimationFrame(tick)
+}
+requestAnimationFrame(tick)
+
+let scrubbing = false
+const scrub = document.getElementById('scrub')
+scrub.addEventListener('pointerdown', () => { scrubbing = true })
+scrub.addEventListener('pointerup', () => { scrubbing = false })
+scrub.addEventListener('input', () => {
+  const cyc = K.rest + K.crossfade, base = Math.floor(t / cyc) * cyc
+  t = base + (scrub.value / 1000) * cyc * 0.9999
+})
+document.getElementById('play').onclick = e => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play' }
+document.getElementById('step').onclick = () => { const cyc = K.rest + K.crossfade; t = (Math.floor(t / cyc) + 1) * cyc + K.rest - 0.2 }
+document.getElementById('slow').onclick = e => { speed = speed === 1 ? 0.25 : 1; e.target.textContent = speed === 1 ? 'Slow ×0.25' : 'Normal speed' }
+document.getElementById('copy').onclick = () => {
+  const changed = Object.fromEntries(Object.entries(K).filter(([k, v]) => v !== DEF[k]))
+  const out = document.getElementById('out')
+  out.value = JSON.stringify({ all: K, changed }, null, 2)
+  navigator.clipboard?.writeText(out.value).catch(() => {})
+}
+document.getElementById('reset').onclick = () => { for (const row of ctls.querySelectorAll('.ctl')) row._set(DEF[row.dataset.key]) }
+</script>
+</body>
+</html>

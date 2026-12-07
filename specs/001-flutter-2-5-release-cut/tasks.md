@@ -201,16 +201,58 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ---
 
-## Phase 9: Polish and cross-cutting
+## Phase 9: User Story 7 - Local mode (Priority: P2)
 
-**Purpose**: the see-it-run pass, docs, and removing the temporary switch.
+**Goal**: folders on this computer as libraries, music and video, as the classic app's Local mode (`docs/local-mode-plan.md`), on Flutter's offline query engine.
+
+**Independent Test**: spec.md User Story 7's; quickstart.md "Local mode" with the test music in `/Users/jonathan/VScode/cascade-local-test-music`.
+
+### Decision
+
+- [X] T086 [US7] The user picks the tag reader (research.md decision 16; picked 2026-12-07: `audio_metadata_reader`, added to `flutter/pubspec.yaml`); `flutter/packaging/flatpak/update-sources.sh` reruns with T077, after a push, since it fetches the app from GitHub
+
+### Tests
+
+- [ ] T087 [P] [US7] New `flutter/test/core/local_scan_test.dart` and `local_writes_test.dart` ported from `desktop/test/local-scan.test.ts` and `local-writes.test.ts` (data-model.md Local library.Ids must hash as Electron's; kinds, sidecars, episode, movie and track names, .m3u, `buildCatalog`, playlist ops), leaving out the `playability` cases
+
+### Implementation
+
+- [ ] T088 [P] [US7] Port `desktop/src/core/local-scan.ts` to new `flutter/lib/core/local_scan.dart`, pure, without `playability` (research.md decision 4: mpv plays them)
+- [ ] T089 [P] [US7] Port `desktop/src/core/local-writes.ts` to new `flutter/lib/core/local_writes.dart` (playlist ops and `localQuery` over `flutter/lib/core/offline_query.dart`)
+- [ ] T090 [US7] New `flutter/lib/core/local_library.dart`, the port of `desktop/local-library.js` (after T086, T088): walk the folders, read tags with `audio_metadata_reader` on a worker isolate (its reads are synchronous) and probe video with mpv, keep `index.json`, `user.json` and `art/` under `appDataDir()/local` (data-model.md Local library: files, limits, store keys); a rescan reads only what changed (mtime and size); progress as it goes; a missing folder hidden, not dropped; folders only from the picker, every path checked for escape; nothing ever written into the folders
+- [ ] T091 [US7] Wire Local mode into `flutter/lib/core/library.dart` through `OfflineState.local` (`flutter/lib/core/offline_mode.dart`): reads answer from `localQuery`; favorites, plays, positions and playlists go to `user.json` through `flutter/lib/core/local_user_data.dart` and T089; web lookups stay on (LRCLIB, Kugou, art, translation models, updates) but nothing goes to a Jellyfin server; the queue saves under `localLastQueue`; server-only controls hidden as the classic app's `local-mode` class hides them (`desktop/styles/`)
+- [ ] T092 [US7] Playback by file path in `flutter/lib/engine/player.dart` (no stream URL, no transcode; normalization from the tags' ReplayGain); video through the existing video player with embedded subtitle tracks and sidecar .srt, .vtt and .ass from T088
+- [ ] T093 [P] [US7] Lyrics in Local mode in `flutter/lib/core/lyrics_fetch.dart`: the song's .lrc, else its tagged lyrics, where Jellyfin's lyrics sit in the waterfall (after Kugou and LRCLIB, as in Electron); SpicyLyrics only through the person's own key (the direct client from T063)
+- [ ] T094 [US7] Local mode screens: the sign-in link from T080 opens the folder picker (`file_selector`'s `getDirectoryPath`), then scan progress, then the library; the first-run wizard's Local path as Electron's; no Home greeting; Settings, Library: the folders with Add folder, Remove and Rescan, each folder its own library under `localLibraryIds` and `localSingleLibraryMode`, and "Use a Jellyfin server instead" / "Use folders on this computer instead", which rebuild the library with nothing of the other mode left (Electron reloads its window). Files: `flutter/lib/ui/sign_in.dart`, `flutter/lib/ui/first_run.dart`, `flutter/lib/ui/settings_panel.dart`, `flutter/lib/ui/pages/home.dart`
+- [ ] T095 [P] [US7] Local mode crosses the switch both ways (FR-015): add `libraryMode`, `localLibraryRoots`, `localLibraryIds`, `localSingleLibraryMode` and `localLastQueue` to `flutter/lib/core/electron_import.dart`, and copy the classic app's `local/user.json` in (and back on Switch back); the scan is redone, not copied; cases in `flutter/test/core/electron_import_test.dart` and `electron_export_test.dart`
+- [ ] T096 [US7] quickstart.md gains a "Local mode" section (a music folder of FLAC, MP3 and M4A, a video folder with an MKV and an SRT, an .m3u, a file added then Rescan, a folder unplugged, switching modes both ways, SC-005's timing); run it on this Mac, winvm and mintvm; update PARITY.md's Local mode line
+
+**Checkpoint**: Local mode works on its own, and a server sign-in is unchanged.
+
+---
+
+## Phase 10: Polish and cross-cutting
+
+**Purpose**: the see-it-run pass, docs, removing the temporary switch, and the loose ends the stories left (added 2026-12-07: T074 to T085).
 
 - [ ] T067 [P] See the lyrics editor open and save from the Now Playing top bar on Windows, Linux and the Mac; update PARITY.md's Lyrics editor line
 - [ ] T068 [P] See Discord Rich Presence show the song on Windows, Linux and the Mac; update PARITY.md's Discord line
 - [ ] T069 Compare Flutter's shortcuts (`flutter/lib/ui/pages/common.dart` list near line 742) against Electron's full list in `desktop/renderer.js`; add what is missing, Command on the Mac; update PARITY.md's Keyboard shortcuts line
 - [ ] T070 [P] Keyboard and screen reader pass over every new control (override dialog, presets, font picker, key entry, translate bar, disabled gated actions) on Windows with Narrator and the Mac with VoiceOver
-- [ ] T071 [P] README: the Mac section, the outside services list (SpicyLyrics search), and the translation table (Flutter's engines); `CODEMAP.md`: the Flutter Mac updater and the removed native Mac switch
+- [ ] T071 [P] README: the Mac section, the outside services list (SpicyLyrics search, ListenBrainz Labs for Spotify ids, and the direct SpicyLyrics client used with the person's own key), and the translation table (Flutter's engines); `CODEMAP.md`: the Flutter Mac updater and the removed native Mac switch
 - [X] T072 Remove the losing background option and T031's debug switch once the user picks; keep the `ponytail:` comment out of the final code
+- [ ] T074 [P] The Electron handover carries 2.5's shared keys both ways: add `lyricStyle` to `_json`, `nowPlayingLayout` to `_strings` (`bar` read as `under`, contracts/settings-keys.md), and `lyricsTranslationEnabled`, `lyricsTranslateOn`, `appleTranslationEnabled`, `appleTranslationMozillaChosen` to `_bools` in `flutter/lib/core/electron_import.dart`; first check that the knob names in Electron's `lyricStyle` are the ones `LyricStyleTuning` reads, and whether `lyricStyleDefaultsSeen` has to come along so the defaults revision does not rewrite it; cases in `flutter/test/core/electron_import_test.dart` and `electron_export_test.dart`
+- [ ] T075 [P] Switch back writes the SpicyLyrics key into the classic app's `spicyLyricsKey` (data-model.md SpicyLyrics key) when its config.json has none, in `electronExport` (`flutter/lib/core/electron_import.dart`) or `switchBack` (`flutter/lib/core/switch_back.dart`), so a key entered here is not lost; a case in `flutter/test/core/electron_export_test.dart`
+- [ ] T076 [P] The rest of Electron's tips in `flutter/lib/ui/tips.dart` wherever Flutter has the control, same key and text as `desktop/renderer.js` (card-menu 1108, queue-row 1101, playlist-drag 1105, tour-settings 1118, offline-pill 9440, video-keys 10605, np-more 10611, automix 10613, lyrics-link and lyrics-mark 10760); list the ones with no Flutter control yet on PARITY.md's Tips line
+- [ ] T077 [P] Run `flutter/packaging/flatpak/update-sources.sh` so the Flatpak's generated sources include `file_selector` (added in T056), and see the `flatpak` job in `.github/workflows/flutter.yml` go green; the Flatpak stays held until 3.0, this only keeps its build from rotting
+- [ ] T078 CHANGELOG.md 2.5.0: give the Flutter app a place in the format first (`desktop/src/core/changelog.ts` PLATFORM_TITLES says Mac is the scrapped native app; add a platform or redefine one, then its test `desktop/test/changelog.test.ts`, CHANGELOG.md's format paragraph, and `shared/scripts/site-data.mjs` if the site lists it), then write the 2.5.0 section, one paragraph per line; `node shared/scripts/changelog-section.mjs 2.5.0` must print it, or the release job refuses
+- [ ] T079 What's New after the Electron handover: the user decides whether 2.5 has it; if yes, build it in a new `flutter/lib/ui/whats_new.dart` from `docs/demos/wizard-tuning.html`'s What's New mode (tuned values as defaults), shown once after the handover's first launch; if no, record that in research.md and drop the mode from the demo
+- [ ] T080 [P] Sign-in screen as Penpot's "Flutter / Desktop / Sign in" (page Flutter, board `2188d090-47ce-803e-8008-e579acf6b2e4`; read its shapes through the Penpot MCP, since exports drop the text) in `flutter/lib/ui/sign_in.dart`: an art side 620 wide (gradient, five 16-radius tiles at 220, 170, 140, 110 and 84) and a form column 520 wide; headline "Login to Jellyfin" (the user's words, 2026-12-07, in place of the concept's "Welcome to your Cascade"), the subtitle, the "Server address" field, then a check and "Found it: <server name>, Jellyfin <version>" in the accent once `/System/Info/Public` answers (the concept's song and film counts need a sign-in, so they are left out); the Quick Connect card (eyebrow, code, explanation) fetches its code by itself once the server is found, its button reads "Waiting for approval" while polling, with "Sign in with a password instead" beside it; "Or use a folder on this computer" opens Local mode's folder picker (T094), hidden until US7 lands. Keep the reverse proxy headers, Add account mode and every error message; one column with no art side below 900 wide and on phones. Golden of both widths in `flutter/test/sign_in_test.dart`
+- [ ] T081 [P] Server discovery in new `flutter/lib/core/server_discovery.dart`: (1) LAN: Jellyfin's UDP broadcast `who is JellyfinServer?` to port 7359 on 255.255.255.255 and each interface's broadcast address, replies (`Address`, `Id`, `Name`) gathered for 2 s; (2) saved: every account's server in `flutter/lib/core/accounts.dart` and the last `server`; (3) VPN peers, desktop only: `tailscale status --json` and `netbird status --json` when either is installed (the Mac's Tailscale CLI lives inside Tailscale.app), each online peer's addresses checked on 8096 (http) and 8920 (https) with `GET /System/Info/Public`, 1.5 s timeout, at most 8 at once. Nothing else is sent anywhere, and processes run with fixed arguments, no shell. Results are deduplicated by server `Id` and carry name, address, version and how they were found (LAN, VPN, Saved). macOS needs `NSLocalNetworkUsageDescription` in `flutter/macos/Runner/Info.plist` for the broadcast. Tests with a fake socket and fake process runner in `flutter/test/core/server_discovery_test.dart`; README notes that a Jellyfin in Docker needs 7359/udp published to be found
+- [ ] T082 Servers found on the sign-in screen (after T080 and T081): draw the list on the Penpot board beside the Sign in concept first, user approves, then build it in `flutter/lib/ui/sign_in.dart` under the address field: one row per server with its name, address and a LAN, VPN or Saved pill; clicking one fills the address and checks it; Refresh; the search runs when the screen opens; while it runs, "Looking for servers…"; with none, "Nothing found. Type your server's address instead." Shows in Add account too. Keyboard and screen reader labels per T070
+- [ ] T083 [P] No demo in release builds: hide "Look around the demo instead" (`flutter/lib/ui/sign_in.dart` line 314) when `kReleaseMode`, through a `showDemo` parameter so widget tests can still reach it; the demo data in `flutter/lib/core/data.dart` and `useDemo` stay for tests and debug runs; a test that the release sign-in has no demo button
+- [ ] T084 Vinyl crossfade concept: the user tunes `docs/demos/vinyl-crossfade.html` (sleeve slides left without leaving, the next sleeve comes up and its record slides out and spins up, then the old record goes back into its sleeve and the sleeve is tossed) and says yes, no, or what to change; record the tuned values in research.md
+- [ ] T085 Build the vinyl crossfade if T084 is a yes: a `vinyl` cover animation in `ArtStack` (`flutter/lib/ui/widgets.dart`), driven by the held-crossfade timing already there (`_held`, `_schedule`, `Player.crossfadeLeft`) with T084's values as constants; records drawn by a CustomPainter (grooves, label in the song's album colors from `flutter/lib/core/album_colors.dart`, a fixed sheen), spinning while playing; a skip with no crossfade plays it in `coverAnimSeconds`, a skip back plays it in reverse, Reduce motion crossfades; "Vinyl" in the Transitions tab's Style choices in `flutter/lib/ui/style_menu.dart` (whether it becomes the default is the user's call); goldens at 0, 0.5 and 0.93 of a held crossfade in `flutter/test/`
 - [ ] T073 Run all of quickstart.md on Windows, Linux and the Mac, then `flutter analyze`, `flutter test`, `npm test` and `npm run typecheck`; PARITY.md's header date and commit updated
 
 ---
@@ -227,7 +269,8 @@ description: "Task list for the Flutter 2.5 release cut"
 - **US5 (6)**: T040 to T042 (native build) can start right after Setup and should, since they are the longest job. T046 needs Foundational.
 - **US3 (7)**: after Setup; T058 after T022.
 - **US4 (8)**: after Setup; T061 after US3's Style menu changes settle, so duplicates are judged against the final menu.
-- **Polish (9)**: after every story; T072 waits on the user's pick from T036.
+- **US7 (9)**: after Setup; T086 first (the user's pick), T090 after T086 and T088, T091 to T095 after T090; T094 after T080.
+- **Polish (10)**: after every story; T072 waits on the user's pick from T036. T079 and T084 wait on the user's call; T082 after T080 and T081; T085 after T084. T073 runs last, after T067 to T071 and T074 to T085.
 
 ### Inside each story
 
@@ -242,6 +285,7 @@ Tests first and failing, then `core/` ports, then UI, then the see-it-run step a
 - US5: T037, T038, T039, T043, T044 together while T040 to T042 build.
 - US3: all three tests and all three ports (T050 to T055).
 - US4: T063, T064, T065.
+- US7: T087, T088, T089 together; then T093 and T095 beside T091 and T092.
 - Across stories: US1 (Electron and CI files), US6 (remote and gating), US5's native build and US3's core ports touch different files and can run side by side. Memory note ration-subagent-usage caps it at two agents at once.
 
 ### Parallel example: User Story 2
@@ -264,6 +308,7 @@ Phases 1 and 2, then US1. That gives a Mac 2.5 that people can reach and that up
 2. Start US5's native build (T040 to T042) in the background, since it has the longest lead time.
 3. US2, then the user picks a background (T036).
 4. Finish US5, then US3, then US4.
-5. Polish, then the 2.5 beta.
+5. US7 (Local mode), once the user picks the tag reader (T086).
+6. Polish, then the 2.5 beta.
 
 Each story ends with its PARITY.md update, so the parity file always says where 2.5 stands.
