@@ -70,7 +70,7 @@ class Library extends ChangeNotifier {
   LyricsFetcher? get lyrics {
     final j = jf;
     if (j == null) return null;
-    if (_lyrics?.jf != j) _lyrics = LyricsFetcher(j, spicyKey: () async => accounts?.tokens.read(spicyKeySlot));
+    if (_lyrics?.jf != j) _lyrics = LyricsFetcher(j, spicyKey: () async => accounts?.tokens.read(spicyKeySlot), local: local?.lyricsFor);
     return _lyrics;
   }
 

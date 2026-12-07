@@ -60,7 +60,7 @@ List<LyricLine> _plain(String text) => [
 ];
 
 class LyricsFetcher {
-  LyricsFetcher(this.jf, {http.Client? client, this.spicyKey, SpicyClient? direct})
+  LyricsFetcher(this.jf, {http.Client? client, this.spicyKey, SpicyClient? direct, this.local})
     : _http = client ?? http.Client(),
       _direct = direct ?? (_sharedDirect ??= SpicyClient(http.Client()));
   final Jellyfin jf;
@@ -70,6 +70,11 @@ class LyricsFetcher {
   /// server without Cascade Server; the plugin asks with the server's key.
   final Future<String?> Function()? spicyKey;
   final SpicyClient _direct;
+
+  /// Local mode (core/local_library.dart lyricsFor): a song's own lyrics, the
+  /// .lrc beside it or the ones in its tags, asked where Jellyfin's would be.
+  /// There is no server, so no plugin either.
+  final Future<({String text, bool synced})?> Function(String id)? local;
 
   /// One per computer, as its cache is.
   static SpicyClient? _sharedDirect;
@@ -98,6 +103,7 @@ class LyricsFetcher {
   Future<({bool present, bool legacy, Set<String> caps})>? _plugin;
 
   Future<({bool present, bool legacy, Set<String> caps})> plugin() => _plugin ??= () async {
+    if (local != null) return (present: false, legacy: false, caps: const <String>{});
     var caps = <String>{};
     Future<int?> status(String path) async {
       try {
@@ -191,6 +197,12 @@ class LyricsFetcher {
     }
 
     Future<Lyrics?> jellyfin() async {
+      if (local case final own?) {
+        final l = await own(s.id);
+        if (l == null) return null;
+        final lines = l.synced ? clean(parseLRC(l.text)) : _plain(l.text);
+        return lines.isEmpty ? null : Lyrics(lines, l.synced ? 'Your file' : 'Your file (plain)');
+      }
       final d = await jf.get('/Audio/${s.id}/Lyrics') as Map;
       final lines = [
         for (final l in (d['Lyrics'] as List? ?? const []).cast<Map>())
@@ -269,7 +281,8 @@ class LyricsFetcher {
       return lines.isEmpty ? null : Lyrics(lines, forced ?? 'Cascade');
     }
 
-    if (_serverOnly) {
+    // Local mode has no server to keep to.
+    if (_serverOnly && local == null) {
       final found = await safe(cascade);
       if (forced == null) _cache[s.id] = found;
       return found;
