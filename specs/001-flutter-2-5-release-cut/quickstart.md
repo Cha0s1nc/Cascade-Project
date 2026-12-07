@@ -56,6 +56,20 @@ Expect no "Try the native Mac app" anywhere.
 2. Switch to an admin account and back: the flags follow the account each time.
 3. Cast from the Jellyfin dashboard while hosting Waterfall on another machine: commands follow the ownership rules; they no longer fight.
 
+## Local mode (User Story 7; Mac, Windows, Linux)
+
+Reports off (`CASCADE_NO_REPORTS=1`) and a test profile (`CASCADE_PROFILE=local`).
+
+1. A music folder with FLAC, MP3 and M4A (one MP3 with an .lrc beside it, one album with only embedded art) and a video folder with an MKV and an .en.srt; an .m3u listing two of the songs.
+2. Sign-in screen, "Or use a folder on this computer": pick the music folder; Home shows the scan counting up, then the albums with their covers and no greeting.
+3. Settings, Library, Add a folder: the video folder; Movies appears. Adding a folder inside the music folder is refused with why.
+4. Play the FLAC, MP3 and M4A; the MP3's lyrics show as "Your file". The film plays with its SRT in the subtitle menu; stop halfway, relaunch, it resumes.
+5. Like a song, make a playlist and add to it; the .m3u's playlist cannot be edited. Quit and relaunch: Local mode opens by itself with the likes, plays and playlist.
+6. Add a file to the folder, Rescan: it shows, and only it was read. Unplug a drive folder: it says Not found and its music stays.
+7. Use a Jellyfin server instead: the account comes back (or sign-in); Use folders on this computer instead: the folders come back with their likes.
+8. Switch both ways with the classic app in Local mode: the folders, likes and playlists come over (the scan is redone).
+9. SC-005: 5,000 songs scan in under 2 minutes the first time and under 10 s again with nothing changed.
+
 ## See-it-run pass (each of Windows, Linux, Mac)
 
 - Lyrics editor opens from the source menu and saves.
