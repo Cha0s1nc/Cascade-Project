@@ -16,7 +16,7 @@ const _strings = ['normalizationSource', 'outputDeviceId', 'repeatMode', 'browse
 const _lists = ['libraryIds', 'movieLibraryIds', 'showLibraryIds', 'announcementsDismissed', 'announcementsSeen'];
 
 /// Kept as JSON text on both sides.
-const _json = ['eqMusic', 'eqVideo', 'lastQueue', 'smartPlaylists', 'albumsPrefs', 'artistsPrefs', 'playlistsPrefs'];
+const _json = ['eqMusic', 'eqVideo', 'lastQueue', 'smartPlaylists', 'albumsPrefs', 'artistsPrefs', 'playlistsPrefs', 'uiFont'];
 
 /// The settings in [config] as typed values, under their keys.
 Map<String, Object> electronSettings(Map config) {

@@ -795,6 +795,26 @@ Future<void> showShortcuts(BuildContext context) {
 }
 
 /// Ask before something that cannot be undone.
+/// A secondary pill; null [onTap] greys it out and [reason] then says why, on
+/// hover and to a screen reader.
+class ReasonPill extends StatelessWidget {
+  const ReasonPill(this.label, this.onTap, {super.key, this.reason});
+  final String label;
+  final VoidCallback? onTap;
+  final String? reason;
+
+  @override
+  Widget build(BuildContext context) {
+    final pill = Pill(label, onTap: onTap, primary: false);
+    return reason == null
+        ? pill
+        : Tooltip(
+            message: reason,
+            child: Semantics(label: '$label, $reason', child: pill),
+          );
+  }
+}
+
 Future<bool> confirm(BuildContext context, String title, String body, String yes) async =>
     await showDialog<bool>(
       context: context,

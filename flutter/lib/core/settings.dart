@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/core/jellyfin.dart' show appVersion;
 import 'package:cascade/core/playback.dart';
+import 'package:cascade/core/server_style.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
 
 class Settings extends ChangeNotifier {
@@ -201,6 +202,26 @@ class Settings extends ChangeNotifier {
     }
   }();
 
+  /// A look the server's admin set (core/server_style.dart), layered over
+  /// this person's own when read and never saved into it. Not stored: it
+  /// comes from the server at each sign-in.
+  ServerStyle serverStyle = serverStyleOff;
+  void setServerStyle(ServerStyle v) {
+    serverStyle = v;
+    notifyListeners();
+  }
+
+  /// The lyric knob changes to draw with: this person's, with a server look
+  /// under or over them.
+  Map<String, double> get shownLyricStyle => layeredLyricChanges(lyricStyle, serverStyle);
+
+  /// The lyrics text size to draw with, the same way.
+  double get shownLyricScale => switch (serverStylePart(serverStyle, 'lyrics')) {
+    'force' => serverStyle.preset!.lyrics!.lyricScale,
+    'fill' when !(_p?.containsKey('lyricScale') ?? false) => serverStyle.preset!.lyrics!.lyricScale,
+    _ => lyricScale,
+  };
+
   void setLyricStyle(Map<String, double> changes) {
     lyricStyle = changes;
     _changed(_p?.setString('lyricStyle', jsonEncode(changes)));
@@ -261,6 +282,20 @@ class Settings extends ChangeNotifier {
     _ => 'dark',
   };
   void setThemeMode(String v) => _changed(_p?.setString('themeMode', themeMode = v));
+
+  /// The interface font as the desktop stores it (`uiFont`, JSON text): one
+  /// of core/font.dart's preset ids, and a family name for 'custom'.
+  late ({String preset, String custom}) uiFont = () {
+    try {
+      final m = jsonDecode(_p?.getString('uiFont') ?? 'null');
+      if (m is Map) return (preset: m['preset'] is String ? m['preset'] as String : 'system', custom: m['custom'] is String ? m['custom'] as String : '');
+    } catch (_) {}
+    return (preset: 'system', custom: '');
+  }();
+  void setUiFont(String preset, String custom) {
+    uiFont = (preset: preset, custom: custom);
+    _changed(_p?.setString('uiFont', jsonEncode({'preset': preset, 'custom': custom})));
+  }
 
   /// Motion kept to fades: 'auto' follows the system's reduce motion
   /// setting, 'on' always, 'off' never.

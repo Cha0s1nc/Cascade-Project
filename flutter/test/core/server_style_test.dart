@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:cascade/core/lyric_style.dart';
 import 'package:cascade/core/server_style.dart';
+import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/tuning_defaults.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final tuning = LyricStyleTuning(TuningDefaults(File('../shared/tuning-defaults.json').readAsStringSync()));
 
@@ -64,5 +66,20 @@ void main() {
   test('tuning values fill one by one', () {
     final look = layeredLook(mine, (colors: true, bgDim: true, bgBlend: false, lyricScale: false), parse({'mode': 'default', 'preset': preset}));
     expect((look.bgDim, look.bgBlend, look.lyricScale), (0.16, false, 1.2));
+  });
+
+  test('the settings draw with the server look and never save it', () async {
+    SharedPreferences.setMockInitialValues({});
+    final s = await Settings.load();
+    s.setLyricStyle({'pastBlur': 1});
+    s.setServerStyle(parse({'mode': 'default', 'preset': preset}));
+    expect((s.shownLyricStyle['pastBlur'], s.shownLyricScale), (1.0, 1.2), reason: 'offered: theirs where set, the server where not');
+    s.setLyricScale(0.9);
+    expect(s.shownLyricScale, 0.9);
+    s.setServerStyle(parse({'mode': 'enforced', 'enforce': {'lyrics': true}, 'preset': preset}));
+    expect((s.shownLyricStyle['pastBlur'], s.shownLyricScale), (3.0, 1.2), reason: 'enforced: the server over theirs');
+    expect((s.lyricStyle['pastBlur'], s.lyricStyle.length, s.lyricScale), (1.0, 1, 0.9), reason: 'their own stays underneath');
+    s.setServerStyle(serverStyleOff);
+    expect((s.shownLyricStyle['pastBlur'], s.shownLyricScale), (1.0, 0.9));
   });
 }

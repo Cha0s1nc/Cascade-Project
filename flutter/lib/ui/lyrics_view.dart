@@ -70,15 +70,18 @@ const _liftCurve = Cubic(.25, .8, .25, 1);
 
 /// The desktop's lyric font: the system's own (SF on a Mac, Segoe UI on
 /// Windows, the desktop's sans on Linux) at the Style menu's weight and
-/// letter spacing ([st]; 800 and -0.015 em by default).
+/// letter spacing ([st]; 800 and -0.015 em by default). A font chosen in the
+/// Style menu replaces it, as the desktop's --font does.
 TextStyle lyricFont(double size, {FontWeight? weight, Color? color, Map<String, double> st = const {}}) => TextStyle(
   inherit: false,
-  fontFamily: Platform.isMacOS || Platform.isIOS
-      ? '.AppleSystemUIFont'
-      : Platform.isWindows
-      ? 'Segoe UI'
-      : null,
-  fontFamilyFallback: const ['Ubuntu', 'Cantarell', 'Noto Sans', 'DejaVu Sans', 'Roboto'],
+  fontFamily:
+      appFont?.family ??
+      (Platform.isMacOS || Platform.isIOS
+          ? '.AppleSystemUIFont'
+          : Platform.isWindows
+          ? 'Segoe UI'
+          : null),
+  fontFamilyFallback: appFont?.fallback ?? const ['Ubuntu', 'Cantarell', 'Noto Sans', 'DejaVu Sans', 'Roboto'],
   fontSize: size,
   fontWeight: weight ?? lyricWeight(st),
   letterSpacing: (st['lyricLetterSpacing'] ?? -0.015) * size,
@@ -150,7 +153,7 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
   bool _browsing = false, _placed = false;
   Timer? _browseEnd;
 
-  Map<String, double> get _st => {...(widget.phone ? stylePhone : styleDesktop), ...widget.player.settings.lyricStyle};
+  Map<String, double> get _st => {...(widget.phone ? stylePhone : styleDesktop), ...widget.player.settings.shownLyricStyle};
   bool get _synced => widget.lyrics.synced;
 
   @override

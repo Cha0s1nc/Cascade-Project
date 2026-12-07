@@ -113,6 +113,12 @@ class Library extends ChangeNotifier {
   /// 'syllable' capability): for Settings > Integrations.
   bool cascadeServer = false, spicy = false;
 
+  /// Cascade Server can hold a look for everyone (its `server-style`), and
+  /// the plugin's last answer for it: null when there is none or it is off.
+  /// core/server_style.dart reads it; main.dart hands it to the settings.
+  bool serverStyleCap = false;
+  Object? serverStyleRaw;
+
   OfflineState offlineState = OfflineState.online;
   bool get offline => isOffline(offlineState);
   Timer? _probe;
@@ -322,6 +328,38 @@ class Library extends ChangeNotifier {
     spicy = caps.contains('syllable');
     j.artLinks = caps.contains('art-links');
     lyricsEditor = caps.contains('lyrics-editor');
+    serverStyleCap = caps.contains('server-style');
+    await loadServerStyle();
+  }
+
+  /// The server's look, again. A failed fetch keeps the last one rather than
+  /// drop a style on a hiccup, as the desktop does.
+  Future<void> loadServerStyle() async {
+    final j = jf;
+    if (j == null || !serverStyleCap) {
+      if (serverStyleRaw != null) {
+        serverStyleRaw = null;
+        notifyListeners();
+      }
+      return;
+    }
+    try {
+      serverStyleRaw = await j.get('/CascadeServer/Style');
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// Sets the server's look ([body] as the plugin takes it) or turns it off
+  /// (null). Admins only; throws with the server's reason. What shows is the
+  /// server's answer afterward, never what was sent.
+  Future<void> publishServerStyle(Map<String, Object?>? body) async {
+    final j = jf!;
+    if (body == null) {
+      if (!await j.del('/CascadeServer/Style')) throw JellyfinError('The server did not turn it off.');
+    } else {
+      await j.put('/CascadeServer/Style', body);
+    }
+    await loadServerStyle();
   }
 
   Future<void> _loadHome(Jellyfin j) async {

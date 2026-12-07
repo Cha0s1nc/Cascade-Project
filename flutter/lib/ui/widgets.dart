@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import 'package:cascade/core/font.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/glass_button.dart';
@@ -174,11 +175,16 @@ String today() {
   return '${days[d.weekday - 1]}, ${months[d.month - 1]} ${d.day}';
 }
 
-/// Body text (font.body, Inter).
-/// Body text (Inter). [tab]: fixed-width digits, for numbers that change in
+/// The Style menu's font (core/font.dart), or null for Cascade's own: Inter
+/// for text, Hanken Grotesk for headings, the system's for lyrics. Set by
+/// main.dart, which rebuilds everything when it changes.
+UiFont? appFont;
+
+/// Body text (Inter, or the chosen font). [tab]: fixed-width digits, for numbers that change in
 /// place (times, percentages), so they do not shuffle about as they tick.
 TextStyle ts(double size, {FontWeight w = FontWeight.w400, Color? c, double? ls, double h = 1.25, bool tab = false}) => TextStyle(
-  fontFamily: 'Inter',
+  fontFamily: appFont?.family ?? 'Inter',
+  fontFamilyFallback: appFont?.fallback,
   fontSize: size,
   fontWeight: w,
   color: c ?? K.text,
@@ -189,7 +195,8 @@ TextStyle ts(double size, {FontWeight w = FontWeight.w400, Color? c, double? ls,
 
 /// Display text (font.display, Hanken Grotesk): headings, titles, lyrics.
 TextStyle ds(double size, {FontWeight w = FontWeight.w600, Color? c, bool italic = false, double h = 1.15}) => TextStyle(
-  fontFamily: 'Hanken Grotesk',
+  fontFamily: appFont?.family ?? 'Hanken Grotesk',
+  fontFamilyFallback: appFont?.fallback,
   fontSize: size,
   fontWeight: w,
   fontStyle: italic ? FontStyle.italic : FontStyle.normal,

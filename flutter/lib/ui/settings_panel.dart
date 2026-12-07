@@ -208,7 +208,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         SettingRow(
           'Scan library on server',
           subtitle: lib.isAdmin ? 'Look for new and changed files now' : needsAdmin,
-          trailing: _Btn(
+          trailing: ReasonPill(
             'Scan',
             !lib.isAdmin
                 ? null
@@ -223,7 +223,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             reason: lib.isAdmin ? null : needsAdmin,
           ),
         ),
-        SettingRow('Refresh app', subtitle: 'Load everything from the server again', trailing: _Btn('Refresh', lib.refresh)),
+        SettingRow('Refresh app', subtitle: 'Load everything from the server again', trailing: ReasonPill('Refresh', lib.refresh)),
       ]),
     ];
   }
@@ -408,7 +408,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
       SettingRow(
         'Benchmark',
         subtitle: 'About a minute: idle on Home, then one song with no sound, not added to your history. Stops what is playing.',
-        trailing: _Btn('Run', () => _runBenchmark(context)),
+        trailing: ReasonPill('Run', () => _runBenchmark(context)),
       ),
     ]),
     if (updateKind != null)
@@ -416,14 +416,14 @@ class _SettingsPanelState extends State<SettingsPanel> {
         SettingRow(
           'Check for updates',
           subtitle: 'Cascade also looks once a day on its own',
-          trailing: _Btn('Check now', () => maybeOfferUpdate(context, s, manual: true)),
+          trailing: ReasonPill('Check now', () => maybeOfferUpdate(context, s, manual: true)),
         ),
         ToggleRow('Beta updates', s.betaUpdates, s.setBetaUpdates, subtitle: 'Offer test versions before they are released'),
         if (canSwitchBack)
           SettingRow(
             'Switch back to the classic app',
             subtitle: 'Your settings and sign-in go with you. Until Cascade 3.0.',
-            trailing: _Btn('Switch back', () => showSwitchBackDialog(context)),
+            trailing: ReasonPill('Switch back', () => showSwitchBackDialog(context)),
           ),
       ]),
     SettingsGroup('Help', [
@@ -435,7 +435,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
       SettingRow(
         'Log',
         subtitle: 'What playback and the server have been doing, for reporting a problem',
-        trailing: _Btn(
+        trailing: ReasonPill(
           'Show',
           () => showDialog<void>(
             context: context,
@@ -465,7 +465,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         SettingRow(
           'Import from the desktop app',
           subtitle: 'Bring over the Cascade desktop app\'s settings (not its sign-in)',
-          trailing: _Btn('Import', () async {
+          trailing: ReasonPill('Import', () async {
             try {
               final n = await importElectronSettings(f);
               if (context.mounted) toast(context, 'Brought over $n settings. Restart Cascade to use them.');
@@ -551,8 +551,8 @@ class _TranslationGroup extends StatelessWidget {
               trailing: Wrap(
                 spacing: 8,
                 children: [
-                  if (s.appleMozillaChosen.isNotEmpty) _Btn('Ask again', () => t.resetMozillaChosen().ignore()),
-                  _Btn('Language & Region', () => t.apple!.openSettings().ignore()),
+                  if (s.appleMozillaChosen.isNotEmpty) ReasonPill('Ask again', () => t.resetMozillaChosen().ignore()),
+                  ReasonPill('Language & Region', () => t.apple!.openSettings().ignore()),
                 ],
               ),
             ),
@@ -600,9 +600,9 @@ class _TranslationGroup extends StatelessWidget {
       },
       // Remove works with translation off, to free the space; fetching does not.
       trailing: switch (state) {
-        ModelState.verified => _Btn('Remove', () => t.removeModel(m.key).ignore()),
-        ModelState.downloading => const _Btn('Downloading…', null),
-        ModelState.absent => _Btn('Download', on ? () => download().ignore() : null, reason: on ? null : 'Lyric translation is off'),
+        ModelState.verified => ReasonPill('Remove', () => t.removeModel(m.key).ignore()),
+        ModelState.downloading => const ReasonPill('Downloading…', null),
+        ModelState.absent => ReasonPill('Download', on ? () => download().ignore() : null, reason: on ? null : 'Lyric translation is off'),
       },
     );
   }
@@ -894,26 +894,6 @@ class _QuickConnectApproveState extends State<QuickConnectApprove> {
         field,
       ],
     );
-  }
-}
-
-class _Btn extends StatelessWidget {
-  const _Btn(this.label, this.onTap, {this.reason});
-  final String label;
-
-  /// Null greys it out; [reason] then says why, on hover and to a screen reader.
-  final VoidCallback? onTap;
-  final String? reason;
-
-  @override
-  Widget build(BuildContext context) {
-    final pill = Pill(label, onTap: onTap, primary: false);
-    return reason == null
-        ? pill
-        : Tooltip(
-            message: reason,
-            child: Semantics(label: '$label, $reason', child: pill),
-          );
   }
 }
 

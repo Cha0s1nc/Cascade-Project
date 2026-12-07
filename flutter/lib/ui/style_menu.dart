@@ -14,8 +14,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:cascade/core/font.dart';
+import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/lyric_style.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
+import 'package:cascade/core/presets.dart';
+import 'package:cascade/core/server_style.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/tuning_defaults.dart';
 import 'package:cascade/ui/controls.dart';
@@ -130,6 +134,7 @@ class _Snapshot {
 Map<String, Object?> _lookOf(Settings s) => {
   'buttonStyle': s.buttonStyle,
   'themeMode': s.themeMode,
+  'uiFont': {'preset': s.uiFont.preset, 'custom': s.uiFont.custom},
   'reduceMotion': s.reduceMotion,
   'uiScale': s.uiScale,
   'nowPlayingLayout': s.nowPlayingLayout,
@@ -150,6 +155,7 @@ void applyLook(Settings s, Map look) {
   T? get<T>(String k) => look[k] is T ? look[k] as T : null;
   if (get<String>('buttonStyle') case final v?) s.setButtonStyle(v);
   if (get<String>('themeMode') case final v?) s.setThemeMode(v);
+  if (get<Map>('uiFont') case final v?) s.setUiFont(v['preset'] is String ? v['preset'] as String : 'system', sanitizeFontName(v['custom']));
   if (get<String>('reduceMotion') case final v?) s.setReduceMotion(v);
   if (get<num>('uiScale') case final v?) s.setUiScale(v.toDouble());
   if (get<String>('nowPlayingLayout') case final v?) s.setNowPlayingLayout(v);
@@ -189,6 +195,16 @@ class StyleMenu extends StatefulWidget {
 class _StyleMenuState extends State<StyleMenu> {
   late String _tab = widget.tab;
   late final _Snapshot _opened = _Snapshot(PlayerScope.read(context).settings);
+
+  // Presets: which parts a shared look carries, and its name.
+  bool _withTheme = true, _withLyrics = true, _publishing = false;
+  final _presetName = TextEditingController();
+
+  @override
+  void dispose() {
+    _presetName.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(StyleMenu old) {
@@ -290,10 +306,10 @@ class _StyleMenuState extends State<StyleMenu> {
   );
 
   // Rows here are frameless, 9px apart, controls 196 wide (the editor's look).
-  Widget _row(String title, Widget trailing, {String? subtitle, bool visual = true}) => Opacity(
-    opacity: visual && !widget.live ? 0.45 : 1,
+  Widget _row(String title, Widget trailing, {String? subtitle, bool visual = true, bool locked = false}) => Opacity(
+    opacity: locked || (visual && !widget.live) ? 0.45 : 1,
     child: IgnorePointer(
-      ignoring: visual && !widget.live,
+      ignoring: locked || (visual && !widget.live),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
         // Too narrow for the control beside its name (a compact window at a
@@ -368,6 +384,17 @@ class _StyleMenuState extends State<StyleMenu> {
         visual: false,
       ),
       _row(
+        'Font',
+        _menu<String>(
+          s.uiFont.preset == 'custom' || fontPresets.containsKey(s.uiFont.preset) ? s.uiFont.preset : 'system',
+          const {'system': 'Default', 'sans': 'Helvetica', 'serif': 'Georgia', 'mono': 'Monospace', 'custom': 'Custom…'},
+          (v) => s.setUiFont(v, v == 'custom' ? s.uiFont.custom : ''),
+        ),
+        subtitle: 'For the whole app, lyrics included. A font this computer lacks falls back to the default.',
+        visual: false,
+      ),
+      if (s.uiFont.preset == 'custom') _row('Font name', _FontName(s), subtitle: 'A font installed on this computer', visual: false),
+      _row(
         'Interface size',
         _slider(s.uiScale, 0.8, 1.5, 0.05, _pct(s.uiScale), s.setUiScale, onReset: s.uiScale == 1 ? null : () => s.setUiScale(1)),
         subtitle: 'Everything, bigger or smaller. Ctrl + and Ctrl - too.',
@@ -429,8 +456,13 @@ class _StyleMenuState extends State<StyleMenu> {
   List<Widget> _lyrics(Settings s) {
     final json = tuningJson;
     final tuning = json == null ? null : LyricStyleTuning(TuningDefaults(json, platform: narrow(context) ? 'ios' : 'desktop'));
-    final style = tuning?.lyricStyleFrom(s.lyricStyle) ?? const <String, double>{};
-    void set(String key, double v) => s.setLyricStyle(tuning!.lyricStyleChanges({...style, key: v}));
+    // A server style (core/server_style.dart): enforced locks these; offered
+    // shows the server's values where this person set none, and a change
+    // saves only the knob moved, so the rest keep following the server.
+    final part = serverStylePart(s.serverStyle, 'lyrics');
+    final locked = part == 'force';
+    final style = tuning?.lyricStyleFrom(s.shownLyricStyle) ?? const <String, double>{};
+    void set(String key, double v) => s.setLyricStyle(part == 'fill' ? {...s.lyricStyle, key: v} : tuning!.lyricStyleChanges({...style, key: v}));
     final sections = <String, List<LyricKnob>>{};
     for (final k in tuning?.knobs ?? const <LyricKnob>[]) {
       if (lyricKnobsUsed.contains(k.key)) sections.putIfAbsent(k.section, () => []).add(k);
@@ -456,9 +488,11 @@ class _StyleMenuState extends State<StyleMenu> {
         ),
       ]),
       _section('Size', [
+        if (locked) Text('Your server sets the lyrics look for everyone.', style: ts(12, c: K.text2, h: 1.4)),
         _row(
           'Text size',
-          _slider(s.lyricScale, 0.8, 1.4, 0.05, _pct(s.lyricScale), s.setLyricScale, onReset: s.lyricScale == 1 ? null : () => s.setLyricScale(1)),
+          _slider(s.shownLyricScale, 0.8, 1.4, 0.05, _pct(s.shownLyricScale), s.setLyricScale, onReset: s.shownLyricScale == 1 ? null : () => s.setLyricScale(1)),
+          locked: locked,
         ),
         _row(
           'Plain lyrics size',
@@ -491,6 +525,7 @@ class _StyleMenuState extends State<StyleMenu> {
                 (v) => set(k.key, v),
                 onReset: (style[k.key]! - k.value).abs() > 1e-9 ? () => set(k.key, k.value) : null,
               ),
+              locked: locked,
             ),
         ]),
     ];
@@ -515,48 +550,191 @@ class _StyleMenuState extends State<StyleMenu> {
     ]),
   ];
 
-  List<Widget> _presets(Settings s) => [
-    _section('Share a look', [
-      Text('Copy your look as text to share it, or paste one in. It covers the Style menu\'s settings.', style: ts(12, c: K.text2, h: 1.4)),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          Pill(
-            'Copy as text',
-            icon: Icons.copy_rounded,
-            primary: false,
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: jsonEncode({'cascadeLook': 1, ..._lookOf(s)})));
-              toast(context, 'Copied your look.');
-            },
+  // The desktop's own lyric defaults, which presets and the server style are
+  // written against.
+  LyricStyleTuning? get _desktopTuning => tuningJson == null ? null : LyricStyleTuning(TuningDefaults(tuningJson!, platform: 'desktop'));
+
+  /// This look as a desktop preset. The theme part carries the mode and the
+  /// font; this app has no colors of its own yet, so the desktop's shipped
+  /// ones go in with them.
+  Preset _preset(Settings s, LyricStyleTuning tuning, {bool theme = true, bool lyrics = true}) => buildPreset(
+    name: _presetName.text.trim().isEmpty ? 'My look' : _presetName.text,
+    theme: theme
+        ? {
+            'mode': s.themeMode == 'system' ? MediaQuery.platformBrightnessOf(context).name : s.themeMode,
+            'font': {'preset': s.uiFont.preset, 'custom': s.uiFont.custom},
+          }
+        : null,
+    lyrics: lyrics ? {'style': s.lyricStyle, 'lyricScale': s.lyricScale} : null,
+    tuning: tuning,
+  );
+
+  void _applyPreset(Settings s, Preset p) {
+    if (p.theme case final t?) {
+      s.setThemeMode(t.mode);
+      s.setUiFont(t.fontPreset, t.fontCustom);
+    }
+    if (p.lyrics case final l?) {
+      s.setLyricStyle(l.style);
+      s.setLyricScale(l.lyricScale);
+    }
+  }
+
+  Future<void> _paste(Settings s) async {
+    final t = (await Clipboard.getData('text/plain'))?.text ?? '';
+    final tuning = _desktopTuning;
+    if (tuning == null) return;
+    final r = parsePreset(t, tuning);
+    if (r.preset case final p?) {
+      _applyPreset(s, p);
+      if (mounted) toast(context, 'Applied "${p.name}".');
+      return;
+    }
+    // A look copied from this app before it took the desktop's format.
+    try {
+      final m = jsonDecode(t);
+      if (m is Map && m['cascadeLook'] != null) {
+        applyLook(s, m);
+        if (mounted) toast(context, 'Look applied.');
+        return;
+      }
+    } catch (_) {}
+    if (mounted) toast(context, r.error!, error: true);
+  }
+
+  Future<void> _publish(Settings s, String? mode) async {
+    final lib = LibraryScope.read(context), tuning = _desktopTuning;
+    if (tuning == null) return;
+    if (mode == 'enforced' &&
+        !await confirm(
+          context,
+          'Enforce for everyone?',
+          'Everyone on this server gets this lyrics look over their own, and cannot change it until you turn it off. Light or dark mode and the font stay theirs.',
+          'Enforce',
+        )) {
+      return;
+    }
+    setState(() => _publishing = true);
+    try {
+      // ponytail: the lyrics part only. This app has no colors to offer, and
+      // the desktop's defaults would land over everyone's own.
+      await lib.publishServerStyle(
+        mode == null
+            ? null
+            : {
+                'mode': mode,
+                'enforce': {'theme': false, 'lyrics': mode == 'enforced'},
+                'preset': _preset(s, tuning, theme: false).toJson(),
+              },
+      );
+    } on JellyfinError catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    } catch (_) {
+      if (mounted) toast(context, 'The server did not take it.', error: true);
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
+  }
+
+  List<Widget> _presets(Settings s) {
+    final lib = LibraryScope.of(context);
+    final ss = s.serverStyle;
+    final name = ss.preset?.name ?? '';
+    final status = switch (ss.mode) {
+      'default' => 'Offered: "$name" is the look for anything people have not changed.',
+      'enforced' => 'Enforced: "$name" is over everyone\'s own lyrics.',
+      _ => 'Off. Everyone uses their own look.',
+    };
+    final reason = !lib.isAdmin
+        ? needsAdmin
+        : !_withLyrics
+        ? 'Switch on Lyrics style under Include'
+        : null;
+    final busy = _publishing || reason != null;
+    return [
+      _section('Include', [
+        _row('Mode and font', Toggle(value: _withTheme, onChanged: (v) => setState(() => _withTheme = v)), subtitle: 'Light or dark, and the interface font', visual: false),
+        _row('Lyrics style', Toggle(value: _withLyrics, onChanged: (v) => setState(() => _withLyrics = v)), subtitle: 'The lyric knobs and the text size', visual: false),
+      ]),
+      _section('Share a look', [
+        _row(
+          'Name',
+          SizedBox(
+            width: 196,
+            child: TextField(
+              controller: _presetName,
+              maxLength: 60,
+              style: ts(13),
+              cursorColor: K.accent,
+              decoration: InputDecoration(
+                isDense: true,
+                counterText: '',
+                filled: true,
+                fillColor: K.surface2,
+                hintText: 'My look',
+                hintStyle: ts(13, c: K.text3),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+              ),
+            ),
           ),
-          Pill(
-            'Paste text',
-            icon: Icons.paste_rounded,
-            primary: false,
-            onTap: () async {
-              final t = (await Clipboard.getData('text/plain'))?.text ?? '';
-              try {
-                final m = jsonDecode(t);
-                if (m is! Map || m['cascadeLook'] == null) throw const FormatException();
-                applyLook(s, m);
-                if (mounted) toast(context, 'Look applied.');
-              } catch (_) {
-                if (mounted) toast(context, 'That is not a Cascade look.', error: true);
-              }
-            },
+          visual: false,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Pill(
+              'Copy as text',
+              icon: Icons.copy_rounded,
+              primary: false,
+              onTap: !_withTheme && !_withLyrics || _desktopTuning == null
+                  ? null
+                  : () {
+                      Clipboard.setData(ClipboardData(text: serializePreset(_preset(s, _desktopTuning!, theme: _withTheme, lyrics: _withLyrics))));
+                      toast(context, 'Copied your look.');
+                    },
+            ),
+            Pill('Paste text', icon: Icons.paste_rounded, primary: false, onTap: () => _paste(s)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Importing replaces only the parts the preset includes. It pastes into the classic app too; its colors there stay as they are in a look from here.',
+          style: ts(11.5, c: K.text3, h: 1.35),
+        ),
+      ]),
+      if (lib.serverStyleCap)
+        _section('Server style', [
+          Text(status, style: ts(12, c: K.text2, h: 1.4)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ReasonPill('Offer to everyone', busy ? null : () => _publish(s, 'default'), reason: reason),
+              ReasonPill('Enforce for everyone', busy ? null : () => _publish(s, 'enforced'), reason: reason),
+              ReasonPill(
+                'Turn off server style',
+                _publishing || !lib.isAdmin || !ss.on ? null : () => _publish(s, null),
+                reason: lib.isAdmin ? null : needsAdmin,
+              ),
+            ],
           ),
-        ],
-      ),
-    ]),
-  ];
+          const SizedBox(height: 10),
+          Text(
+            'Offered fills in whatever people have not changed. Enforced is over their own. From here it sets the lyrics look; colors are set from the classic app.',
+            style: ts(11.5, c: K.text3, h: 1.35),
+          ),
+        ]),
+    ];
+  }
 
   void _reset(Settings s) {
     switch (_tab) {
       case 'appearance':
-        applyLook(s, {'uiScale': 1, 'buttonStyle': 'overlay', 'reduceMotion': 'auto', 'themeMode': 'dark'});
+        applyLook(s, {'uiScale': 1, 'buttonStyle': 'overlay', 'reduceMotion': 'auto', 'themeMode': 'dark', 'uiFont': {'preset': 'system', 'custom': ''}});
       case 'nowplaying':
         applyLook(s, {'nowPlayingLayout': 'under', 'showArtStack': true, 'bgDim': 0.62, 'colorFade': true, 'colorFadeSeconds': 0.7});
       case 'lyrics':
@@ -566,4 +744,55 @@ class _StyleMenuState extends State<StyleMenu> {
         applyLook(s, {'coverAnim': 'swipe', 'coverAnimSeconds': 0.46});
     }
   }
+}
+
+/// The custom font's family name, saved when typing ends (Return or leaving
+/// the field): each save redraws the whole app.
+class _FontName extends StatefulWidget {
+  const _FontName(this.s);
+  final Settings s;
+
+  @override
+  State<_FontName> createState() => _FontNameState();
+}
+
+class _FontNameState extends State<_FontName> {
+  late final _text = TextEditingController(text: widget.s.uiFont.custom);
+
+  void _save() {
+    final name = sanitizeFontName(_text.text);
+    if (name != _text.text) _text.text = name;
+    if (name != widget.s.uiFont.custom) widget.s.setUiFont('custom', name);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 196,
+    child: Focus(
+      onFocusChange: (on) => on ? null : _save(),
+      child: TextField(
+        controller: _text,
+        maxLength: 60,
+        onSubmitted: (_) => _save(),
+        style: ts(13),
+        cursorColor: K.accent,
+        decoration: InputDecoration(
+          isDense: true,
+          counterText: '',
+          filled: true,
+          fillColor: K.surface2,
+          hintText: 'Font family name',
+          hintStyle: ts(13, c: K.text3),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+        ),
+      ),
+    ),
+  );
 }

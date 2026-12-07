@@ -44,7 +44,7 @@ A Mac user on Electron presses the switch button in Settings, About and lands in
 
 **Acceptance Scenarios**:
 
-1. **Given** the Presets tab, **Then** the user can save, name, apply and delete looks, stored under Electron's `presets` key in Electron's format.
+1. **Given** the Presets tab, **Then** the user can name a look, pick its parts (theme, lyrics) and share it as text or a file in Electron's `cascade-preset` format, and paste or import one, as Electron does (Electron keeps no saved list of presets; corrected 2026-12-06).
 2. **Given** a server with Cascade Server's `server-style` capability, **Then** the server owner's look applies as the desktop applies it, and an admin can set it.
 3. **Given** the Appearance tab, **Then** the user can pick a font, stored under Electron's `uiFont` key.
 

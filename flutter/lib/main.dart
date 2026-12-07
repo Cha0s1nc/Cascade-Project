@@ -16,6 +16,10 @@ import 'package:cascade/core/benchmark.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/data_move.dart';
 import 'package:cascade/core/electron_handover.dart';
+import 'package:cascade/core/font.dart';
+import 'package:cascade/core/lyric_style.dart';
+import 'package:cascade/core/server_style.dart';
+import 'package:cascade/core/tuning_defaults.dart';
 import 'package:cascade/core/profile.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/downloads.dart';
@@ -172,14 +176,17 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     }
   }
 
-  /// The theme: the Style menu's Mode, or the system's for System. A change
-  /// swaps the palette and rebuilds everything in place.
+  /// The theme: the Style menu's Mode, or the system's for System, and its
+  /// font. A change swaps them and rebuilds everything in place.
   void _applyTheme({bool rebuild = true}) {
-    final mode = widget.player.settings.themeMode;
+    final s = widget.player.settings;
+    final mode = s.themeMode;
     final light = mode == 'light' || (mode == 'system' && WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.light);
     final palette = light ? lightPalette : darkPalette;
-    if (identical(palette, K.current)) return;
+    final font = resolveUiFont(s.uiFont.preset, s.uiFont.custom);
+    if (identical(palette, K.current) && font == appFont) return;
     K.current = palette;
+    appFont = font;
     if (rebuild) rebuildAll();
   }
 
@@ -187,6 +194,16 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
   void didChangePlatformBrightness() => _applyTheme();
 
   void _applyWindow() => applyMinimumSize(widget.player.settings);
+
+  /// The server's look (core/server_style.dart), read against the desktop's
+  /// lyric defaults as the desktop reads it, into the settings that draw.
+  Object? _serverStyleSeen;
+  void _serverStyleFollows() {
+    final raw = _library.serverStyleRaw, json = tuningJson;
+    if (identical(raw, _serverStyleSeen) || json == null) return;
+    _serverStyleSeen = raw;
+    widget.player.settings.setServerStyle(parseServerStyle(raw, LyricStyleTuning(TuningDefaults(json, platform: 'desktop'))));
+  }
 
   @override
   void initState() {
@@ -239,6 +256,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
         ),
       );
     _library.addListener(_remoteFollows);
+    _library.addListener(_serverStyleFollows);
     final s = widget.session;
     if (s != null) {
       widget.player.jf = s;
@@ -371,7 +389,8 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     ),
     theme: ThemeData(
       brightness: K.dark ? Brightness.dark : Brightness.light,
-      fontFamily: 'Inter',
+      fontFamily: appFont?.family ?? 'Inter',
+      fontFamilyFallback: appFont?.fallback,
       // Desktop feedback is a hover tint, not Android's ink ripple.
       splashFactory: NoSplash.splashFactory,
       popupMenuTheme: PopupMenuThemeData(

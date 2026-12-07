@@ -130,6 +130,11 @@ class Jellyfin {
           ),
         );
 
+  /// PUT with a JSON body; throws [JellyfinError] with the server's reason.
+  Future<dynamic> put(String path, Object? body) async => offline != null
+      ? throw JellyfinError('Not available offline')
+      : _read(await _send(() => _http.put(_uri(path, const {}), headers: {...headers, 'Content-Type': 'application/json'}, body: jsonEncode(body))));
+
   /// DELETE, for endpoints that answer with no body. False when refused or
   /// unanswered, never throws: every caller is cleaning up and carries on.
   Future<bool> del(String path, [Map<String, Object?> query = const {}]) async {

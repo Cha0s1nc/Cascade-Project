@@ -29,8 +29,8 @@ What 2.5 stores or derives, where, and the rules on it. Store keys shared with E
 
 ## Named presets
 
-- **Stored**: `presets`, Electron's list in its format (`cascade-preset`, version 1, at most 64 KB each, theme and lyrics parts).
-- **Rules**: `buildPreset` normalizes before saving, so an export can never write what an import would refuse. Names are trimmed and must be unique (case-insensitive).
+- **Stored**: nothing. Electron keeps no list (corrected 2026-12-06); a preset is text or a `.cascadepreset` file in its format (`cascade-preset`, version 1, at most 64 KB, theme and/or lyrics parts).
+- **Rules**: `buildPreset` normalizes before writing, so an export can never write what an import would refuse. Names are trimmed, control characters dropped, at most 60 characters, `Untitled` when empty.
 
 ## UI font
 

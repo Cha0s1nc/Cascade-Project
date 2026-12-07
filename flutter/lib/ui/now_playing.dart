@@ -387,7 +387,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     if (_idle) setState(() => _idle = false);
     _idleTimer?.cancel();
     _idleTimer = Timer(
-      Duration(milliseconds: (({...styleDesktop, ...PlayerScope.read(context).settings.lyricStyle}['controlsIdleSeconds'] ?? 3) * 1000).round()),
+      Duration(milliseconds: (({...styleDesktop, ...PlayerScope.read(context).settings.shownLyricStyle}['controlsIdleSeconds'] ?? 3) * 1000).round()),
       () {
         if (mounted) setState(() => _idle = true);
       },
@@ -1014,7 +1014,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
           player: p,
           lyrics: l,
           size: widget.size,
-          scale: l.synced ? p.settings.lyricScale : p.settings.plainLyricScale,
+          scale: l.synced ? p.settings.shownLyricScale : p.settings.plainLyricScale,
           center: widget.center,
           phone: widget.phone,
           rollIn: widget.rollIn,

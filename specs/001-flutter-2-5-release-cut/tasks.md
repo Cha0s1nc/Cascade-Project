@@ -160,19 +160,19 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Tests for User Story 3
 
-- [ ] T050 [P] [US3] New `flutter/test/core/presets_test.dart` ported from `desktop/test/presets.test.ts` (data-model.md Named presets: format, version, size limit, unique names)
-- [ ] T051 [P] [US3] New `flutter/test/core/font_test.dart` ported from `desktop/test/font.test.ts` (data-model.md UI font.uiFont)
-- [ ] T052 [P] [US3] New `flutter/test/core/server_style_test.dart` ported from `desktop/test/server-style.test.ts` (data-model.md Server style: parse, layering, ownValue)
+- [x] T050 [P] [US3] New `flutter/test/core/presets_test.dart` ported from `desktop/test/presets.test.ts` (data-model.md Named presets: format, version, size limit, name rules)
+- [x] T051 [P] [US3] New `flutter/test/core/font_test.dart` ported from `desktop/test/font.test.ts` (data-model.md UI font.uiFont)
+- [x] T052 [P] [US3] New `flutter/test/core/server_style_test.dart` ported from `desktop/test/server-style.test.ts` (data-model.md Server style: parse, layering, ownValue)
 
 ### Implementation for User Story 3
 
-- [ ] T053 [P] [US3] Port `desktop/src/core/presets.ts` to new `flutter/lib/core/presets.dart`, stored under `presets`
-- [ ] T054 [P] [US3] Port `desktop/src/core/font.ts` to new `flutter/lib/core/font.dart`, stored under `uiFont`
-- [ ] T055 [P] [US3] Port `desktop/src/core/server-style.ts` to new `flutter/lib/core/server_style.dart`; fetch through Cascade Server when it reports `server-style`, checked against the plugin's controller in `server/`
-- [ ] T056 [US3] Presets tab in `flutter/lib/ui/style_menu.dart`: save with a name, apply, rename, delete, import and export (the existing copy and paste stays)
-- [ ] T057 [US3] Font picker in the Style menu's Appearance tab, applied app-wide through the theme in `flutter/lib/ui/widgets.dart`
-- [ ] T058 [US3] Apply server style over the user's look in the Style menu and Now Playing; admin-only "Set for everyone" disabled with its reason for non-admins (reuses T022), shown only after the server accepts the write (Principle II)
-- [ ] T059 [US3] Update PARITY.md's "Theme panel, presets, server style, fonts" and "Customization editor and Style Tuning" lines
+- [x] T053 [P] [US3] Port `desktop/src/core/presets.ts` to new `flutter/lib/core/presets.dart` (nothing stored: Electron keeps no preset list)
+- [x] T054 [P] [US3] Port `desktop/src/core/font.ts` to new `flutter/lib/core/font.dart`, stored under `uiFont`
+- [x] T055 [P] [US3] Port `desktop/src/core/server-style.ts` to new `flutter/lib/core/server_style.dart`; fetch through Cascade Server when it reports `server-style`, checked against the plugin's controller in `server/`
+- [ ] T056 [US3] Presets tab in `flutter/lib/ui/style_menu.dart` as Electron's (corrected 2026-12-06, Electron has no saved list): Include toggles, Name, Copy as text and Paste text in `cascade-preset` format (old Flutter `cascadeLook` text still pastes), Export file and Import file. Done except the two file buttons, which wait on a file dialog package
+- [x] T057 [US3] Font picker in the Style menu's Appearance tab, applied app-wide through the theme in `flutter/lib/ui/widgets.dart`
+- [x] T058 [US3] Apply server style over the user's look in the Style menu and Now Playing; admin-only "Set for everyone" disabled with its reason for non-admins (reuses T022), shown only after the server accepts the write (Principle II)
+- [x] T059 [US3] Update PARITY.md's "Theme panel, presets, server style, fonts" and "Customization editor and Style Tuning" lines
 
 **Checkpoint**: the Style menu has everything Electron's theme page has.
 
