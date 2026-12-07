@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/core/electron_import.dart';
+import 'package:cascade/core/profile.dart';
 import 'package:cascade/core/update_release.dart';
 import 'package:cascade/core/updater.dart';
 
@@ -55,6 +56,8 @@ Future<void> switchBack(File download, String version) async {
   final existing = target.existsSync() ? jsonDecode(target.readAsStringSync()) : const {};
   await target.parent.create(recursive: true);
   await target.writeAsString(jsonEncode(electronExport(p, existing is Map ? existing : const {})));
+  // What was liked and played in Local mode here is newer than the classic app's copy.
+  await copyLocalUserData(await appDataDir(), target.parent, replace: true);
   // The desktop app's bundle has this one's id, so the same swap puts it back.
   if (Platform.isMacOS) return installMacDmg(download, version);
 

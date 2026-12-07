@@ -9,14 +9,18 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _bools = ['crossfadeEnabled', 'normalizationEnabled', 'eqEnabled', 'shuffle', 'autoMixEnabled', 'radioEnabled', 'discordRpcEnabled', 'autoSkipSegments'];
+const _bools = ['crossfadeEnabled', 'normalizationEnabled', 'eqEnabled', 'shuffle', 'autoMixEnabled', 'radioEnabled', 'discordRpcEnabled', 'autoSkipSegments', 'localSingleLibraryMode'];
 const _ints = ['crossfadeSeconds', 'maxStreamingBitrate'];
 const _doubles = ['volume'];
-const _strings = ['normalizationSource', 'outputDeviceId', 'repeatMode', 'browseMode', 'lyricsForcedSource', 'songsSortField', 'songsSortDir'];
-const _lists = ['libraryIds', 'movieLibraryIds', 'showLibraryIds', 'announcementsDismissed', 'announcementsSeen'];
+const _strings = ['normalizationSource', 'outputDeviceId', 'repeatMode', 'browseMode', 'lyricsForcedSource', 'songsSortField', 'songsSortDir', 'libraryMode'];
+const _lists = ['libraryIds', 'movieLibraryIds', 'showLibraryIds', 'announcementsDismissed', 'announcementsSeen', 'localLibraryRoots', 'localLibraryIds'];
 
 /// Kept as JSON text on both sides.
-const _json = ['eqMusic', 'eqVideo', 'lastQueue', 'smartPlaylists', 'albumsPrefs', 'artistsPrefs', 'playlistsPrefs', 'uiFont', 'tips', 'toasts'];
+const _json = ['eqMusic', 'eqVideo', 'lastQueue', 'smartPlaylists', 'albumsPrefs', 'artistsPrefs', 'playlistsPrefs', 'uiFont', 'tips', 'toasts', 'localLastQueue'];
+
+/// Local mode's keys go back even when the desktop file never had them: Local
+/// mode may have started here, and the desktop reads them all the same.
+const _local = {'libraryMode', 'localLibraryRoots', 'localLibraryIds', 'localSingleLibraryMode', 'localLastQueue'};
 
 /// The settings in [config] as typed values, under their keys.
 Map<String, Object> electronSettings(Map config) {
@@ -65,18 +69,29 @@ Map<String, Object?> electronExport(SharedPreferences p, Map config) {
   final out = <String, Object?>{for (final e in config.entries) '${e.key}': e.value};
   for (final k in [..._bools, ..._ints, ..._doubles, ..._strings, ..._json]) {
     final v = p.get(k), was = config[k];
-    if (v == null || !config.containsKey(k)) continue;
+    if (v == null || !(config.containsKey(k) || _local.contains(k))) continue;
     out[k] = was is String && v is! String ? '$v' : v;
   }
   for (final k in _lists) {
     final v = p.getStringList(k);
-    if (v != null && config.containsKey(k)) out[k] = config[k] is String ? jsonEncode(v) : v;
+    if (v != null && (config.containsKey(k) || _local.contains(k))) out[k] = config[k] is String ? jsonEncode(v) : v;
   }
   for (final (mine, theirs) in [('server', 'serverUrl'), ('token', 'token'), ('userId', 'userId'), ('userName', 'username'), ('deviceId', 'deviceId')]) {
     final v = p.getString(mine);
     if (v != null) out[theirs] = v;
   }
   return out;
+}
+
+/// Local mode's favorites, plays, positions and playlists (local/user.json,
+/// the same file in both apps) from one app's data folder to the other's.
+/// The scan and its art are not copied: the other app redoes them.
+Future<void> copyLocalUserData(Directory from, Directory to, {bool replace = false}) async {
+  final src = File('${from.path}${Platform.pathSeparator}local${Platform.pathSeparator}user.json');
+  final dst = File('${to.path}${Platform.pathSeparator}local${Platform.pathSeparator}user.json');
+  if (!src.existsSync() || (dst.existsSync() && !replace)) return;
+  await dst.parent.create(recursive: true);
+  await src.copy(dst.path);
 }
 
 /// Where the desktop app's config.json goes when it has none yet.

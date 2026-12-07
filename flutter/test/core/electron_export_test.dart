@@ -28,4 +28,21 @@ void main() {
     expect(out['windowState'], 1);
     expect([out['serverUrl'], out['token'], out['userId'], out['username'], out['deviceId']], ['https://jf.example', 'tok', 'u1', 'me', 'd1']);
   });
+
+  test("Local mode's keys go back even when the desktop file never had them", () async {
+    SharedPreferences.setMockInitialValues({
+      'libraryMode': 'local',
+      'localLibraryRoots': ['/Users/me/Music'],
+      'localSingleLibraryMode': false,
+      'localLastQueue': '{"ids":[]}',
+      'repeatMode': 'all',
+    });
+    final out = electronExport(await SharedPreferences.getInstance(), {'localLibraryIds': '["x"]'});
+    expect(out['libraryMode'], 'local');
+    expect(out['localLibraryRoots'], ['/Users/me/Music']);
+    expect(out['localSingleLibraryMode'], false);
+    expect(out['localLastQueue'], '{"ids":[]}');
+    expect(out['localLibraryIds'], '["x"]', reason: 'not set here: the desktop keeps its own');
+    expect(out.containsKey('repeatMode'), isFalse, reason: 'the rest still only where the desktop file has it');
+  });
 }

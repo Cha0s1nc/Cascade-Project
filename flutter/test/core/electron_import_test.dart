@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cascade/core/electron_handover.dart';
@@ -48,5 +50,38 @@ void main() {
     for (final kind in ['nsis', 'AppImage', 'deb', 'rpm', null]) {
       expect(classicAppNote({'kind': kind}), 'The classic app is still installed.');
     }
+  });
+
+  test("Local mode's keys and user data come over", () async {
+    expect(
+      electronSettings({
+        'libraryMode': 'local',
+        'localLibraryRoots': ['/Users/me/Music', '/Volumes/Drive/Films'],
+        'localLibraryIds': '["cascade-local-music-2ab24a2fce04"]',
+        'localSingleLibraryMode': 'true',
+        'localLastQueue': '{"ids":["a"]}',
+      }),
+      {
+        'libraryMode': 'local',
+        'localLibraryRoots': ['/Users/me/Music', '/Volumes/Drive/Films'],
+        'localLibraryIds': ['cascade-local-music-2ab24a2fce04'],
+        'localSingleLibraryMode': true,
+        'localLastQueue': '{"ids":["a"]}',
+      },
+    );
+    final tmp = Directory.systemTemp.createTempSync('cascade-handover-');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final classic = Directory('${tmp.path}/classic'), mine = Directory('${tmp.path}/mine');
+    File('${classic.path}/local/user.json')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('{"version":2,"userData":{},"playlists":[]}');
+    await copyLocalUserData(classic, mine);
+    expect(File('${mine.path}/local/user.json').readAsStringSync(), contains('"version":2'));
+    File('${mine.path}/local/user.json').writeAsStringSync('mine');
+    await copyLocalUserData(classic, mine);
+    expect(File('${mine.path}/local/user.json').readAsStringSync(), 'mine', reason: 'what is here already is kept');
+    await copyLocalUserData(mine, classic, replace: true);
+    expect(File('${classic.path}/local/user.json').readAsStringSync(), 'mine', reason: 'switching back takes the newer copy');
+    await copyLocalUserData(Directory('${tmp.path}/none'), mine);
   });
 }

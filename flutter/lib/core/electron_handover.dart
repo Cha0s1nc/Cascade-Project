@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/core/electron_import.dart';
+import 'package:cascade/core/profile.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
@@ -44,6 +45,7 @@ Future<void> runElectronHandover() async {
     if (c['spicyLyricsKey'] case final String k when spicyKeyProblem(k) == null) handoverSpicyKey = k.trim();
     if (!hadSignIn) {
       await importElectronSettings(config);
+      await copyLocalUserData(config.parent, await appDataDir());
       final server = c['serverUrl'], token = c['token'], userId = c['userId'], user = c['username'], device = c['deviceId'];
       if ([server, token, userId, device].every((v) => v is String && v.isNotEmpty)) {
         await p.setString('server', Jellyfin.normalize(server as String));
@@ -57,13 +59,15 @@ Future<void> runElectronHandover() async {
     // here before was checked when it signed in.
     final server = p.getString('server'), token = p.getString('token');
     final classic = classicAppNote(marker);
-    if (!hadAccount && (server == null || token == null)) {
+    // Local mode needs no sign-in: the folders came over, so the handover is done.
+    final local = p.getString('libraryMode') == 'local' && (p.getStringList('localLibraryRoots') ?? const []).isNotEmpty;
+    if (!hadAccount && !local && (server == null || token == null)) {
       await markerFile.delete();
       handoverResult = 'Brought over your settings. Sign in to finish. $classic';
       return;
     }
     try {
-      if (!hadAccount) await Jellyfin(server!, p.getString('deviceId') ?? '', token: token, userId: p.getString('userId')).get('/Users/Me');
+      if (!hadAccount && !local) await Jellyfin(server!, p.getString('deviceId') ?? '', token: token, userId: p.getString('userId')).get('/Users/Me');
     } catch (e) {
       log('handover: the sign-in did not work: $e');
       if (!hadSignIn) await p.remove('token');
@@ -73,7 +77,7 @@ Future<void> runElectronHandover() async {
     }
     final removed = marker['packaged'] == false ? 'left alone (a development run)' : await _removeElectron(marker);
     await markerFile.delete();
-    handoverResult = 'Welcome to the new Cascade: your settings and sign-in came with you. The classic app was $removed.';
+    handoverResult = 'Welcome to the new Cascade: your settings and ${local && !hadAccount && token == null ? 'folders' : 'sign-in'} came with you. The classic app was $removed.';
     log('handover: done, classic app $removed');
   } catch (e) {
     log('handover failed: $e');
