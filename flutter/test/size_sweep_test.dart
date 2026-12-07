@@ -96,7 +96,7 @@ void main() {
           where = 'Style menu';
           await tester.tap(find.byTooltip('Style').first, warnIfMissed: false);
           await settle(tester);
-          for (final tab in ['Now Playing', 'Lyrics', 'Crossfade', 'Presets']) {
+          for (final tab in ['Now Playing', 'Lyrics', 'Transitions', 'Presets']) {
             await go(tab, last: true);
           }
         } else {

@@ -186,16 +186,16 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Tests for User Story 4
 
-- [ ] T060 [P] [US4] In `flutter/test/style_settings_test.dart` or a new `flutter/test/settings_panel_test.dart`: no setting label appears in both Settings and the Style menu; data-model.md SpicyLyrics key never lands in shared_preferences
+- [x] T060 [P] [US4] In `flutter/test/style_settings_test.dart` or a new `flutter/test/settings_panel_test.dart`: no setting label appears in both Settings and the Style menu; data-model.md SpicyLyrics key never lands in shared_preferences
 
 ### Implementation for User Story 4
 
-- [ ] T061 [US4] List every setting in `flutter/lib/ui/settings_panel.dart` and `flutter/lib/ui/style_menu.dart`; remove each duplicate from the place it fits worse (looks go to the Style menu, behavior to Settings); write the list into this task's commit message
-- [ ] T062 [US4] Regroup and reword each of the six tabs in `flutter/lib/ui/settings_panel.dart`: group order, shorter titles and subtitles, American English, no em dashes
-- [ ] T063 [P] [US4] SpicyLyrics key in Settings, Integrations (`flutter/lib/ui/settings_panel.dart` line 336): enter, replace, clear; "A key is saved on this computer." / "No key saved."; stored in the secret store through the same helper `flutter/lib/core/accounts.dart` uses for tokens, one per computer (data-model.md SpicyLyrics key); `flutter/lib/core/lyrics_fetch.dart` uses it only when Cascade Server's SpicyLyrics is unavailable
-- [ ] T064 [P] [US4] Tips in Settings as Electron shows them (find them in `desktop/renderer.js` and `desktop/index.html`'s settings sections) in `flutter/lib/ui/settings_panel.dart`
-- [ ] T065 [P] [US4] Server messages in Settings using the existing `flutter/lib/core/server_messages.dart`
-- [ ] T066 [US4] Update PARITY.md's "Full Settings" line (client certificates still after 2.5)
+- [x] T061 [US4] List every setting in `flutter/lib/ui/settings_panel.dart` and `flutter/lib/ui/style_menu.dart`; remove each duplicate from the place it fits worse (looks go to the Style menu, behavior to Settings); write the list into this task's commit message
+- [x] T062 [US4] Regroup and reword each of the six tabs in `flutter/lib/ui/settings_panel.dart`: group order, shorter titles and subtitles, American English, no em dashes
+- [x] T063 [P] [US4] SpicyLyrics key in Settings, Integrations (`flutter/lib/ui/settings_panel.dart` line 336): enter, replace, clear; "A key is saved on this computer." / "No key saved."; stored in the secret store through the same helper `flutter/lib/core/accounts.dart` uses for tokens, one per computer (data-model.md SpicyLyrics key); `flutter/lib/core/lyrics_fetch.dart` uses it only when Cascade Server's SpicyLyrics is unavailable
+- [x] T064 [P] [US4] Tips in Settings as Electron shows them (find them in `desktop/renderer.js` and `desktop/index.html`'s settings sections) in `flutter/lib/ui/settings_panel.dart`; the tips themselves in new `flutter/lib/ui/tips.dart` (store key `tips`): song right-click, search key after setup, Style in Now Playing, Translate, Presets
+- [x] T065 [P] [US4] Messages in Settings as Electron's (corrected 2026-12-06: Electron's "Messages" group is its Show messages switch for confirmation toasts, store key `toasts`; the server's DisplayMessage already shows through `flutter/lib/core/server_messages.dart`). Advanced messages left out: this app has no background messages for it to switch
+- [x] T066 [US4] Update PARITY.md's "Full Settings" line (client certificates still after 2.5)
 
 **Checkpoint**: Settings is clean and the key entry works.
 

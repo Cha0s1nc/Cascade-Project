@@ -40,7 +40,7 @@ void main() {
       await tester.tap(find.byTooltip('Style').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('Play something to change how it looks'), findsOneWidget);
-      for (final t in ['Now Playing', 'Lyrics', 'Crossfade', 'Presets', 'Appearance']) {
+      for (final t in ['Now Playing', 'Lyrics', 'Transitions', 'Presets', 'Appearance']) {
         await tester.tap(find.text(t).last);
         await tester.pumpAndSettle();
       }
@@ -62,7 +62,7 @@ void main() {
       await tester.tap(find.byTooltip('Style').first);
       await frames(tester);
       expect(find.textContaining('Play something to change how it looks'), findsNothing);
-      for (final t in ['Now Playing', 'Lyrics', 'Crossfade', 'Presets', 'Appearance']) {
+      for (final t in ['Now Playing', 'Lyrics', 'Transitions', 'Presets', 'Appearance']) {
         await tester.tap(find.text(t).last);
         await frames(tester);
       }

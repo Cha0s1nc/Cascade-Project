@@ -18,9 +18,11 @@ import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/lyric_translation.dart';
+import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/core/switch_back.dart';
 import 'package:cascade/core/translation_models.dart';
 import 'package:cascade/core/updater.dart';
@@ -154,7 +156,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ]),
       if (lib.movieLibs.isNotEmpty || lib.showLibs.isNotEmpty)
         SettingsGroup('Movies and TV', [
-          const SettingRow('Video libraries', subtitle: 'None on hides Movies and TV Shows'),
+          const SettingRow('Video libraries', subtitle: 'Turn them all off to hide Movies and TV Shows'),
           for (final l in lib.movieLibs)
             ToggleRow(
               '${l['Name']}',
@@ -188,13 +190,13 @@ class _SettingsPanelState extends State<SettingsPanel> {
             lib.setOfflineMode,
             subtitle: lib.offlineState.name == 'unreachable'
                 ? 'On by itself: your server is not answering, so you are listening to your downloads'
-                : 'Only your downloads, and nothing is sent to the server. Plays and likes are sent when you turn it off. The sidebar\'s Offline Mode switches it too.',
+                : 'Only your downloads, and nothing goes to the server until you turn it off (plays and likes wait until then). The sidebar switches it too.',
           ),
           // The sidebar's Offline Mode row switches it, so the downloads
           // themselves are looked after from here.
           SettingRow(
             'Downloads',
-            subtitle: 'What is saved on this device: play it, see what is still coming in, or remove it',
+            subtitle: 'Play, check on or remove what is saved on this device',
             trailing: Pill('Manage', primary: false, onTap: () => NavScope.read(context).open(PageKind.view, ['downloads'])),
           ),
         ]),
@@ -233,7 +235,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     final steps = qualitySteps;
     final q = steps.indexWhere((x) => x.bitrate == s.maxStreamingBitrate);
     return [
-      SettingsGroup('Playback', [
+      SettingsGroup('Sound', [
         SliderRow(
           'Streaming quality',
           subtitle: 'Above this, the server converts the file down',
@@ -258,7 +260,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
             items: const {'track': 'Track', 'album': 'Album'},
             onChanged: (v) => s.setNormalization(source: v),
           ),
-        ToggleRow('Auto-skip intros and credits', s.autoSkipSegments, s.setAutoSkipSegments, subtitle: 'When the server marks them'),
         ChoiceRow<String>(
           'Output device',
           value: p.devices.any((d) => d.name == s.outputDeviceId) ? s.outputDeviceId : 'auto',
@@ -282,7 +283,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
             ],
           ),
         ),
+      ]),
+      SettingsGroup('Queue', [
         ToggleRow('Auto-mix', s.autoMix, s.setAutoMix, subtitle: 'When the queue runs out, keep going with similar songs'),
+        ToggleRow('Auto-skip intros and credits', s.autoSkipSegments, s.setAutoSkipSegments, subtitle: 'When the server marks them'),
         SettingRow('Sleep timer', subtitle: sleepLabel(p) ?? 'Pause after a while, or at the end of the song', trailing: const SleepTimerButton()),
       ]),
       SettingsGroup('Crossfade', [
@@ -304,7 +308,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
       ]),
       SettingsGroup('Equalizer', [
-        ToggleRow('Enable equalizer', s.eqEnabled, s.setEqEnabled, subtitle: 'Off leaves every band at 0 dB, so turning this back on never clicks.'),
+        ToggleRow('Equalizer', s.eqEnabled, s.setEqEnabled, subtitle: 'Off leaves every band at 0 dB, so turning it back on never clicks'),
         EqPanels(s),
       ]),
       const _StyleGroup(),
@@ -320,7 +324,41 @@ class _SettingsPanelState extends State<SettingsPanel> {
     ];
   }
 
-  List<Widget> _lyrics(BuildContext context) => [const _StyleGroup(lyrics: true), if (lyricTranslator case final t?) _TranslationGroup(t)];
+  List<Widget> _lyrics(BuildContext context) {
+    final s = PlayerScope.of(context).settings;
+    return [
+      SettingsGroup('Source', [
+        ToggleRow(
+          'Only from your server',
+          s.serverOnlyLyrics,
+          (on) => _setServerOnly(context, s, on),
+          subtitle: 'Ask only the Cascade Server plugin, so no lyrics site hears what you play',
+        ),
+        ChoiceRow<String>(
+          'Lyrics source',
+          subtitle: s.serverOnlyLyrics
+              ? 'Best available takes SpicyLyrics through Cascade Server, then the plugin\'s karaoke or synced file'
+              : 'Best available tries SpicyLyrics first, then Kugou, LRCLIB and your server',
+          value: s.lyricsSource,
+          items: {'auto': 'Best available', for (final x in s.serverOnlyLyrics ? serverLyricSources : lyricSources) x: x},
+          onChanged: s.setLyricsSource,
+        ),
+      ]),
+      const _StyleGroup(lyrics: true),
+      if (lyricTranslator case final t?) _TranslationGroup(t),
+    ];
+  }
+
+  /// Turning server-only on needs the plugin, as on the desktop: without it
+  /// there would be no lyrics at all, so say so instead.
+  Future<void> _setServerOnly(BuildContext context, Settings s, bool on) async {
+    final f = LibraryScope.read(context).lyrics;
+    if (on && f != null && !(await f.plugin()).present) {
+      if (context.mounted) toast(context, 'The Cascade Server plugin is not on this server, so lyrics can only come from elsewhere.', error: true);
+      return;
+    }
+    s.setServerOnlyLyrics(on);
+  }
 
   /// Everything that reaches outside Cascade and Jellyfin: Discord, Spicy
   /// Lyrics (through Cascade Server) and Waterfall's relay, as the desktop app
@@ -337,11 +375,11 @@ class _SettingsPanelState extends State<SettingsPanel> {
         'Off on this server',
         'Cascade Server is there but has no Spicy Lyrics key. An admin adds one in Jellyfin\'s Dashboard, under Plugins, Cascade Server.',
       ),
-      _ => ('Needs Cascade Server', 'Spicy Lyrics comes through the Cascade Server plugin on your Jellyfin server, which this server does not have.'),
+      _ => ('Needs Cascade Server or your own key', 'This server does not have the Cascade Server plugin, so Spicy Lyrics needs a key of your own, below.'),
     };
     return [
       SettingsGroup('Discord', [ToggleRow('Discord Rich Presence', s.discordRpc, s.setDiscordRpc, subtitle: 'Show what you are listening to on Discord')]),
-      if (!lib.demo) SettingsGroup('Spicy Lyrics', [SettingRow(spicyTitle, subtitle: spicyNote)]),
+      if (!lib.demo) SettingsGroup('Spicy Lyrics', [SettingRow(spicyTitle, subtitle: spicyNote), _SpicyKey(lib)]),
       const SettingsGroup('Waterfall', [_WaterfallRelay()]),
     ];
   }
@@ -377,7 +415,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
                 for (final a in accounts.list) _AccountRow(account: a, active: a.id == accounts.activeId, lib: lib),
                 SettingRow(
                   'Add an account',
-                  subtitle: 'Someone else on this server, or another server. Each keeps its own downloads, queue and library choices.',
+                  subtitle: 'Someone else, or another server. Each keeps its own downloads, queue and library choices.',
                   trailing: Pill(
                     'Add',
                     primary: false,
@@ -405,11 +443,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
       const SettingRow('Cascade for Windows, macOS, Linux and Android', subtitle: 'Version $appVersion'),
       const SettingRow('Website', subtitle: 'cascade.chaosinc.xyz'),
       const SettingRow('Fonts', subtitle: 'Hanken Grotesk and Inter, under the SIL Open Font License'),
-      SettingRow(
-        'Benchmark',
-        subtitle: 'About a minute: idle on Home, then one song with no sound, not added to your history. Stops what is playing.',
-        trailing: ReasonPill('Run', () => _runBenchmark(context)),
-      ),
     ]),
     if (updateKind != null)
       SettingsGroup('Updates', [
@@ -426,7 +459,36 @@ class _SettingsPanelState extends State<SettingsPanel> {
             trailing: ReasonPill('Switch back', () => showSwitchBackDialog(context)),
           ),
       ]),
+    SettingsGroup('Tips', [
+      ToggleRow(
+        'Show tips',
+        !s.tipsOff,
+        (on) => s.setTipsOff(!on),
+        subtitle: 'A short pointer the first time a feature comes up, like right-clicking a song',
+      ),
+      SettingRow(
+        'Show tips again',
+        subtitle: 'Brings back every tip, including ones you already saw',
+        trailing: ReasonPill('Reset tips', () {
+          s.resetTips();
+          toast(context, 'Tips will show again.');
+        }),
+      ),
+    ]),
+    SettingsGroup('Messages', [
+      ToggleRow(
+        'Show messages',
+        !s.messagesOff,
+        (on) => s.setMessagesOff(!on),
+        subtitle: 'A short note at the bottom when you do something, like "Added to playlist". Errors and Undo always show.',
+      ),
+    ]),
     SettingsGroup('Help', [
+      SettingRow(
+        'Benchmark',
+        subtitle: 'About a minute: idle on Home, then one silent song, kept out of your history. Stops what is playing.',
+        trailing: ReasonPill('Run', () => _runBenchmark(context)),
+      ),
       SettingRow(
         'Keyboard shortcuts',
         subtitle: 'Or press ? anywhere',
@@ -483,7 +545,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
 Future<void> _runBenchmark(BuildContext context) async {
   final player = PlayerScope.read(context), nav = NavScope.maybeRead(context);
   final root = Navigator.of(context, rootNavigator: true);
-  toast(context, 'Running the benchmark, about a minute. Leave Cascade on screen.');
+  toast(context, 'Running the benchmark, about a minute. Leave Cascade on screen.', always: true);
   Map<String, Object?> r = const {};
   String? path;
   Object? err;
@@ -608,6 +670,112 @@ class _TranslationGroup extends StatelessWidget {
   }
 }
 
+/// The person's own SpicyLyrics key, for a server without Cascade Server
+/// (core/spicy_client.dart): kept in the secret store, one per computer, and
+/// never shown again once saved.
+class _SpicyKey extends StatefulWidget {
+  const _SpicyKey(this.lib);
+  final Library lib;
+
+  @override
+  State<_SpicyKey> createState() => _SpicyKeyState();
+}
+
+class _SpicyKeyState extends State<_SpicyKey> {
+  final _text = TextEditingController();
+  bool _saved = false;
+  String? _message;
+  bool _error = false;
+
+  TokenStore? get _store => widget.lib.accounts?.tokens;
+
+  @override
+  void initState() {
+    super.initState();
+    _store?.read(spicyKeySlot).then((k) {
+      if (mounted) setState(() => _saved = k != null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _fail(String message) => setState(() {
+    _message = message;
+    _error = true;
+  });
+
+  Future<void> _save(String? key) async {
+    final store = _store;
+    if (store == null) return;
+    if (key != null) {
+      if (spicyKeyProblem(key) case final problem?) return _fail(problem);
+    }
+    try {
+      key == null ? await store.delete(spicyKeySlot) : await store.write(spicyKeySlot, key.trim());
+    } catch (_) {
+      return _fail('Could not save the key.');
+    }
+    // What was found without it (or with it) is stale now.
+    widget.lib.lyrics?.clear();
+    _text.clear();
+    if (mounted) {
+      setState(() {
+        _saved = key != null;
+        _error = false;
+        _message = _saved ? 'Saved. Songs you play now ask Spicy Lyrics first.' : 'Key removed.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingRow(
+    'Spicy Lyrics key',
+    error: _error,
+    subtitle:
+        'For a server without Cascade Server (with it, the server\'s key is used). Make an app in the Spicy Lyrics dashboard and paste its secret key (sl_sk_…). It stays on this computer. For the song playing only, its title, artist and album go to ListenBrainz to find it on Spotify, and that Spotify id to Spicy Lyrics.\n${_message ?? (_saved ? 'A key is saved on this computer.' : 'No key saved.')}',
+    trailing: Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        SizedBox(
+          width: 220,
+          child: TextField(
+            controller: _text,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            onSubmitted: (v) => v.trim().isEmpty ? null : _save(v),
+            style: ts(13),
+            cursorColor: K.accent,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: K.surface2,
+              hintText: 'sl_sk_…',
+              hintStyle: ts(13, c: K.text3),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: 6,
+          children: [
+            ReasonPill('Docs', () => openLink('https://developers.spicylyrics.org/docs')),
+            if (_saved) ReasonPill('Remove', () => _save(null)),
+            ReasonPill('Save key', () => _text.text.trim().isEmpty ? null : _save(_text.text)),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
 /// Where the look settings went: a group that says so and opens Style.
 class _StyleGroup extends StatelessWidget {
   const _StyleGroup({this.lyrics = false});
@@ -616,9 +784,9 @@ class _StyleGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsGroup(lyrics ? 'Lyrics' : 'Now Playing', [
     SettingRow(
-      lyrics ? 'Lyrics source, size and motion' : 'Layout, background and lyrics',
+      lyrics ? 'Size and motion' : 'Layout, background and lyrics',
       subtitle: lyrics
-          ? 'Where lyrics come from, and how they look and move, are in the Style menu.'
+          ? 'How lyrics look and move is in the Style menu.'
           : 'How Now Playing looks, what is behind the art, and the lyrics are in the Style menu.',
       trailing: Pill(
         'Style',

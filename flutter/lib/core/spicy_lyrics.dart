@@ -211,6 +211,32 @@ const maxSpicyOffsetMs = 5000;
 /// The secret-store slot (accounts.dart TokenStore) for the person's own key, one per computer.
 const spicyKeySlot = 'spicylyrics';
 
+/// Why a key cannot be saved, or null when it can (spicy-client.js
+/// spicy-set-key). A public key would fail every request as a plain 403,
+/// which reads as "no lyrics", so it is refused here.
+String? spicyKeyProblem(String key) {
+  if (!isSpicyKey(key)) return "That doesn't look like a Spicy Lyrics key (sl_sk_...).";
+  if (key.trim().startsWith('sl_pk_')) return "That's a public key (sl_pk_...), which Spicy Lyrics refuses outside a website. Paste the app's secret key (sl_sk_...).";
+  return null;
+}
+
+/// How long a song ListenBrainz knew no Spotify id for waits before asking again.
+const spotifyIdRetryMs = 7 * 24 * 60 * 60 * 1000;
+
+/// ListenBrainz Labs' keyless metadata lookup, as the plugin asks it.
+String listenBrainzUrl(String artist, String album, String title) =>
+    'https://labs.api.listenbrainz.org/spotify-id-from-metadata/json?artist_name=${Uri.encodeQueryComponent(artist)}&release_name=${Uri.encodeQueryComponent(album)}&track_name=${Uri.encodeQueryComponent(title)}';
+
+/// The Spotify ids in a ListenBrainz answer, first match first, no repeats.
+List<String> spotifyIdsFromListenBrainz(Object? body) {
+  final first = body is List && body.isNotEmpty ? body.first : null;
+  final list = first is Map && first['spotify_track_ids'] is List ? first['spotify_track_ids'] as List : const [];
+  return {
+    for (final v in list)
+      if (isSpotifyTrackId(v)) v as String,
+  }.toList();
+}
+
 SpicyOverride? _override(Object? id, Object? offset) {
   final spicyId = isSpotifyTrackId(id) ? id as String : null;
   final ms = offset is num && offset.isFinite ? offset.round().clamp(-maxSpicyOffsetMs, maxSpicyOffsetMs) : 0;

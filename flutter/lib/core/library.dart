@@ -15,6 +15,7 @@ import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/downloads.dart';
 import 'package:cascade/core/list_cache.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
+import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/core/offline_index.dart';
 import 'package:cascade/core/offline_mode.dart';
 import 'package:cascade/core/offline_query.dart';
@@ -63,7 +64,7 @@ class Library extends ChangeNotifier {
   LyricsFetcher? get lyrics {
     final j = jf;
     if (j == null) return null;
-    if (_lyrics?.jf != j) _lyrics = LyricsFetcher(j);
+    if (_lyrics?.jf != j) _lyrics = LyricsFetcher(j, spicyKey: () async => accounts?.tokens.read(spicyKeySlot));
     return _lyrics;
   }
 

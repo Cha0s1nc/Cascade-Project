@@ -285,6 +285,61 @@ class Settings extends ChangeNotifier {
 
   /// The interface font as the desktop stores it (`uiFont`, JSON text): one
   /// of core/font.dart's preset ids, and a family name for 'custom'.
+  /// Electron's `tips`, {off, seen}: one-time pointers at a feature (ui/tips.dart).
+  late bool tipsOff = _tipsJson()['off'] == true;
+  late final Set<String> _tipsSeen = {...(_tipsJson()['seen'] is List ? (_tipsJson()['seen'] as List).whereType<String>() : const <String>[])};
+  Map _tipsJson() {
+    try {
+      final m = jsonDecode(_p?.getString('tips') ?? 'null');
+      if (m is Map) return m;
+    } catch (_) {}
+    return const {};
+  }
+
+  void _saveTips() => _changed(
+    _p?.setString(
+      'tips',
+      jsonEncode({
+        'off': tipsOff,
+        'seen': [..._tipsSeen],
+      }),
+    ),
+  );
+  bool tipSeen(String key) => _tipsSeen.contains(key);
+
+  /// The feature was used, so its tip has nothing left to teach.
+  void markTipSeen(String key) {
+    if (_tipsSeen.add(key)) _saveTips();
+  }
+
+  void setTipsOff(bool off) {
+    tipsOff = off;
+    _saveTips();
+  }
+
+  /// Settings, About, "Show tips again": every tip, seen ones too.
+  void resetTips() {
+    tipsOff = false;
+    _tipsSeen.clear();
+    _saveTips();
+  }
+
+  /// Electron's `toasts`, {off, advanced}: off hides confirmations ("Added to
+  /// playlist"); errors and messages with an Undo still show. advanced is kept
+  /// for the desktop: this app has no background messages to add.
+  late Map _toasts = () {
+    try {
+      final m = jsonDecode(_p?.getString('toasts') ?? 'null');
+      if (m is Map) return m;
+    } catch (_) {}
+    return const {};
+  }();
+  bool get messagesOff => _toasts['off'] == true;
+  void setMessagesOff(bool off) {
+    _toasts = {..._toasts, 'off': off, 'advanced': _toasts['advanced'] == true};
+    _changed(_p?.setString('toasts', jsonEncode(_toasts)));
+  }
+
   late ({String preset, String custom}) uiFont = () {
     try {
       final m = jsonDecode(_p?.getString('uiFont') ?? 'null');

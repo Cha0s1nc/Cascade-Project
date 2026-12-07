@@ -19,9 +19,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cascade/core/electron_import.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/log.dart';
+import 'package:cascade/core/spicy_lyrics.dart';
 
 /// What the handover did, for a toast once the app is up; null when there was none.
 String? handoverResult;
+
+/// The classic app's SpicyLyrics key (its store's spicyLyricsKey), for main.dart
+/// to put in the secret store once there is one; null when it had none.
+String? handoverSpicyKey;
 
 Future<void> runElectronHandover() async {
   final config = electronConfigFile();
@@ -36,6 +41,7 @@ Future<void> runElectronHandover() async {
     // (core/accounts.dart, whose tokens are not in this store).
     final hadAccount = p.getString('activeAccount') != null;
     final hadSignIn = hadAccount || p.getString('token') != null;
+    if (c['spicyLyricsKey'] case final String k when spicyKeyProblem(k) == null) handoverSpicyKey = k.trim();
     if (!hadSignIn) {
       await importElectronSettings(config);
       final server = c['serverUrl'], token = c['token'], userId = c['userId'], user = c['username'], device = c['deviceId'];

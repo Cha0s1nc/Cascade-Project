@@ -13,6 +13,7 @@ import 'package:cascade/core/nav.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/pages/downloads.dart';
 import 'package:cascade/ui/scopes.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 
 const pagePadding = EdgeInsets.fromLTRB(32, 30, 32, 32);
@@ -496,7 +497,11 @@ class TrackRow extends StatelessWidget {
     final menu = onMenu ?? (o) => songMenu(context, song, o, queue: queue);
     return MenuKeys(
       open: menu,
-      child: GestureDetector(
+      child: TipTarget(
+        tip: 'track-menu',
+        text: 'Right-click any song for more, like Play next, Add to playlist and Download.',
+        onHover: true,
+        child: GestureDetector(
         onSecondaryTapUp: (d) => menu(d.globalPosition),
         onLongPressStart: (d) => menu(d.globalPosition),
         child: Hover(
@@ -585,6 +590,7 @@ class TrackRow extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -676,18 +682,24 @@ Future<void> addToPlaylistDialog(BuildContext context, List<Song> songs) async {
 }
 
 /// A short message at the bottom: 4 s, or 6 s with an [action] (an Undo).
-void toast(BuildContext context, String text, {bool error = false, (String, VoidCallback)? action}) => ScaffoldMessenger.maybeOf(context)
-  ?..hideCurrentSnackBar()
-  ..showSnackBar(
-    SnackBar(
-      content: Text(text, style: ts(13, c: error ? K.error : K.text)),
-      backgroundColor: K.surface,
-      behavior: SnackBarBehavior.floating,
-      width: 420,
-      duration: Duration(seconds: action == null ? 4 : 6),
-      action: action == null ? null : SnackBarAction(label: action.$1, textColor: K.accent, onPressed: action.$2),
-    ),
-  );
+/// Settings, About, "Show messages" off hides plain confirmations; an error,
+/// an Undo and an [always] message still show.
+void toast(BuildContext context, String text, {bool error = false, (String, VoidCallback)? action, bool always = false}) {
+  final off = context.getInheritedWidgetOfExactType<PlayerScope>()?.notifier?.settings.messagesOff ?? false;
+  if (off && !error && action == null && !always) return;
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text, style: ts(13, c: error ? K.error : K.text)),
+        backgroundColor: K.surface,
+        behavior: SnackBarBehavior.floating,
+        width: 420,
+        duration: Duration(seconds: action == null ? 4 : 6),
+        action: action == null ? null : SnackBarAction(label: action.$1, textColor: K.accent, onPressed: action.$2),
+      ),
+    );
+}
 
 /// A row whose menu also opens from the keyboard (the Menu key or
 /// Shift+F10), under the row, with any [also] keys of its own.
@@ -884,6 +896,7 @@ void songMenu(
   final p = PlayerScope.read(context);
   final lib = LibraryScope.read(context);
   final fav = lib.isFavorite(song.id, song.favorite);
+  p.settings.markTipSeen('track-menu');
   showItemMenu(context, at, disabled: {if (!lib.canDelete) 'Delete from server': needsDeleteRight}, [
     ('Play', Icons.play_arrow_rounded, () => p.play(song, queue ?? [song])),
     ('Play next', Icons.playlist_play_rounded, () => p.playNext([song])),

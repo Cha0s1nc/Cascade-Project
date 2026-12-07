@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/lyrics.dart';
+import 'package:cascade/core/spicy_client.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
 
 /// What a fetch found: the lines and where they came from, or that the
@@ -59,9 +60,25 @@ List<LyricLine> _plain(String text) => [
 ];
 
 class LyricsFetcher {
-  LyricsFetcher(this.jf, {http.Client? client}) : _http = client ?? http.Client();
+  LyricsFetcher(this.jf, {http.Client? client, this.spicyKey, SpicyClient? direct})
+    : _http = client ?? http.Client(),
+      _direct = direct ?? (_sharedDirect ??= SpicyClient(http.Client()));
   final Jellyfin jf;
   final http.Client _http;
+
+  /// The person's own SpicyLyrics key (spicy_lyrics.dart spicyKeySlot), for a
+  /// server without Cascade Server; the plugin asks with the server's key.
+  final Future<String?> Function()? spicyKey;
+  final SpicyClient _direct;
+
+  /// One per computer, as its cache is.
+  static SpicyClient? _sharedDirect;
+
+  Future<String?> _ownKey() async {
+    final k = await spicyKey?.call();
+    return k != null && spicyKeyProblem(k) == null ? k.trim() : null;
+  }
+
   static const _timeout = Duration(seconds: 8);
   static const _agent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz)'};
 
@@ -128,7 +145,11 @@ class LyricsFetcher {
   /// match the person picked for this song (spicy_lyrics.dart SpicyOverride):
   /// asked for first, and when SpicyLyrics no longer has it, the automatic
   /// match is asked for instead. A changed pin needs [forget] first.
-  Future<Lyrics?> fetch(Song s, {String? forced, String? pin}) async {
+  ///
+  /// [lookAhead] is a fetch for a song not playing yet: SpicyLyrics asked
+  /// from here (no plugin) waits until it plays, so a song only skipped past
+  /// tells no one, and that answer is not kept.
+  Future<Lyrics?> fetch(Song s, {String? forced, String? pin, bool lookAhead = false}) async {
     if (forced == null && _cache.containsKey(s.id)) return _cache[s.id];
     if (!isSpotifyTrackId(pin)) pin = null;
     final meta = _meta(s.title);
@@ -182,6 +203,14 @@ class LyricsFetcher {
     // everyone (with ttml=true), then SpicyLyrics.
     Future<Lyrics?> spicy([String? pin]) async {
       final p = await plugin();
+      if (!p.present) {
+        final key = await _ownKey();
+        if (key == null || lookAhead) return null;
+        final artist = s.artist.isEmpty ? s.albumArtist : s.artist;
+        final raw = await _direct.find(key: key, itemId: s.id, title: s.title, artist: artist, album: s.album, seconds: s.seconds.toDouble(), pin: pin);
+        final conv = raw == null ? null : convertSpicyLyrics(raw);
+        return conv == null ? null : Lyrics(conv.lines, conv.credit.provider, credit: conv.credit);
+      }
       final ttml = p.caps.contains('ttml-lyrics');
       if (!p.present || !(p.caps.contains('syllable') || ttml)) return null;
       final res = await _http
@@ -256,9 +285,13 @@ class LyricsFetcher {
     final r = await Future.wait([safe(() => spicy(pin)), safe(kugou), safe(lrclib), safe(jellyfin)]);
     final instrumental = r.whereType<Lyrics>().where((l) => l.instrumental).firstOrNull;
     final found = instrumental ?? r.whereType<Lyrics>().firstOrNull;
-    _cache[s.id] = found;
+    final skipped = lookAhead && !(await plugin()).present && await _ownKey() != null;
+    if (!skipped) _cache[s.id] = found;
     return found;
   }
+
+  /// Everything fetched is stale (the person's key changed).
+  void clear() => _cache.clear();
 
   /// SpicyLyrics' search with the person's own [key] ([spicySearchUrl]).
   /// Throws with SpicyLyrics' own message when it refuses.

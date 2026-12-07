@@ -54,7 +54,7 @@ A Mac user on Electron presses the switch button in Settings, About and lands in
 
 1. **Given** a setting that lives in both Settings and the Style menu, **Then** it lives in one place only.
 2. **Given** each Settings tab, **Then** groups, labels and subtitles read cleanly (regroup and reword).
-3. **Given** the gaps PARITY.md lists for Full Settings, **Then** tips and server messages are there. Client certificates come after 2.5.
+3. **Given** the gaps PARITY.md lists for Full Settings, **Then** tips (Electron's one-time feature tips, with Show tips and Reset tips) and messages (Electron's Show messages switch for confirmation toasts) are there. Client certificates come after 2.5. (Corrected 2026-12-06: Electron's "Messages" group is its toast switch; the server's own DisplayMessage was already shown.)
 4. **Given** Settings, Integrations, **Then** the user can enter, replace and clear their own SpicyLyrics key, kept in the system's secret store (the 0600 file on the Mac), one per computer as in Electron.
 
 ### User Story 5 - Lyrics translation (Priority: P2)
@@ -91,7 +91,7 @@ A Mac user on Electron presses the switch button in Settings, About and lands in
 - **FR-005**: The Lyrics/Queue switch MUST sit over the panel it controls.
 - **FR-006**: SpicyLyrics MUST accept a per-track pinned match and timing offset, stored per account on the device.
 - **FR-007**: The Style menu MUST offer named presets, server style and a font choice under Electron's store keys.
-- **FR-008**: Settings MUST have no duplicate settings, MUST be regrouped and reworded, and MUST gain tips and server messages.
+- **FR-008**: Settings MUST have no duplicate settings, MUST be regrouped and reworded, and MUST gain Electron's Tips and Messages groups.
 - **FR-009**: The user's SpicyLyrics key MUST be entered in Settings and kept in the secret store.
 - **FR-010**: Lyrics translation MUST run on the device: bergamot on Windows and Linux, Apple Translation on the Mac.
 - **FR-011**: Shared ownership MUST gate remote commands.

@@ -32,6 +32,7 @@ import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/style_menu.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 
 enum NpPanel { lyrics, queue }
@@ -473,7 +474,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(40, 56, 32, 24),
-            // The Crossfade tab shows the cover change instead.
+            // The Transitions tab shows the cover change instead.
             child: np.editing == 'crossfade'
                 ? _CoverPreview(song: song, next: p.upNext)
                 : lyricsRoll(
@@ -985,7 +986,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
     final found = await f.fetch(widget.song, forced: _forced, pin: fixes[widget.song.id]?.spicyId);
     // The next song's too, so its sheet is there the moment it starts.
     final next = mounted ? PlayerScope.read(context).upNext.firstOrNull : null;
-    if (next != null && !next.live && !f.has(next.id)) f.fetch(next, pin: fixes[next.id]?.spicyId).ignore();
+    if (next != null && !next.live && !f.has(next.id)) f.fetch(next, pin: fixes[next.id]?.spicyId, lookAhead: true).ignore();
     return found;
   }
 
@@ -1123,10 +1124,14 @@ class _LyricsPanelState extends State<LyricsPanel> {
         : on
         ? 'Show original'
         : 'Translate';
-    return Hover(
+    return TipTarget(
+      tip: 'translate',
+      text: 'Translate adds an English translation under each line. The first time, a translation model for this language may need to download.',
+      child: Hover(
       radius: 99,
       label: on ? 'Show original' : 'Translate lyrics',
       onTap: () async {
+        t.settings.markTipSeen('translate');
         if (on && t.pendingInstall != null) return _installPrompt(t, t.pendingInstall!);
         await t.toggle();
         // Only a press asks to install; a song change never opens a dialog.
@@ -1146,6 +1151,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
             Text(label, style: ts(12, c: hover || on ? K.text : K.text2)),
           ],
         ),
+      ),
       ),
     );
   }

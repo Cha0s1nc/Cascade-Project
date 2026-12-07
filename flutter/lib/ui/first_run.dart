@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 
 const firstRunRevision = 1;
@@ -32,6 +33,7 @@ Future<void> maybeShowFirstRun(BuildContext context, Library lib, Settings s) as
     if ((prefs.getInt(_key) ?? 0) >= firstRunRevision || !context.mounted) return;
     await showFirstRun(context, lib, s);
     await prefs.setInt(_key, firstRunRevision);
+    tipTourReady.value = true;
   } finally {
     _showing = false;
   }

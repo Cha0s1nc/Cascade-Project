@@ -18,7 +18,6 @@ import 'package:flutter/services.dart';
 import 'package:cascade/core/font.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/lyric_style.dart';
-import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/presets.dart';
 import 'package:cascade/core/server_style.dart';
 import 'package:cascade/core/settings.dart';
@@ -27,6 +26,7 @@ import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/lyrics_view.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 
 /// The lyric knobs the Flutter lyrics draw with. ponytail: the background
@@ -69,7 +69,7 @@ const styleTabs = [
   ('appearance', 'Appearance', null),
   ('nowplaying', 'Now Playing', null),
   ('lyrics', 'Lyrics', null),
-  ('crossfade', 'Crossfade', null),
+  ('crossfade', 'Transitions', null),
   ('presets', 'Presets', null),
 ];
 
@@ -77,6 +77,7 @@ const styleTabs = [
 /// playing, on its own otherwise.
 void openStyleMenu(BuildContext context, {String tab = 'appearance'}) {
   final p = PlayerScope.read(context);
+  p.settings.markTipSeen('np-customize');
   final np = NowPlayingScope.maybeRead(context);
   if (p.song != null && np != null && !narrow(context)) {
     // The brush again closes it.
@@ -145,7 +146,6 @@ Map<String, Object?> _lookOf(Settings s) => {
   'colorFadeSeconds': s.colorFadeSeconds,
   'lyricScale': s.lyricScale,
   'plainLyricScale': s.plainLyricScale,
-  'lyricsForcedSource': s.lyricsSource,
   'coverAnim': s.coverAnim,
   'coverAnimSeconds': s.coverAnimSeconds,
   'lyricStyle': s.lyricStyle,
@@ -214,6 +214,7 @@ class _StyleMenuState extends State<StyleMenu> {
   }
 
   void _go(String t) {
+    if (t == 'presets') PlayerScope.read(context).settings.markTipSeen('presets');
     setState(() => _tab = t);
     widget.onTab?.call(t);
   }
@@ -235,7 +236,12 @@ class _StyleMenuState extends State<StyleMenu> {
                     // Shrinks rather than scrolls when the menu is narrow.
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: PillTabs(tabs: styleTabs, value: _tab, small: true, onChanged: _go),
+                      child: TipTarget(
+                        tip: 'presets',
+                        text: 'Presets shares a look as a file or text you can send someone, and loads looks other people made.',
+                        when: widget.live && _tab != 'presets',
+                        child: PillTabs(tabs: styleTabs, value: _tab, small: true, onChanged: _go),
+                      ),
                     ),
                   ),
                 ),
@@ -443,17 +449,6 @@ class _StyleMenuState extends State<StyleMenu> {
     ]),
   ];
 
-  /// Turning server-only on needs the plugin, as on the desktop: without it
-  /// there would be no lyrics at all, so say so instead.
-  Future<void> _setServerOnly(Settings s, bool on) async {
-    final f = LibraryScope.read(context).lyrics;
-    if (on && f != null && !(await f.plugin()).present) {
-      if (mounted) toast(context, 'The Cascade Server plugin is not on this server, so lyrics can only come from elsewhere.', error: true);
-      return;
-    }
-    s.setServerOnlyLyrics(on);
-  }
-
   List<Widget> _lyrics(Settings s) {
     final json = tuningJson;
     final tuning = json == null ? null : LyricStyleTuning(TuningDefaults(json, platform: narrow(context) ? 'ios' : 'desktop'));
@@ -469,25 +464,6 @@ class _StyleMenuState extends State<StyleMenu> {
       if (lyricKnobsUsed.contains(k.key)) sections.putIfAbsent(k.section, () => []).add(k);
     }
     return [
-      _section('Source', [
-        _row(
-          'Only from your server',
-          Toggle(value: s.serverOnlyLyrics, onChanged: (on) => _setServerOnly(s, on)),
-          subtitle: 'Ask only the Cascade Server plugin, so no lyrics site hears what you play',
-          visual: false,
-        ),
-        _row(
-          'Lyrics source',
-          _menu<String>(s.lyricsSource, {
-            'auto': 'Best available',
-            for (final x in s.serverOnlyLyrics ? serverLyricSources : lyricSources) x: x,
-          }, s.setLyricsSource),
-          subtitle: s.serverOnlyLyrics
-              ? 'Best available takes SpicyLyrics through Cascade Server, then the plugin\'s karaoke or synced file'
-              : 'Best available tries SpicyLyrics through Cascade Server first, then Kugou, LRCLIB and your server',
-          visual: false,
-        ),
-      ]),
       _section('Size', [
         if (locked) Text('Your server sets the lyrics look for everyone.', style: ts(12, c: K.text2, h: 1.4)),
         _row(
@@ -533,14 +509,6 @@ class _StyleMenuState extends State<StyleMenu> {
   }
 
   List<Widget> _crossfade(Settings s) => [
-    _section('Crossfade', [
-      _row(
-        'Crossfade length',
-        Text(s.crossfadeEnabled ? '${s.crossfadeSeconds} s' : 'Off', style: ts(12, c: K.text2)),
-        subtitle: 'Change in Settings > Playback',
-        visual: false,
-      ),
-    ]),
     _section('Cover animation', [
       _row(
         'Style',
@@ -783,7 +751,7 @@ class _StyleMenuState extends State<StyleMenu> {
         applyLook(s, {'nowPlayingLayout': 'under', 'showArtStack': true, 'bgDim': 0.62, 'colorFade': true, 'colorFadeSeconds': 0.7});
       case 'lyrics':
         s.setLyricStyle({});
-        applyLook(s, {'lyricScale': 1, 'plainLyricScale': 0.55, 'lyricsForcedSource': 'auto'});
+        applyLook(s, {'lyricScale': 1, 'plainLyricScale': 0.55});
       case 'crossfade':
         applyLook(s, {'coverAnim': 'swipe', 'coverAnimSeconds': 0.46});
     }

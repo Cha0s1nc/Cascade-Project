@@ -20,6 +20,7 @@ import 'package:cascade/ui/pages/pages.dart';
 import 'package:cascade/ui/panels.dart';
 import 'package:cascade/ui/settings_panel.dart';
 import 'package:cascade/ui/title_bar.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/pages/common.dart';
@@ -147,6 +148,7 @@ class _DesktopShellState extends State<DesktopShell> {
   bool _searchOpen = false;
   void _searchChanged() {
     final open = _search.hasFocus || _query.text.isNotEmpty;
+    if (open) PlayerScope.read(context).settings.markTipSeen('search-key');
     if (open != _searchOpen) setState(() => _searchOpen = open);
   }
 
@@ -395,11 +397,16 @@ class _DesktopShellState extends State<DesktopShell> {
                         // Now Playing's spare top right: the lyrics' own fixes, out of the source menu.
                         if (full && _np.editing == null) ..._lyricsButtons(context),
                         // Kept in every layout: Now Playing has no brush of its own.
-                        IconBtn(
-                          Icons.brush_outlined,
-                          _np.editing != null ? 'Close the Style menu' : 'Style',
-                          () => openStyleMenu(context),
-                          color: _np.editing != null ? K.accent : K.text2,
+                        TipTarget(
+                          tip: 'np-customize',
+                          text: 'Style changes how Now Playing and the lyrics look and move, live as you change it.',
+                          when: full && _np.editing == null,
+                          child: IconBtn(
+                            Icons.brush_outlined,
+                            _np.editing != null ? 'Close the Style menu' : 'Style',
+                            () => openStyleMenu(context),
+                            color: _np.editing != null ? K.accent : K.text2,
+                          ),
                         ),
                         SizedBox(width: inlineTitleBar ? 8 : 12),
                         const WindowButtons(),
@@ -469,7 +476,16 @@ class _DesktopShellState extends State<DesktopShell> {
       width: w,
       top: 10,
       height: 28,
-      child: SearchField(focus: _search, wide: w >= 200, tucked: tucked, onSearch: () => _go('search')),
+      child: ValueListenableBuilder(
+        valueListenable: tipTourReady,
+        builder: (_, ready, child) => TipTarget(
+          tip: 'search-key',
+          text: 'Search your whole library here. $searchKeyLabel jumps here from anywhere.',
+          when: ready && !_np.open,
+          child: child!,
+        ),
+        child: SearchField(focus: _search, wide: w >= 200, tucked: tucked, onSearch: () => _go('search')),
+      ),
     );
   }
 }

@@ -16,6 +16,7 @@ import 'package:cascade/core/benchmark.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/data_move.dart';
 import 'package:cascade/core/electron_handover.dart';
+import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/core/font.dart';
 import 'package:cascade/core/lyric_style.dart';
 import 'package:cascade/core/server_style.dart';
@@ -72,6 +73,7 @@ Future<void> main(List<String> args) async {
   await attachMediaControls(player);
   // After the handover, which may bring a sign-in: it becomes the first account.
   final accounts = Accounts(TokenStore());
+  if (handoverSpicyKey case final k? when await accounts.tokens.read(spicyKeySlot) == null) await accounts.tokens.write(spicyKeySlot, k);
   final session = await accounts.load();
   final downloads = Downloads()..folder = accounts.active?.downloads ?? 'downloads';
   await downloads.load();
@@ -230,7 +232,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
       widget.player.restore();
       final c = _navigator.currentContext;
       if (c != null && handoverResult != null) {
-        toast(c, handoverResult!);
+        toast(c, handoverResult!, always: true);
         handoverResult = null;
       }
       // The update offer (at most once a day, not in a --benchmark run) waits
