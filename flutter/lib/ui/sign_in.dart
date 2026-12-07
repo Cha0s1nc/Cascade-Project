@@ -10,6 +10,7 @@ import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/custom_headers.dart';
 import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/ui/local_mode.dart';
 import 'package:cascade/ui/widgets.dart';
 import 'package:cascade/ui/scopes.dart';
 
@@ -317,6 +318,11 @@ class _SignInState extends State<SignIn> {
                   onPressed: LibraryScope.read(context).useDemo,
                   child: Text('Look around the demo instead', style: ts(13, c: K.text3)),
                 ),
+                if (localModeAvailable)
+                  TextButton(
+                    onPressed: _busy ? null : () => useFoldersInstead(LibraryScope.read(context)),
+                    child: Text('Or use a folder on this computer', style: ts(13, c: K.text2)),
+                  ),
               ],
             ],
           ),

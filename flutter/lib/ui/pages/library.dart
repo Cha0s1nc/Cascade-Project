@@ -284,7 +284,7 @@ class GenresPage extends StatelessWidget {
         Loading<List<Item>>(
           future: lib.genreItems(),
           builder: (context, all) => all.isEmpty
-              ? const SliverToBoxAdapter(child: Empty('No genres on your server.'))
+              ? SliverToBoxAdapter(child: Empty(LibraryScope.of(context).local != null ? 'No genres in your folders.' : 'No genres on your server.'))
               : CardGrid(
                   count: all.length,
                   textHeight: 36,

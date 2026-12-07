@@ -32,6 +32,7 @@ import 'package:cascade/platform/waterfall.dart' show waterfallDefaultRelay;
 import 'package:cascade/ui/audio_calibration.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/eq_editor.dart';
+import 'package:cascade/ui/local_mode.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/sign_in.dart';
@@ -126,6 +127,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
     final music = lib.jf?.libraryIds ?? const <String>[];
     return [
       if (lib.demo) const SettingsGroup('Libraries', [SettingRow('Sign in to choose libraries')]),
+      if (lib.local case final l?) LocalFoldersGroup(lib: lib, local: l),
       if (lib.musicLibs.isNotEmpty)
         SettingsGroup('Music', [
           if (lib.musicLibs.length > 1)
@@ -200,7 +202,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             trailing: Pill('Manage', primary: false, onTap: () => NavScope.read(context).open(PageKind.view, ['downloads'])),
           ),
         ]),
-      SettingsGroup('Server', [
+      if (lib.local == null) SettingsGroup('Server', [
         ToggleRow(
           'Show Live TV as Radio',
           s.radioEnabled,
@@ -227,6 +229,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ),
         SettingRow('Refresh app', subtitle: 'Load everything from the server again', trailing: ReasonPill('Refresh', lib.refresh)),
       ]),
+      if (!lib.demo && lib.local == null && localModeAvailable) UseFoldersGroup(lib: lib),
     ];
   }
 
@@ -426,10 +429,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
             ),
           ),
         ]),
-      if (!lib.demo) SettingsGroup('Quick Connect', [QuickConnectApprove(lib: lib)]),
+      if (!lib.demo && lib.local == null) SettingsGroup('Quick Connect', [QuickConnectApprove(lib: lib)]),
       // Only when signed in with headers: then a rotated token can be put in
       // without signing out. Adding a proxy later means signing in again.
-      if (!lib.demo && connectionHeaders.isNotEmpty) const SettingsGroup('Reverse proxy', [_ProxyHeaders()]),
+      if (!lib.demo && lib.local == null && connectionHeaders.isNotEmpty) const SettingsGroup('Reverse proxy', [_ProxyHeaders()]),
     ];
   }
 

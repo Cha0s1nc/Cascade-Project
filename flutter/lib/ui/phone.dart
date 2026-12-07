@@ -301,7 +301,7 @@ class _Home extends StatelessWidget {
             children: [
               Text(today().toUpperCase(), style: Txt.caps()),
               const SizedBox(height: 6),
-              Text(greeting(lib.jf?.userName ?? 'Cha0s'), style: ds(28)),
+              if (lib.local == null) Text(greeting(lib.jf?.userName ?? 'Cha0s'), style: ds(28)),
               const SizedBox(height: 4),
               FutureBuilder(
                 future: lib.stats(),

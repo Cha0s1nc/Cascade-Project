@@ -328,10 +328,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
   /// active account comes back, or the sign-in screen.
   Future<void> _stopLocal() async {
     await _leave();
-    await (await SharedPreferences.getInstance()).setString('libraryMode', 'jellyfin');
-    widget.player.settings.localQueue = false;
     widget.player.jf = null;
-    await _library.leaveLocal();
     if (_accounts.active case final a?) await _enter(a, await _accounts.activate(a));
   }
 
@@ -339,6 +336,12 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
   /// saves the old queue under the new account) and the old library goes.
   Future<void> _leave() async {
     await widget.player.stop();
+    // Leaving Local mode for an account: the next launch opens the account.
+    if (_library.local != null) {
+      await (await SharedPreferences.getInstance()).setString('libraryMode', 'jellyfin');
+      widget.player.settings.localQueue = false;
+      await _library.leaveLocal();
+    }
     _library.forget();
   }
 

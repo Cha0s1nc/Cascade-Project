@@ -8,6 +8,7 @@ import 'package:cascade/core/data.dart';
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/rediscover.dart';
 import 'package:cascade/ui/pages/common.dart';
+import 'package:cascade/ui/local_mode.dart';
 import 'package:cascade/ui/pages/library.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -15,9 +16,9 @@ import 'package:cascade/ui/widgets.dart';
 String _thousands(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
 /// "4,212 songs on your server. 61 of them played this week."
-String homeVoice(({int songs, int week}) s) {
+String homeVoice(({int songs, int week}) s, {bool local = false}) {
   if (s.songs == 0) return 'Your server has no songs yet.';
-  final first = '${_thousands(s.songs)} ${s.songs == 1 ? 'song' : 'songs'} on your server.';
+  final first = '${_thousands(s.songs)} ${s.songs == 1 ? 'song' : 'songs'} ${local ? 'in your folders' : 'on your server'}.';
   return s.week == 0 ? '$first Nothing played this week yet.' : '$first ${s.week} of them played this week.';
 }
 
@@ -49,12 +50,14 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(greeting(lib.jf?.userName ?? 'Cha0s'), style: Txt.hero()),
+          // Local mode has nobody to greet: no account, only folders.
+          if (lib.local == null) Text(greeting(lib.jf?.userName ?? 'Cha0s'), style: Txt.hero()),
           const SizedBox(height: 6),
           FutureBuilder(
             future: lib.stats(),
-            builder: (context, snap) => Text(snap.hasData ? homeVoice(snap.data!) : today(), style: Txt.voice()),
+            builder: (context, snap) => Text(snap.hasData ? homeVoice(snap.data!, local: lib.local != null) : today(), style: Txt.voice()),
           ),
+          if (lib.local case final l?) LocalScanLine(local: l),
           LoadError(padding: const EdgeInsets.only(top: 12)),
           if (lib.loading && played.isEmpty)
             const Padding(
