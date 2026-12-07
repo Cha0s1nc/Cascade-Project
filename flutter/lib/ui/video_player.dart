@@ -196,13 +196,26 @@ class _VideoScreenState extends State<VideoScreen> {
       _next = _prev = null;
       _started = false;
     });
+    // Local mode plays the file itself, its subtitle files beside it added to
+    // what mpv finds inside (core/local_library.dart).
+    final file = widget.library.local?.fileOf(id);
     await _p.open(
       mk.Media(
-        '${_jf.server}/Videos/$id/stream?static=true',
-        httpHeaders: _jf.headers,
+        file != null ? Uri.file(file).toString() : '${_jf.server}/Videos/$id/stream?static=true',
+        httpHeaders: file != null ? null : _jf.headers,
         start: resume > 30 ? Duration(milliseconds: (resume * 1000).round()) : null,
       ),
     );
+    if (file != null && _p.platform is mk.NativePlayer) {
+      for (final sub in widget.library.local!.subtitlesOf(id)) {
+        try {
+          // 'auto' lists it without turning it on, unless it is forced.
+          await (_p.platform as mk.NativePlayer).command(['sub-add', sub.path, sub.forced ? 'select' : 'auto', sub.title ?? '', sub.language ?? '']);
+        } catch (e) {
+          log('video subtitle ${sub.path} refused: $e');
+        }
+      }
+    }
     _report('start');
     _started = true;
     _progress?.cancel();

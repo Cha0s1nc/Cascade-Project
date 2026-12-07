@@ -837,12 +837,17 @@ class LocalLibrary extends ChangeNotifier {
   /// An item's picture, made from the folder.
   String? artOf(String id) => _loaded && _art.contains(id) ? '${_dir.path}/art/$id.jpg' : null;
 
-  /// A video's subtitle files, by the stream index the catalog gives them. mpv
-  /// reads SRT, VTT and ASS as they are.
-  List<({int index, String path})> subtitlesOf(String id) => [
-    for (final s in catalog?.subs[id] ?? const <({int index, String rel})>[])
-      if (_resolve(s.rel) case final p?) (index: s.index, path: p),
-  ];
+  /// A video's subtitle files beside it, with what the catalog says of each.
+  /// mpv reads SRT, VTT and ASS as they are, so nothing is converted.
+  List<({String path, String? title, String? language, bool forced})> subtitlesOf(String id) {
+    final cat = catalog;
+    if (cat == null) return const [];
+    final about = {for (final s in cat.index.tracks[id]?.subs ?? const <OfflineSubtitle>[]) s.index: s};
+    return [
+      for (final s in cat.subs[id] ?? const <({int index, String rel})>[])
+        if (_resolve(s.rel) case final p?) (path: p, title: about[s.index]?.title, language: about[s.index]?.language, forced: about[s.index]?.isForced == true),
+    ];
+  }
 
   /// A song's own lyrics: the .lrc beside it, else the ones in its tags.
   Future<({String text, bool synced})?> lyricsFor(String id) async {

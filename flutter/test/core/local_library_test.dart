@@ -94,12 +94,15 @@ void main() {
     put('.hidden/x.mp3');
     put('@eaDir/x.mp3');
     put('notes.txt');
+    put('Film (2020)/Film (2020).mkv');
+    put('Film (2020)/Film (2020).en.forced.srt', utf8.encode('1\n00:00:01,000 --> 00:00:02,000\nHi'));
     File('${tmp.path}/outside.mp3').writeAsBytesSync([1]);
     Link('${lib.path}/escape.mp3').createSync('${tmp.path}/outside.mp3');
 
     final read = <String>[];
     Future<Map<String, Object?>?> tags(String abs) async {
       read.add(abs.substring(lib.path.length + 1));
+      if (abs.endsWith('.mkv')) return {'hasVideo': true};
       final second = abs.contains('Second');
       return {
         'title': second ? 'Second Song' : 'First Song',
@@ -113,8 +116,12 @@ void main() {
     final l = LocalLibrary(dir: data, readTags: tags, shrinkArt: (b) async => b);
     await l.start([lib.path]);
     await l.scan();
-    expect(read..sort(), ['Artist A/Album One/01 First Song.mp3', 'Artist A/Album One/02 Second Song.flac'], reason: 'dot-folders, the skip list and links out are left alone');
-    expect(l.counts, (songs: 2, movies: 0, episodes: 0));
+    expect(read..sort(), ['Artist A/Album One/01 First Song.mp3', 'Artist A/Album One/02 Second Song.flac', 'Film (2020)/Film (2020).mkv'], reason: 'dot-folders, the skip list and links out are left alone');
+    expect(l.counts, (songs: 2, movies: 1, episodes: 0));
+    final film = fileId('${rootKeys([lib.path]).first}/Film (2020)/Film (2020).mkv');
+    expect(l.subtitlesOf(film), [
+      (path: File('${lib.path}/Film (2020)/Film (2020).en.forced.srt').resolveSymbolicLinksSync(), title: 'EN Forced', language: 'en', forced: true),
+    ]);
     expect(l.roots, [(path: lib.path, name: 'Aiben', missing: false)]);
 
     final songs = _items(l.answer('/Items', {'IncludeItemTypes': 'Audio', 'SortBy': 'SortName'}).body);
