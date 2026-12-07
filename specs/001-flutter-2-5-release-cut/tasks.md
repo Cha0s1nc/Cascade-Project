@@ -213,12 +213,12 @@ description: "Task list for the Flutter 2.5 release cut"
 
 ### Tests
 
-- [ ] T087 [P] [US7] New `flutter/test/core/local_scan_test.dart` and `local_writes_test.dart` ported from `desktop/test/local-scan.test.ts` and `local-writes.test.ts` (data-model.md Local library.Ids must hash as Electron's; kinds, sidecars, episode, movie and track names, .m3u, `buildCatalog`, playlist ops), leaving out the `playability` cases
+- [X] T087 [P] [US7] New `flutter/test/core/local_scan_test.dart` and `local_writes_test.dart` ported from `desktop/test/local-scan.test.ts` and `local-writes.test.ts` (data-model.md Local library.Ids must hash as Electron's; kinds, sidecars, episode, movie and track names, .m3u, `buildCatalog`, playlist ops), leaving out the `playability` cases
 
 ### Implementation
 
-- [ ] T088 [P] [US7] Port `desktop/src/core/local-scan.ts` to new `flutter/lib/core/local_scan.dart`, pure, without `playability` (research.md decision 4: mpv plays them)
-- [ ] T089 [P] [US7] Port `desktop/src/core/local-writes.ts` to new `flutter/lib/core/local_writes.dart` (playlist ops and `localQuery` over `flutter/lib/core/offline_query.dart`)
+- [X] T088 [P] [US7] Port `desktop/src/core/local-scan.ts` to new `flutter/lib/core/local_scan.dart`, pure, without `playability` (research.md decision 4: mpv plays them)
+- [X] T089 [P] [US7] Port `desktop/src/core/local-writes.ts` to new `flutter/lib/core/local_writes.dart` (playlist ops and `localQuery` over `flutter/lib/core/offline_query.dart`)
 - [ ] T090 [US7] New `flutter/lib/core/local_library.dart`, the port of `desktop/local-library.js` (after T086, T088): walk the folders, read tags with `audio_metadata_reader` on a worker isolate (its reads are synchronous) and probe video with mpv, keep `index.json`, `user.json` and `art/` under `appDataDir()/local` (data-model.md Local library: files, limits, store keys); a rescan reads only what changed (mtime and size); progress as it goes; a missing folder hidden, not dropped; folders only from the picker, every path checked for escape; nothing ever written into the folders
 - [ ] T091 [US7] Wire Local mode into `flutter/lib/core/library.dart` through `OfflineState.local` (`flutter/lib/core/offline_mode.dart`): reads answer from `localQuery`; favorites, plays, positions and playlists go to `user.json` through `flutter/lib/core/local_user_data.dart` and T089; web lookups stay on (LRCLIB, Kugou, art, translation models, updates) but nothing goes to a Jellyfin server; the queue saves under `localLastQueue`; server-only controls hidden as the classic app's `local-mode` class hides them (`desktop/styles/`)
 - [ ] T092 [US7] Playback by file path in `flutter/lib/engine/player.dart` (no stream URL, no transcode; normalization from the tags' ReplayGain); video through the existing video player with embedded subtitle tracks and sidecar .srt, .vtt and .ass from T088
