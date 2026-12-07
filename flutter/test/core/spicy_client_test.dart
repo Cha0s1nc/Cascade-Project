@@ -33,7 +33,7 @@ void main() {
     final client = SpicyClient(
       MockClient((req) async {
         asked.add(req.url.host + req.url.path);
-        if (req.url.host.contains('listenbrainz'))
+        if (req.url.host.contains('listenbrainz')) {
           return http.Response(
             jsonEncode([
               {
@@ -42,6 +42,7 @@ void main() {
             ]),
             200,
           );
+        }
         expect(req.headers['Authorization'], 'Bearer sl_sk_testtesttest');
         // a is a longer version than the file; b fits.
         return http.Response(jsonEncode(body(req.url.path.endsWith(a) ? 400 : 180)), 200);
