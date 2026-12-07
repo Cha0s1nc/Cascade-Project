@@ -17,6 +17,8 @@ import 'package:cascade/core/list_cache.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/core/offline_index.dart';
+import 'package:cascade/core/local_library.dart';
+import 'package:cascade/core/local_user_data.dart' show localUserId;
 import 'package:cascade/core/offline_mode.dart';
 import 'package:cascade/core/offline_query.dart';
 import 'package:cascade/core/offline_sync.dart';
@@ -56,6 +58,10 @@ class Library extends ChangeNotifier {
   /// between them: main.dart sets these, the sign-in screen and Settings call them.
   Accounts? accounts;
   Future<void> Function(Jellyfin jf)? signedInWith;
+
+  /// Into Local mode on these folders, and back out to Jellyfin (main.dart).
+  Future<void> Function(List<String> roots)? startLocal;
+  Future<void> Function()? stopLocal;
   Future<void> Function(Account a)? switchTo;
   Future<void> Function()? signOutActive;
 
@@ -82,6 +88,7 @@ class Library extends ChangeNotifier {
   }
 
   Future<void> use(Jellyfin j) async {
+    await _leaveLocal();
     jf = j;
     demo = false;
     // Another sign-in's rights never carry over, not even while this one
@@ -121,6 +128,60 @@ class Library extends ChangeNotifier {
   Object? serverStyleRaw;
 
   OfflineState offlineState = OfflineState.online;
+
+  // Local mode (User Story 7) --------------------------------------------------
+
+  /// The folders used as the library, while in Local mode.
+  LocalLibrary? local;
+  int _localVersion = -1;
+
+  /// Opens Local mode on [l]: a session with no server, its reads answered
+  /// from the folders' catalog and its writes kept on this computer. Web
+  /// lookups (lyrics, art, translation models, updates) still go out.
+  Future<void> useLocal(LocalLibrary l) async {
+    await _leaveLocal();
+    forget();
+    local = l;
+    _localVersion = l.version;
+    l.addListener(_localChanged);
+    jf = Jellyfin('local://library', 'local', token: 'local', userId: localUserId, userName: 'Local');
+    demo = false;
+    policy = null;
+    offlineState = OfflineState.local;
+    _setOffline(const OfflineSwitch(false));
+    await refresh();
+  }
+
+  /// A scan or a playlist change made a new catalog: lists are read again.
+  void _localChanged() {
+    final l = local;
+    if (l == null || l.version == _localVersion) return notifyListeners();
+    _localVersion = l.version;
+    invalidate();
+    refresh();
+  }
+
+  /// A library choice's store key: Local mode keeps its own (the desktop's
+  /// localLibraryIds and localSingleLibraryMode), so a folder's library ids
+  /// never replace the server's.
+  String _key(String name) => local == null ? name : 'local${name[0].toUpperCase()}${name.substring(1)}';
+
+  Future<void> _leaveLocal() async {
+    final l = local;
+    if (l == null) return;
+    l.removeListener(_localChanged);
+    local = null;
+    offlineState = OfflineState.online;
+    await l.stop();
+  }
+
+  /// Leaves Local mode, with nothing of it left in the session.
+  Future<void> leaveLocal() async {
+    await _leaveLocal();
+    forget();
+    jf = null;
+    notifyListeners();
+  }
   bool get offline => isOffline(offlineState);
   Timer? _probe;
   int _probeAttempt = 0;
@@ -128,8 +189,16 @@ class Library extends ChangeNotifier {
   void _setOffline(OfflineEvent event) {
     final before = offlineState;
     offlineState = nextOfflineState(offlineState, event);
-    final d = downloads;
-    jf?.offline = offline && d != null ? (path, query) => answerOffline(d.index, path, query) : null;
+    final d = downloads, l = local;
+    if (offlineState == OfflineState.local && l != null) {
+      jf
+        ?..offline = l.answer
+        ..write = l.write;
+    } else {
+      jf
+        ?..offline = offline && d != null ? (path, query) => answerOffline(d.index, path, query) : null
+        ..write = null;
+    }
     if (before != offlineState) {
       _probe?.cancel();
       if (offlineState == OfflineState.unreachable) _probeLater();
@@ -173,6 +242,11 @@ class Library extends ChangeNotifier {
   /// history snapshot a few seconds later (once), so this device's own plays
   /// are in it.
   void offlinePlay(String itemId) {
+    // Local mode: no server to tell later, the play is kept now.
+    if (local case final l?) {
+      l.change(itemId, {'kind': 'play'});
+      return;
+    }
     final d = downloads, j = jf;
     if (!offline && j != null && d != null && d.index.tracks.isNotEmpty) {
       _snapshotSoon?.cancel();
@@ -264,7 +338,9 @@ class Library extends ChangeNotifier {
         loading = false;
         return refresh();
       }
-      if (offline) {
+      if (local != null) {
+        error = 'Could not read your folders: $e';
+      } else if (offline) {
         error = 'Could not read the downloads: $e';
       } else {
         final wait = min(60, 5 << min(_attempt++, 4));
@@ -301,7 +377,7 @@ class Library extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     // Music: what was saved, minus libraries that vanished; all of them when
     // nothing was ever chosen or nothing saved is left.
-    final saved = (prefs.getStringList('libraryIds') ?? const []).where((id) => musicLibs.any((l) => l['Id'] == id)).toList();
+    final saved = (prefs.getStringList(_key('libraryIds')) ?? const []).where((id) => musicLibs.any((l) => l['Id'] == id)).toList();
     j.libraryIds = saved.isNotEmpty
         ? [
             ...saved,
@@ -309,10 +385,10 @@ class Library extends ChangeNotifier {
               if (placeholders.contains(l['Id'])) l['Id'] as String,
           ]
         : [for (final l in musicLibs) l['Id'] as String];
-    singleLibrary = prefs.getBool('singleLibraryMode') ?? false;
+    singleLibrary = prefs.getBool(_key('singleLibraryMode')) ?? false;
     if (singleLibrary) j.libraryIds = singleMusicLibrary(saved, musicLibs);
     movieIds = [
-      ...effectiveLibraryIds(movieLibs, prefs.getStringList('movieLibraryIds')),
+      ...effectiveLibraryIds(movieLibs, prefs.getStringList(_key('movieLibraryIds'))),
       for (final l in movieLibs)
         if (placeholders.contains(l['Id'])) l['Id'] as String,
     ];
@@ -320,7 +396,7 @@ class Library extends ChangeNotifier {
     hasLiveTv = await j
         .get('/LiveTv/Channels', {'userId': j.userId, 'Limit': 1})
         .then((r) => ((r as Map)['TotalRecordCount'] as int? ?? 0) > 0, onError: (_) => false);
-    showIds = effectiveLibraryIds(showLibs, prefs.getStringList('showLibraryIds'));
+    showIds = effectiveLibraryIds(showLibs, prefs.getStringList(_key('showLibraryIds')));
     // Best effort too: Cascade Server's linked pictures for artists and albums
     // without one, when the plugin is there and has them on, and its lyrics editor.
     final info = await j.get('/CascadeServer/Info').then((r) => r is Map ? r : null, onError: (_) => null);
@@ -431,9 +507,9 @@ class Library extends ChangeNotifier {
     if (shows != null) showIds = shows;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
-    if (music != null) await prefs.setStringList('libraryIds', music);
-    if (movies != null) await prefs.setStringList('movieLibraryIds', movies);
-    if (shows != null) await prefs.setStringList('showLibraryIds', shows);
+    if (music != null) await prefs.setStringList(_key('libraryIds'), music);
+    if (movies != null) await prefs.setStringList(_key('movieLibraryIds'), movies);
+    if (shows != null) await prefs.setStringList(_key('showLibraryIds'), shows);
     await refresh();
   }
 
@@ -441,7 +517,7 @@ class Library extends ChangeNotifier {
   /// (keeping that one, so merging starts from it).
   Future<void> setSingleLibrary(bool on) async {
     singleLibrary = on;
-    await (await SharedPreferences.getInstance()).setBool('singleLibraryMode', on);
+    await (await SharedPreferences.getInstance()).setBool(_key('singleLibraryMode'), on);
     final current = jf?.libraryIds ?? const <String>[];
     await setLibraries(music: on ? singleMusicLibrary(current, musicLibs) : current);
   }
@@ -884,7 +960,7 @@ class Library extends ChangeNotifier {
     notifyListeners();
     // Offline: queued in the catalog, sent when the server is back.
     final d = downloads, j = jf;
-    if (offline && d != null && j != null) {
+    if (offline && local == null && d != null && j != null) {
       addChange(d.index, {'itemId': id, 'kind': 'favorite', 'favorite': on, 'was': !on, 'userId': j.userId, 'at': DateTime.now().toUtc().toIso8601String()});
       await d.save();
       return;

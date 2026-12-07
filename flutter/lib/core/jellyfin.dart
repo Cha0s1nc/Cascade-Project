@@ -112,6 +112,10 @@ class Jellyfin {
   /// (core/offline_query.dart) and everything else is refused, never sent.
   OfflineAnswer Function(String path, Map<String, Object?> query)? offline;
 
+  /// Local mode's writes (core/local_library.dart): with [offline], what post,
+  /// put and del send goes here instead of being refused.
+  Future<Object?> Function(String method, String path, Object? body, Map<String, Object?> query)? write;
+
   Future<dynamic> get(String path, [Map<String, Object?> query = const {}]) async {
     final off = offline;
     if (off != null) {
@@ -123,7 +127,7 @@ class Jellyfin {
   }
 
   Future<dynamic> post(String path, [Object? body, Map<String, Object?> query = const {}]) async => offline != null
-      ? throw JellyfinError('Not available offline')
+      ? (write ?? (_, _, _, _) => throw JellyfinError('Not available offline'))('POST', path, body, query)
       : _read(
           await _send(
             () => _http.post(_uri(path, query), headers: {...headers, 'Content-Type': 'application/json'}, body: body == null ? null : jsonEncode(body)),
@@ -132,13 +136,13 @@ class Jellyfin {
 
   /// PUT with a JSON body; throws [JellyfinError] with the server's reason.
   Future<dynamic> put(String path, Object? body) async => offline != null
-      ? throw JellyfinError('Not available offline')
+      ? (write ?? (_, _, _, _) => throw JellyfinError('Not available offline'))('PUT', path, body, const {})
       : _read(await _send(() => _http.put(_uri(path, const {}), headers: {...headers, 'Content-Type': 'application/json'}, body: jsonEncode(body))));
 
   /// DELETE, for endpoints that answer with no body. False when refused or
   /// unanswered, never throws: every caller is cleaning up and carries on.
   Future<bool> del(String path, [Map<String, Object?> query = const {}]) async {
-    if (offline != null) return false;
+    if (offline != null) return write?.call('DELETE', path, null, query).then((_) => true, onError: (_) => false) ?? false;
     try {
       final res = await _send(() => _http.delete(_uri(path, query), headers: headers));
       if (res.statusCode >= 300) onFailure?.call(res.statusCode);

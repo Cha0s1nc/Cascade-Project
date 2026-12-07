@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/desktop.dart';
@@ -27,6 +28,7 @@ import 'package:cascade/core/downloads.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/list_cache.dart';
+import 'package:cascade/core/local_library.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/translation_cache.dart';
 import 'package:cascade/core/translation_models.dart';
@@ -92,9 +94,11 @@ Future<void> main(List<String> args) async {
     apple: Platform.isMacOS ? AppleTranslation() : null,
     libraryLoads: () => bergamot.available,
   )..refreshApple().ignore();
-  player.localFile = (s) => downloads.fileOf(s.id);
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) DiscordPresence(player, player.settings);
-  runApp(CascadeApp(player: player, session: session, accounts: accounts, downloads: downloads, cacheDir: cacheDir));
+  // Local mode, as last left: the folders instead of the saved sign-in.
+  final prefs = await SharedPreferences.getInstance();
+  final localRoots = prefs.getString('libraryMode') == 'local' ? prefs.getStringList('localLibraryRoots') : null;
+  runApp(CascadeApp(player: player, session: session, accounts: accounts, downloads: downloads, cacheDir: cacheDir, localRoots: localRoots));
   if (benchmarkArgs(args) case final bench?) _autoBenchmark(player, bench);
 }
 
@@ -121,7 +125,7 @@ Future<void> _autoBenchmark(Player player, BenchmarkArgs a) async {
 
 class CascadeApp extends StatefulWidget {
   /// [session] is a saved sign-in; [demo] starts in the demo instead.
-  const CascadeApp({super.key, required this.player, this.session, this.accounts, this.demo = false, this.downloads, this.cacheDir});
+  const CascadeApp({super.key, required this.player, this.session, this.accounts, this.demo = false, this.downloads, this.cacheDir, this.localRoots});
   final Player player;
 
   /// The saved accounts; null in tests: an in-memory one is made.
@@ -132,6 +136,9 @@ class CascadeApp extends StatefulWidget {
 
   /// Where the big library lists are kept between launches (null in tests).
   final Directory? cacheDir;
+
+  /// Local mode's folders when the app was left in it (libraryMode 'local').
+  final List<String>? localRoots;
   final Jellyfin? session;
   final bool demo;
 
@@ -222,11 +229,17 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
       ..downloads = _downloads
       ..accounts = _accounts
       ..signedInWith = _signedInWith
+      ..startLocal = _startLocal
+      ..stopLocal = _stopLocal
       ..switchTo = _switchTo
       ..signOutActive = _signOutActive;
     if (widget.cacheDir != null) _library.disk = ListCache(widget.cacheDir!);
     final artId = RegExp(r'/Items/([A-Za-z0-9]+)/Images/Primary');
-    localArt = (url) => _downloads.artOf(artId.firstMatch(url)?.group(1) ?? '');
+    localArt = (url) {
+      final id = artId.firstMatch(url)?.group(1) ?? '';
+      return _library.local?.artOf(id) ?? _downloads.artOf(id);
+    };
+    widget.player.localFile = (s) => _library.local?.fileOf(s.id) ?? _downloads.fileOf(s.id);
     widget.player.onStart = (s) => _library.offlinePlay(s.id);
     _library.onLoaded = () {
       widget.player.restore();
@@ -260,7 +273,9 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     _library.addListener(_remoteFollows);
     _library.addListener(_serverStyleFollows);
     final s = widget.session;
-    if (s != null) {
+    if (widget.localRoots case final roots?) {
+      _startLocal(roots);
+    } else if (s != null) {
       widget.player.jf = s;
       _library.use(s);
     } else if (widget.demo) {
@@ -293,6 +308,31 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     if (a == null) return;
     await _accounts.signOut(a);
     if (_accounts.nextAfter(a) case final next?) await _switchTo(next);
+  }
+
+  /// Local mode on [roots] (User Story 7): the folders become the library,
+  /// with no server, until switched back.
+  Future<void> _startLocal(List<String> roots) async {
+    await _leave();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('libraryMode', 'local');
+    await prefs.setStringList('localLibraryRoots', roots);
+    widget.player.settings.localQueue = true;
+    final l = LocalLibrary();
+    await l.start(roots);
+    await _library.useLocal(l);
+    widget.player.jf = _library.jf;
+  }
+
+  /// Back to Jellyfin: nothing of Local mode stays in the session, and the
+  /// active account comes back, or the sign-in screen.
+  Future<void> _stopLocal() async {
+    await _leave();
+    await (await SharedPreferences.getInstance()).setString('libraryMode', 'jellyfin');
+    widget.player.settings.localQueue = false;
+    widget.player.jf = null;
+    await _library.leaveLocal();
+    if (_accounts.active case final a?) await _enter(a, await _accounts.activate(a));
   }
 
   /// Before the account settings are swapped: playback stops (so nothing

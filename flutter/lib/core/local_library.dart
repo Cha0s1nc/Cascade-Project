@@ -27,12 +27,14 @@ import 'dart:ui' as ui;
 import 'package:audio_metadata_reader/audio_metadata_reader.dart';
 import 'package:flutter/foundation.dart';
 
+import 'jellyfin.dart' show JellyfinError;
 import 'local_scan.dart';
 import 'local_user_data.dart';
 import 'local_writes.dart';
 import 'log.dart';
 import 'offline_index.dart';
 import 'offline_query.dart';
+import 'offline_video.dart' show isWatchedPosition;
 import 'profile.dart';
 
 /// 2: paths start with their folder's key, for several folders.
@@ -917,4 +919,43 @@ class LocalLibrary extends ChangeNotifier {
 
   /// Whether an id is a playlist made in Cascade (and so can be changed).
   bool ownsPlaylist(String id) => _playlists.any((p) => p.id == id);
+
+  /// What the screens send a server, done here instead (Jellyfin.write): the
+  /// playlists made in Cascade, favorites and played marks, where a video
+  /// stopped, and a library refresh as a rescan. Playback reports have nobody
+  /// to go to; a play is kept when it starts (Library.offlinePlay). Anything
+  /// else is refused, as Offline Mode refuses it.
+  Future<Object?> write(String method, String path, Object? body, Map<String, Object?> query) async {
+    final m = method.toUpperCase();
+    final seg = [for (final s in Uri.parse(path).pathSegments) if (s.isNotEmpty) s];
+    final route = seg.map((s) => s.toLowerCase()).join('/');
+    if (playlistOpFor(m, path, body, query, ownsPlaylist) case final op?) {
+      final r = await playlistOp(op);
+      if (!r.ok) throw JellyfinError('Cascade could not change that playlist.');
+      return op is CreatePlaylist ? {'Id': r.id} : null;
+    }
+    if (seg.length == 2 && (route.startsWith('userfavoriteitems/') || route.startsWith('userplayeditems/')) && (m == 'POST' || m == 'DELETE')) {
+      final on = m == 'POST';
+      final ud = change(seg[1], route.startsWith('userfavoriteitems/') ? {'kind': 'favorite', 'favorite': on} : {'kind': 'played', 'played': on});
+      if (ud == null) throw JellyfinError('That is not in your library.', 404);
+      return ud;
+    }
+    if (m == 'POST' && route == 'sessions/playing/stopped' && body is Map && body['ItemId'] is String) {
+      // A video stopped: played when it was watched to the end, as the server
+      // would mark it, else where it stopped. A song keeps no position.
+      final id = body['ItemId'] as String;
+      final item = catalog?.index.tracks[id]?.item;
+      final ticks = body['PositionTicks'];
+      if (item != null && item['MediaType'] == 'Video' && ticks is num && ticks > 0) {
+        change(id, isWatchedPosition(ticks, item['RunTimeTicks'] as num?) ? {'kind': 'played', 'played': true} : {'kind': 'position', 'ticks': ticks});
+      }
+      return null;
+    }
+    if (route.startsWith('sessions/') || route.startsWith('livestreams/') || route == 'videos/activeencodings') return null;
+    if (m == 'POST' && route == 'library/refresh') {
+      unawaited(scan());
+      return null;
+    }
+    throw JellyfinError('Not available in Local mode');
+  }
 }

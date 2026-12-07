@@ -416,14 +416,19 @@ class Settings extends ChangeNotifier {
   String? get lastQueueSource => _p?.getString('lastQueueSource');
   void saveLastQueueSource(String? s) => s == null ? _p?.remove('lastQueueSource') : _p?.setString('lastQueueSource', s);
 
+  /// Local mode keeps its queue apart (the desktop's localLastQueue), so a
+  /// server's song ids never meet a folder's.
+  bool localQueue = false;
+  String get _queueKey => localQueue ? 'localLastQueue' : 'lastQueue';
+
   /// The last queue, as the desktop stores it (a JSON string under 'lastQueue').
   Object? get lastQueue {
     try {
-      return jsonDecode(_p?.getString('lastQueue') ?? 'null');
+      return jsonDecode(_p?.getString(_queueKey) ?? 'null');
     } catch (_) {
       return null;
     }
   }
 
-  void saveLastQueue(Map<String, Object>? q) => q == null ? _p?.remove('lastQueue') : _p?.setString('lastQueue', jsonEncode(q));
+  void saveLastQueue(Map<String, Object>? q) => q == null ? _p?.remove(_queueKey) : _p?.setString(_queueKey, jsonEncode(q));
 }

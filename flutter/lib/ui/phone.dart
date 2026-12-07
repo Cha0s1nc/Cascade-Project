@@ -483,7 +483,7 @@ class _LibraryHub extends StatelessWidget {
           ),
         // The Offline Mode switch (only your downloads, still signed in), as
         // on the desktop's sidebar; downloads are managed in Settings > Offline.
-        if (!lib.demo)
+        if (!lib.demo && lib.local == null)
           Hover(
             onTap: () => lib.setOfflineMode(!lib.offline),
             label: lib.offline ? 'Offline Mode is on: only your downloads. Tap to go back online.' : 'Offline Mode: only your downloads',

@@ -375,7 +375,7 @@ class _DesktopShellState extends State<DesktopShell> {
                       key: _rightButtons,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (!full && LibraryScope.of(context).offline)
+                        if (!full && LibraryScope.of(context).offline && LibraryScope.of(context).local == null)
                           Tooltip(
                             message: 'Offline Mode: only your downloads',
                             child: Container(
@@ -640,8 +640,10 @@ class _Sidebar extends StatelessWidget {
             for (final item in _navBottom)
               // Offline Mode (only your downloads, still signed in); the
               // downloads themselves are managed from Settings > Offline.
-              // The demo has no server to go offline from.
-              if (item.$2 == 'downloads' && !LibraryScope.of(context).demo)
+              // The demo and Local mode have no server to go offline from.
+              if (item.$2 == 'downloads' && (LibraryScope.of(context).demo || LibraryScope.of(context).local != null))
+                const SizedBox.shrink()
+              else if (item.$2 == 'downloads')
                 _NavRow(
                   item,
                   active: LibraryScope.of(context).offline,

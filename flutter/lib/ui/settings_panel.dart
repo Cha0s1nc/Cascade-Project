@@ -182,7 +182,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
               indent: 12,
             ),
         ]),
-      if (!lib.demo)
+      if (!lib.demo && lib.local == null)
         SettingsGroup('Offline', [
           ToggleRow(
             'Offline Mode',
