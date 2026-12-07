@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'dart:convert';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -580,8 +581,42 @@ class _StyleMenuState extends State<StyleMenu> {
     }
   }
 
-  Future<void> _paste(Settings s) async {
-    final t = (await Clipboard.getData('text/plain'))?.text ?? '';
+  Future<void> _paste(Settings s) async => _importText(s, (await Clipboard.getData('text/plain'))?.text ?? '');
+
+  // The desktop's dialogs (main.js preset-save, preset-open): its filter, its
+  // size cap, Documents first.
+  static const _presetFiles = [XTypeGroup(label: 'Cascade preset', extensions: [presetExtension, 'json'])];
+
+  Future<void> _export(Settings s) async {
+    final tuning = _desktopTuning;
+    if (tuning == null) return;
+    final p = _preset(s, tuning, theme: _withTheme, lyrics: _withLyrics);
+    try {
+      final at = await getSaveLocation(acceptedTypeGroups: _presetFiles, suggestedName: presetFileName(p.name), confirmButtonText: 'Export');
+      if (at == null) return;
+      await File(at.path).writeAsString(serializePreset(p));
+      if (mounted) toast(context, 'Exported "${p.name}".');
+    } catch (e) {
+      if (mounted) toast(context, 'Could not save the preset: $e', error: true);
+    }
+  }
+
+  Future<void> _import(Settings s) async {
+    try {
+      final f = await openFile(acceptedTypeGroups: _presetFiles, confirmButtonText: 'Import');
+      if (f == null) return;
+      // Capped before reading, since a file picked here could be anything.
+      if (await f.length() > presetMaxBytes) {
+        if (mounted) toast(context, 'That file is too large to be a Cascade preset.', error: true);
+        return;
+      }
+      await _importText(s, await f.readAsString());
+    } catch (e) {
+      if (mounted) toast(context, 'Could not open the preset: $e', error: true);
+    }
+  }
+
+  Future<void> _importText(Settings s, String t) async {
     final tuning = _desktopTuning;
     if (tuning == null) return;
     final r = parsePreset(t, tuning);
@@ -685,6 +720,14 @@ class _StyleMenuState extends State<StyleMenu> {
           spacing: 8,
           runSpacing: 8,
           children: [
+            // ponytail: Android has no save dialog in file_selector; Copy as text covers it there.
+            if (!Platform.isAndroid)
+              Pill(
+                'Export file…',
+                icon: Icons.file_download_outlined,
+                primary: false,
+                onTap: !_withTheme && !_withLyrics || _desktopTuning == null ? null : () => _export(s),
+              ),
             Pill(
               'Copy as text',
               icon: Icons.copy_rounded,
@@ -696,6 +739,7 @@ class _StyleMenuState extends State<StyleMenu> {
                       toast(context, 'Copied your look.');
                     },
             ),
+            Pill('Import file…', icon: Icons.file_open_outlined, primary: false, onTap: () => _import(s)),
             Pill('Paste text', icon: Icons.paste_rounded, primary: false, onTap: () => _paste(s)),
           ],
         ),
