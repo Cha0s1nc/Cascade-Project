@@ -11,8 +11,10 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/electron_import.dart';
 import 'package:cascade/core/profile.dart';
+import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/core/update_release.dart';
 import 'package:cascade/core/updater.dart';
 
@@ -45,7 +47,8 @@ Future<AppUpdate?> findClassicApp() async {
 
 /// Writes the settings back, installs [download] (the desktop app at
 /// [version]), starts it and quits, leaving this app to be removed once it has.
-Future<void> switchBack(File download, String version) async {
+/// [lyricRevision]: the tuning defaults revision this app shows ([electronExport]).
+Future<void> switchBack(File download, String version, {int? lyricRevision}) async {
   // An AppImage needs FUSE 2, which Ubuntu 24.04 and its kind leave out: check
   // before anything changes, or this app would go and the classic one not start.
   if (Platform.isLinux && !await _hasFuse2()) {
@@ -55,7 +58,8 @@ Future<void> switchBack(File download, String version) async {
   final target = electronConfigTarget();
   final existing = target.existsSync() ? jsonDecode(target.readAsStringSync()) : const {};
   await target.parent.create(recursive: true);
-  await target.writeAsString(jsonEncode(electronExport(p, existing is Map ? existing : const {})));
+  final spicyKey = await TokenStore().read(spicyKeySlot);
+  await target.writeAsString(jsonEncode(electronExport(p, existing is Map ? existing : const {}, spicyKey: spicyKey, lyricRevision: lyricRevision)));
   // What was liked and played in Local mode here is newer than the classic app's copy.
   await copyLocalUserData(await appDataDir(), target.parent, replace: true);
   // The desktop app's bundle has this one's id, so the same swap puts it back.

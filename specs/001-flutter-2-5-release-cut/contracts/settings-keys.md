@@ -4,15 +4,15 @@ Keys Flutter reads or writes for 2.5. "Shared" means Electron uses the same key 
 
 | Key | Where | Shared | Value | Notes |
 | --- | --- | --- | --- | --- |
-| `nowPlayingLayout` | prefs | yes | `under`, `focus`; `bar` read as `under` | Flutter stops offering `bar`; deliberate difference |
+| `nowPlayingLayout` | prefs | no (Electron has no such key; checked 2026-12-07) | `under`, `focus`; `bar` read as `under` | not carried by the import or Switch back |
 | `presets` | prefs | yes | list of `cascade-preset` v1 objects | port of `presets.ts` |
 | `uiFont` | prefs | yes | a bundled family name | port of `font.ts` |
-| `lyricStyle` | prefs | yes | existing | server style layers over it, never rewrites it |
+| `lyricStyle` | prefs | yes | JSON text of the changed knobs | server style layers over it, never rewrites it; Switch back also writes Electron's `lyricStyleDefaultsSeen` as the tuning revision shown here, so the classic app does not ask about knobs set here. Flutter's `lyricWeight` and `lyricLetterSpacing` are not Electron knobs and are dropped there |
 | `spicyOverrides` | prefs, per account | no (new) | `{ <itemId>: { spicyId?, offsetMs } }` | joins the per-account set in `core/accounts.dart` |
-| SpicyLyrics key | secret store | yes in meaning (Electron keeps it in its own safe storage) | string | one per computer; the import does not copy it, as Electron's import does not copy secrets other than the token |
+| SpicyLyrics key | secret store | yes in meaning (Electron keeps it in its own safe storage) | string | one per computer; the handover brings Electron's `spicyLyricsKey` into the secret store when there is none, and Switch back writes it into `spicyLyricsKey` when the classic app has none |
 | `lyricsTranslationEnabled` | prefs | yes | bool | translation on or off entirely (`renderer.js` 8608) |
 | `lyricsTranslateOn` | prefs | yes | bool | whether translations show under lines (`renderer.js` 8606) |
-| `appleTranslationEnabled`, `appleTranslationMozillaChosen` | prefs | yes | bool | Mac only: Apple engine on, or Mozilla chosen over it (`renderer.js` 8610, 8613) |
+| `appleTranslationEnabled`, `appleTranslationMozillaChosen` | prefs | yes | bool; list of language codes | Mac only: Apple engine on, or Mozilla chosen over it (`renderer.js` 8610, 8613) |
 | Translation models | `<app data>/translation-models/` | no | files | same manifest and SHA-256 pins as Electron |
 | Translation cache | `<app data>/` file | no | `[key, text, at][]` | `translation-cache.ts` rules |
 

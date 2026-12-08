@@ -9,18 +9,22 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _bools = ['crossfadeEnabled', 'normalizationEnabled', 'eqEnabled', 'shuffle', 'autoMixEnabled', 'radioEnabled', 'discordRpcEnabled', 'autoSkipSegments', 'localSingleLibraryMode'];
+const _bools = ['crossfadeEnabled', 'normalizationEnabled', 'eqEnabled', 'shuffle', 'autoMixEnabled', 'radioEnabled', 'discordRpcEnabled', 'autoSkipSegments', 'localSingleLibraryMode', 'lyricsTranslationEnabled', 'lyricsTranslateOn', 'appleTranslationEnabled'];
 const _ints = ['crossfadeSeconds', 'maxStreamingBitrate'];
 const _doubles = ['volume'];
 const _strings = ['normalizationSource', 'outputDeviceId', 'repeatMode', 'browseMode', 'lyricsForcedSource', 'songsSortField', 'songsSortDir', 'libraryMode'];
-const _lists = ['libraryIds', 'movieLibraryIds', 'showLibraryIds', 'announcementsDismissed', 'announcementsSeen', 'localLibraryRoots', 'localLibraryIds'];
+const _lists = ['libraryIds', 'movieLibraryIds', 'showLibraryIds', 'announcementsDismissed', 'announcementsSeen', 'localLibraryRoots', 'localLibraryIds', 'appleTranslationMozillaChosen'];
 
 /// Kept as JSON text on both sides.
-const _json = ['eqMusic', 'eqVideo', 'lastQueue', 'smartPlaylists', 'albumsPrefs', 'artistsPrefs', 'playlistsPrefs', 'uiFont', 'tips', 'toasts', 'localLastQueue'];
+const _json = ['eqMusic', 'eqVideo', 'lastQueue', 'smartPlaylists', 'albumsPrefs', 'artistsPrefs', 'playlistsPrefs', 'uiFont', 'tips', 'toasts', 'localLastQueue', 'lyricStyle'];
 
 /// Local mode's keys go back even when the desktop file never had them: Local
 /// mode may have started here, and the desktop reads them all the same.
 const _local = {'libraryMode', 'localLibraryRoots', 'localLibraryIds', 'localSingleLibraryMode', 'localLastQueue'};
+
+/// So do 2.5's lyric look and translation switches: the desktop only stores
+/// them once changed there, and its defaults are the same as this app's.
+const _always = {..._local, 'lyricStyle', 'lyricsTranslationEnabled', 'lyricsTranslateOn', 'appleTranslationEnabled', 'appleTranslationMozillaChosen'};
 
 /// The settings in [config] as typed values, under their keys.
 Map<String, Object> electronSettings(Map config) {
@@ -64,17 +68,24 @@ Map<String, Object> electronSettings(Map config) {
 /// This app's settings written back over [config] (the desktop's config.json),
 /// for switching back: only keys the desktop file already has, in the type it
 /// keeps them in (some switches are the strings 'true' and 'false' there),
-/// plus the sign-in. Every other key stays as it was.
-Map<String, Object?> electronExport(SharedPreferences p, Map config) {
+/// plus the sign-in. Every other key stays as it was. [spicyKey] (from the
+/// secret store) goes in only when the desktop has none, so a key entered here
+/// is not lost. [lyricRevision] is the tuning defaults revision this app shows:
+/// the lyric knobs were set against it, so the desktop is not to ask about them.
+Map<String, Object?> electronExport(SharedPreferences p, Map config, {String? spicyKey, int? lyricRevision}) {
   final out = <String, Object?>{for (final e in config.entries) '${e.key}': e.value};
   for (final k in [..._bools, ..._ints, ..._doubles, ..._strings, ..._json]) {
     final v = p.get(k), was = config[k];
-    if (v == null || !(config.containsKey(k) || _local.contains(k))) continue;
+    if (v == null || !(config.containsKey(k) || _always.contains(k))) continue;
     out[k] = was is String && v is! String ? '$v' : v;
   }
   for (final k in _lists) {
     final v = p.getStringList(k);
-    if (v != null && (config.containsKey(k) || _local.contains(k))) out[k] = config[k] is String ? jsonEncode(v) : v;
+    if (v != null && (config.containsKey(k) || _always.contains(k))) out[k] = config[k] is String ? jsonEncode(v) : v;
+  }
+  if (lyricRevision != null && p.getString('lyricStyle') != null) out['lyricStyleDefaultsSeen'] = lyricRevision;
+  if (spicyKey != null && spicyKey.trim().isNotEmpty && !(config['spicyLyricsKey'] is String && (config['spicyLyricsKey'] as String).trim().isNotEmpty)) {
+    out['spicyLyricsKey'] = spicyKey.trim();
   }
   for (final (mine, theirs) in [('server', 'serverUrl'), ('token', 'token'), ('userId', 'userId'), ('userName', 'username'), ('deviceId', 'deviceId')]) {
     final v = p.getString(mine);

@@ -38,6 +38,19 @@ void main() {
     expect(s.containsKey('serverUrl'), isFalse);
   });
 
+  test("2.5's lyric look and translation switches come over", () {
+    final s = electronSettings({
+      'lyricStyle': '{"pastBlur":2,"lineGap":12}',
+      'lyricsTranslationEnabled': false,
+      'lyricsTranslateOn': true,
+      'appleTranslationEnabled': false,
+      'appleTranslationMozillaChosen': ['ja', 'ko'],
+    });
+    expect(s['lyricStyle'], '{"pastBlur":2,"lineGap":12}');
+    expect([s['lyricsTranslationEnabled'], s['lyricsTranslateOn'], s['appleTranslationEnabled']], [false, true, false]);
+    expect(s['appleTranslationMozillaChosen'], ['ja', 'ko']);
+  });
+
   test('garbage is left out, not guessed', () {
     final s = electronSettings({'crossfadeEnabled': 'yes', 'volume': 'loud', 'libraryIds': 7, 'repeatMode': ''});
     expect(s, isEmpty);

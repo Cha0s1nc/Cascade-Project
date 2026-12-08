@@ -45,4 +45,29 @@ void main() {
     expect(out['localLibraryIds'], '["x"]', reason: 'not set here: the desktop keeps its own');
     expect(out.containsKey('repeatMode'), isFalse, reason: 'the rest still only where the desktop file has it');
   });
+
+  test("2.5's lyric look and translation switches go back even when the desktop never stored them", () async {
+    SharedPreferences.setMockInitialValues({
+      'lyricStyle': '{"pastBlur":2}',
+      'lyricsTranslationEnabled': false,
+      'lyricsTranslateOn': true,
+      'appleTranslationEnabled': false,
+      'appleTranslationMozillaChosen': ['ja'],
+    });
+    final out = electronExport(await SharedPreferences.getInstance(), {}, lyricRevision: 3);
+    expect(out['lyricStyle'], '{"pastBlur":2}', reason: 'JSON text, as the desktop keeps it');
+    // Real booleans: the desktop compares them with ===.
+    expect([out['lyricsTranslationEnabled'], out['lyricsTranslateOn'], out['appleTranslationEnabled']], [false, true, false]);
+    expect(out['appleTranslationMozillaChosen'], ['ja']);
+    expect(out['lyricStyleDefaultsSeen'], 3, reason: 'the knobs were set against these defaults, so the desktop does not ask');
+  });
+
+  test('the SpicyLyrics key goes back only when the desktop has none', () async {
+    SharedPreferences.setMockInitialValues({});
+    final p = await SharedPreferences.getInstance();
+    expect(electronExport(p, {}, spicyKey: ' sl_sk_abcdefgh123 ')['spicyLyricsKey'], 'sl_sk_abcdefgh123');
+    expect(electronExport(p, {'spicyLyricsKey': 'sl_sk_theirs1234'}, spicyKey: 'sl_sk_abcdefgh123')['spicyLyricsKey'], 'sl_sk_theirs1234');
+    expect(electronExport(p, {}).containsKey('spicyLyricsKey'), isFalse);
+    expect(electronExport(p, {}, lyricRevision: 3).containsKey('lyricStyleDefaultsSeen'), isFalse, reason: 'no look set here: the desktop keeps its own');
+  });
 }

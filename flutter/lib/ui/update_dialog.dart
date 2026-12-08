@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/switch_back.dart';
+import 'package:cascade/core/tuning_defaults.dart';
 import 'package:cascade/core/updater.dart';
+import 'package:cascade/ui/lyrics_view.dart' show tuningJson;
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/widgets.dart';
 
@@ -119,7 +121,8 @@ class _SwitchBackDialogState extends State<_SwitchBackDialog> {
       final f = await downloadUpdate(app, (got, total) {
         if (mounted && total > 0) setState(() => _progress = got / total);
       });
-      await switchBack(f, app.version); // quits this app
+      final json = tuningJson;
+      await switchBack(f, app.version, lyricRevision: json == null ? null : TuningDefaults(json).revision); // quits this app
     } catch (e) {
       log('switch back failed: $e');
       if (mounted) setState(() => (_progress = null, _error = '$e'));
