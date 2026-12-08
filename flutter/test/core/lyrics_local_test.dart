@@ -1,5 +1,5 @@
-// Local mode's lyrics: the song's own file answers where Jellyfin's would, the
-// web sources still go out ahead of it, and no server plugin is ever asked.
+// Local mode's lyrics: the song's own file answers where Jellyfin's would, a
+// synced one ahead of the web, and no server plugin is ever asked.
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
@@ -20,11 +20,17 @@ void main() {
     return (f: LyricsFetcher(jf, client: client, local: (_) async => own)..serverOnly = true, asked: asked);
   }
 
-  test("the song's own .lrc, after the web sources had nothing", () async {
+  test("the song's own .lrc wins without asking the web", () async {
     final t = fetcher((text: '[00:01.00]Composed by: Someone\n[00:01.00]Hello\n[00:03.00]World', synced: true));
     final l = await t.f.fetch(_song);
     expect(l?.lines.map((x) => x.text), ['Hello', 'World'], reason: 'credits dropped, as from any source');
     expect(l?.source, 'Your file');
+    expect(t.asked, isEmpty, reason: 'its own file comes first, and there is no server');
+  });
+
+  test('plain lyrics from the tags still let the web answer first', () async {
+    final t = fetcher((text: 'Line one\n\nLine two', synced: false));
+    expect((await t.f.fetch(_song))?.source, 'Your file (plain)', reason: 'the web had nothing');
     expect(t.asked.map((u) => u.host).toSet(), {'lyrics.kugou.com', 'lrclib.net'}, reason: 'never the server: there is none');
   });
 

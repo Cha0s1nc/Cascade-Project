@@ -295,6 +295,12 @@ class LyricsFetcher {
         _ => jellyfin,
       });
     }
+    // Local mode: a synced .lrc the person put beside the song wins, and the web
+    // is not asked. A picked SpicyLyrics match still beats it; plain lyrics from
+    // the tags still lose to synced ones from the web.
+    if (local != null && pin == null) {
+      if (await safe(jellyfin) case final own? when own.synced) return _cache[s.id] = own;
+    }
     final r = await Future.wait([safe(() => spicy(pin)), safe(kugou), safe(lrclib), safe(jellyfin)]);
     final instrumental = r.whereType<Lyrics>().where((l) => l.instrumental).firstOrNull;
     final found = instrumental ?? r.whereType<Lyrics>().firstOrNull;
