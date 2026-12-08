@@ -561,7 +561,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                     () => albumMenu(c, pl, (c.findRenderObject() as RenderBox).localToGlobal(const Offset(0, 40))),
                   ),
                 ),
-                if (!lib.demo)
+                if (!lib.demo && lib.canEditPlaylist(pl.id))
                   Pill(
                     _editing ? 'Done' : 'Edit',
                     primary: _editing,
@@ -615,7 +615,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                   songs[i],
                   o,
                   queue: songs,
-                  playlistId: pl.id,
+                  playlistId: lib.canEditPlaylist(pl.id) ? pl.id : null,
                   onRemoved: () => _save([...songs]..removeAt(i), 'Removed ${songs[i].title}'),
                 ),
               ),

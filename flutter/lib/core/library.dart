@@ -43,6 +43,10 @@ class Library extends ChangeNotifier {
   Map? policy;
   bool get isAdmin => policy?['IsAdministrator'] == true;
   bool get canDelete => canDeleteMedia(policy);
+
+  /// Local mode: an .m3u's playlist is the folder's and is never written; only
+  /// the ones made in Cascade change.
+  bool canEditPlaylist(String id) => local?.ownsPlaylist(id) ?? true;
   bool get mayDownload => canDownload(policy);
 
   List<Song> recentlyPlayed = [], frequent = [];

@@ -58,12 +58,12 @@ Expect no "Try the native Mac app" anywhere.
 
 ## Local mode (User Story 7; Mac, Windows, Linux)
 
-Reports off (`CASCADE_NO_REPORTS=1`) and a test profile (`CASCADE_PROFILE=local`).
+A test profile (`CASCADE_PROFILE=local`), with reports left on: Local mode has no server to tell, and "Do not report playback" (or `CASCADE_NO_REPORTS=1`) also keeps its plays and resume points from being kept.
 
 1. A music folder with FLAC, MP3 and M4A (one MP3 with an .lrc beside it, one album with only embedded art) and a video folder with an MKV and an .en.srt; an .m3u listing two of the songs.
 2. Sign-in screen, "Or use a folder on this computer": pick the music folder; Home shows the scan counting up, then the albums with their covers and no greeting.
 3. Settings, Library, Add a folder: the video folder; Movies appears. Adding a folder inside the music folder is refused with why.
-4. Play the FLAC, MP3 and M4A; the MP3's lyrics show as "Your file". The film plays with its SRT in the subtitle menu; stop halfway, relaunch, it resumes.
+4. Play the FLAC, MP3 and M4A; the MP3's lyrics show as "Your file". The film plays with its SRT showing, listed once in the subtitle menu, and Space pauses the film; stop halfway, relaunch, it resumes.
 5. Like a song, make a playlist and add to it; the .m3u's playlist cannot be edited. Quit and relaunch: Local mode opens by itself with the likes, plays and playlist.
 6. Add a file to the folder, Rescan: it shows, and only it was read. Unplug a drive folder: it says Not found and its music stays.
 7. Use a Jellyfin server instead: the account comes back (or sign-in); Use folders on this computer instead: the folders come back with their likes.

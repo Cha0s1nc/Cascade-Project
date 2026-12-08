@@ -8,8 +8,25 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:smtc_windows/smtc_windows.dart';
 
+import 'package:cascade/core/data.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/engine/player.dart';
+import 'package:cascade/ui/widgets.dart' show localArt;
+
+/// The cover for audio_service (Linux, macOS, Android): the file on disk when
+/// there is one (Local mode, a download), since it cannot read a local://
+/// address or reach a server that is not there.
+Uri? _art(Song s) {
+  final image = s.image;
+  if (image == null) return null;
+  final file = localArt?.call(image);
+  return file != null ? Uri.file(file) : Uri.parse(image);
+}
+
+/// Windows' overlay takes a web address only (smtc_windows hands it to
+/// RandomAccessStreamReference.CreateFromUri, which loads no file:// one), so
+/// a song in Local mode shows there without its cover.
+String? _webArt(Song s) => s.image != null && s.image!.startsWith('http') ? s.image : null;
 
 Future<void> attachMediaControls(Player p) async {
   try {
@@ -62,7 +79,10 @@ Future<void> _windows(Player p) async {
     if (shown != s.id) {
       if (shown == null) check(smtc.enableSmtc(), 'enable');
       shown = s.id;
-      check(smtc.updateMetadata(MusicMetadata(title: s.title, artist: s.artist, album: s.album, albumArtist: s.searchArtist, thumbnail: s.image)), 'metadata');
+      check(
+        smtc.updateMetadata(MusicMetadata(title: s.title, artist: s.artist, album: s.album, albumArtist: s.searchArtist, thumbnail: _webArt(s))),
+        'metadata',
+      );
     }
     if (wasPlaying != p.playing) {
       wasPlaying = p.playing;
@@ -122,7 +142,7 @@ class _ServiceHandler extends BaseAudioHandler with SeekHandler {
           artist: s.artist,
           album: s.album,
           duration: Duration(milliseconds: (p.length * 1000).round()),
-          artUri: s.image == null ? null : Uri.parse(s.image!),
+          artUri: _art(s),
           artHeaders: p.jf?.headers,
         ),
       );

@@ -354,7 +354,60 @@ String? _taggedLyrics(String abs) {
   }
 }
 
+/// Every media file and sidecar under one folder, each path starting with
+/// the folder's key. Dot-files, the skip list and links leading out of the
+/// folder are left alone; a folder reached twice is walked once. Synchronous,
+/// on its own isolate: an await per file on the app's isolate waits behind the
+/// screens, and took 14 s for 5,000 songs.
+_Walk _walkFolder(String path, String key, String realRoot) {
+  final media = <({String rel, String abs, int mtimeMs, int size})>[];
+  final sidecars = <String>[];
+  final seen = <String>{};
+  void visit(String dirAbs, String relDir, int depth) {
+    if (depth > _maxDepth) return;
+    final String real;
+    final List<FileSystemEntity> entries;
+    try {
+      real = Directory(dirAbs).resolveSymbolicLinksSync();
+      if (!_within(realRoot, real) || !seen.add(real)) return;
+      entries = Directory(dirAbs).listSync(followLinks: false);
+    } catch (_) {
+      return;
+    }
+    String nameOf(FileSystemEntity e) => e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1);
+    entries.sort((a, b) => nameOf(a).compareTo(nameOf(b)));
+    for (final e in entries) {
+      final name = nameOf(e);
+      if (name.startsWith('.') || _skipDirs.contains(name)) continue;
+      final rel = '$relDir/$name';
+      if (!isSafeRel(rel)) continue;
+      var type = e is Directory ? FileSystemEntityType.directory : (e is File ? FileSystemEntityType.file : null);
+      try {
+        if (e is Link) {
+          // Followed only while it stays inside the folder.
+          if (!_within(realRoot, e.resolveSymbolicLinksSync())) continue;
+          type = FileSystemEntity.typeSync(e.path);
+        }
+        if (type == FileSystemEntityType.directory) {
+          visit(e.path, rel, depth + 1);
+        } else if (type == FileSystemEntityType.file && kindByExtension(rel) != null) {
+          final st = File(e.path).statSync();
+          media.add((rel: rel, abs: e.path, mtimeMs: st.modified.millisecondsSinceEpoch, size: st.size));
+        } else if (type == FileSystemEntityType.file && isSidecar(rel)) {
+          sidecars.add(rel);
+        }
+      } catch (_) {}
+    }
+  }
+
+  visit(path, key, 0);
+  return (media: media, sidecars: sidecars);
+}
+
+typedef _Walk = ({List<({String rel, String abs, int mtimeMs, int size})> media, List<String> sidecars});
+
 // Top level, so the closures handed to the isolates capture nothing else.
+Future<_Walk> _walkIsolated(String path, String key, String realRoot) => Isolate.run(() => _walkFolder(path, key, realRoot));
 Future<Map<String, Object?>?> _readTagsIsolated(String abs) => Isolate.run(() => readLocalTags(abs));
 Future<Uint8List?> _pictureIsolated(String abs) => Isolate.run(() => _embeddedPicture(abs));
 Future<String?> _lyricsIsolated(String abs) => Isolate.run(() => _taggedLyrics(abs));
@@ -595,66 +648,10 @@ class LocalLibrary extends ChangeNotifier {
     return run;
   }
 
-  /// Every media file and sidecar under one folder, each path starting with
-  /// the folder's key. Dot-files, the skip list and links leading out of the
-  /// folder are left alone; a folder reached twice is walked once.
-  Future<({List<({String rel, String abs, int mtimeMs, int size})> media, List<String> sidecars})> _walk(int gen, _Root r) async {
-    final realRoot = r.real!;
-    final media = <({String rel, String abs, int mtimeMs, int size})>[];
-    final sidecars = <String>[];
-    final seen = <String>{};
-    Future<void> visit(String dirAbs, String relDir, int depth) async {
-      if (depth > _maxDepth || gen != _generation) return;
-      final String real;
-      try {
-        real = await Directory(dirAbs).resolveSymbolicLinks();
-      } catch (_) {
-        return;
-      }
-      if (!_within(realRoot, real) || !seen.add(real)) return;
-      final List<FileSystemEntity> entries;
-      try {
-        entries = await Directory(dirAbs).list(followLinks: false).toList();
-      } catch (_) {
-        return;
-      }
-      String nameOf(FileSystemEntity e) => e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1);
-      entries.sort((a, b) => nameOf(a).compareTo(nameOf(b)));
-      for (final e in entries) {
-        final name = nameOf(e);
-        if (name.startsWith('.') || _skipDirs.contains(name)) continue;
-        final rel = '$relDir/$name';
-        if (!isSafeRel(rel)) continue;
-        var type = e is Directory ? FileSystemEntityType.directory : (e is File ? FileSystemEntityType.file : null);
-        if (e is Link) {
-          // Followed only while it stays inside the folder.
-          try {
-            if (!_within(realRoot, await e.resolveSymbolicLinks())) continue;
-            type = await FileSystemEntity.type(e.path);
-          } catch (_) {
-            continue;
-          }
-        }
-        if (type == FileSystemEntityType.directory) {
-          await visit(e.path, rel, depth + 1);
-        } else if (type == FileSystemEntityType.file && kindByExtension(rel) != null) {
-          try {
-            final st = await File(e.path).stat();
-            media.add((rel: rel, abs: e.path, mtimeMs: st.modified.millisecondsSinceEpoch, size: st.size));
-          } catch (_) {}
-        } else if (type == FileSystemEntityType.file && isSidecar(rel)) {
-          sidecars.add(rel);
-        }
-      }
-    }
-
-    await visit(r.path, r.key, 0);
-    return (media: media, sidecars: sidecars);
-  }
-
   Future<void> _runScan() async {
     final gen = _generation;
     if (_roots.isEmpty) return;
+    final sw = Stopwatch()..start();
     progress = (done: 0, total: 0);
     notifyListeners();
     final media = <({String rel, String abs, int mtimeMs, int size})>[];
@@ -671,7 +668,7 @@ class LocalLibrary extends ChangeNotifier {
         kept.add(r.key);
         continue;
       }
-      final found = await _walk(gen, r);
+      final found = await _walkIsolated(r.path, r.key, r.real!);
       if (gen != _generation) return;
       media.addAll(found.media);
       sidecars.addAll(found.sidecars);
@@ -697,6 +694,7 @@ class LocalLibrary extends ChangeNotifier {
         toRead.add((rel: m.rel, abs: m.abs));
       }
     }
+    final walked = sw.elapsedMilliseconds;
     progress = (done: 0, total: toRead.length);
     notifyListeners();
     var lastNotify = DateTime.now();
@@ -739,8 +737,13 @@ class LocalLibrary extends ChangeNotifier {
     _sidecars = sidecars;
     _m3u = m3u;
     lastScan = DateTime.now().toUtc().toIso8601String();
+    final read = sw.elapsedMilliseconds;
     await _rebuild(gen);
+    final built = sw.elapsedMilliseconds;
     await _saveScan();
+    log(
+      'local scan: ${files.length} files, ${toRead.length} read, ${kept.length} of ${_roots.length} folders not found; walk ${walked}ms, read ${read - walked}ms, catalog ${built - read}ms, save ${sw.elapsedMilliseconds - built}ms',
+    );
   }
 
   // The catalog ------------------------------------------------------------------

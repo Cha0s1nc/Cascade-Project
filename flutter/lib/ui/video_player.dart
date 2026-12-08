@@ -163,6 +163,9 @@ class _VideoScreenState extends State<VideoScreen> {
     _start(widget.item);
     _wake();
     _before = FocusManager.instance.primaryFocus;
+    // autofocus is skipped while the Play button that opened it holds focus,
+    // which left Space with the music player behind the film.
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted && !_mini ? _focus.requestFocus() : null);
     videoFull.value = true;
     _shrink = _minimize;
     // Fading in over the app; solid once it has.
@@ -199,6 +202,10 @@ class _VideoScreenState extends State<VideoScreen> {
     // Local mode plays the file itself, its subtitle files beside it added to
     // what mpv finds inside (core/local_library.dart).
     final file = widget.library.local?.fileOf(id);
+    // mpv would load same-named subtitle files itself, listing each twice.
+    if (_p.platform case final mk.NativePlayer native) {
+      await native.setProperty('sub-auto', file != null ? 'no' : 'exact').catchError((Object e) => log('video sub-auto refused: $e'));
+    }
     await _p.open(
       mk.Media(
         file != null ? Uri.file(file).toString() : '${_jf.server}/Videos/$id/stream?static=true',
@@ -207,10 +214,14 @@ class _VideoScreenState extends State<VideoScreen> {
       ),
     );
     if (file != null && _p.platform is mk.NativePlayer) {
-      for (final sub in widget.library.local!.subtitlesOf(id)) {
+      final subs = widget.library.local!.subtitlesOf(id);
+      // A file put beside the film is meant to show, as in mpv or VLC: the
+      // forced one if there is one, else the first. The rest are listed.
+      final forced = subs.indexWhere((x) => x.forced);
+      final on = forced < 0 ? 0 : forced;
+      for (final (i, sub) in subs.indexed) {
         try {
-          // 'auto' lists it without turning it on, unless it is forced.
-          await (_p.platform as mk.NativePlayer).command(['sub-add', sub.path, sub.forced ? 'select' : 'auto', sub.title ?? '', sub.language ?? '']);
+          await (_p.platform as mk.NativePlayer).command(['sub-add', sub.path, i == on ? 'select' : 'auto', sub.title ?? '', sub.language ?? '']);
         } catch (e) {
           log('video subtitle ${sub.path} refused: $e');
         }

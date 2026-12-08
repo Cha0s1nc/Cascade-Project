@@ -19,10 +19,12 @@ bool get localModeAvailable => Platform.isMacOS || Platform.isWindows || Platfor
 
 Future<String?> _pick() => getDirectoryPath(confirmButtonText: 'Use this folder');
 
-/// The folder picker, then Local mode on that folder alone.
+/// Local mode on the folders used last time, or the folder picker the first
+/// time.
 Future<void> useFoldersInstead(Library lib) async {
-  final path = await _pick();
-  if (path != null) await lib.startLocal?.call([path]);
+  final saved = (await SharedPreferences.getInstance()).getStringList('localLibraryRoots') ?? const [];
+  final roots = saved.isNotEmpty ? saved : [?await _pick()];
+  if (roots.isNotEmpty) await lib.startLocal?.call(roots);
 }
 
 /// The folders kept, and the library on them again.
@@ -117,7 +119,7 @@ class UseFoldersGroup extends StatelessWidget {
     SettingRow(
       'Use folders on this computer instead',
       subtitle: 'Music and videos straight from your folders, with no server. Your accounts stay signed in for when you come back.',
-      trailing: Pill('Choose a folder', primary: false, onTap: () => useFoldersInstead(lib)),
+      trailing: Pill('Switch', primary: false, onTap: () => useFoldersInstead(lib)),
     ),
   ]);
 }

@@ -605,7 +605,7 @@ void openPage(BuildContext context, PageKind kind, List<Object?> args) {
 /// Pick a playlist (or make one) and put [songs] in it.
 Future<void> addToPlaylistDialog(BuildContext context, List<Song> songs) async {
   final lib = LibraryScope.read(context);
-  final playlists = await lib.playlistItems();
+  final playlists = [for (final pl in await lib.playlistItems()) if (lib.canEditPlaylist(pl['Id'] as String)) pl];
   if (!context.mounted) return;
   final name = TextEditingController();
   final picked = await showDialog<String>(
@@ -918,7 +918,8 @@ void songMenu(
         ('Download', Icons.download_outlined, () => download(context, [song])),
     ],
     if (playlistId != null && song.playlistItemId != null) ...[null, ('Remove from playlist', Icons.remove_circle_outline_rounded, () => onRemoved?.call())],
-    if (!lib.demo) ...[
+    // Local mode: no server, and Cascade never deletes from the folders.
+    if (!lib.demo && lib.local == null) ...[
       null,
       (
         'Delete from server',
@@ -959,7 +960,7 @@ void albumMenu(BuildContext context, Album a, Offset at) {
     if (a.artistId != null) ('Go to artist', Icons.person_outline_rounded, () => openPage(context, PageKind.artist, [a.artistId])),
     if (!lib.demo) ...[
       (fav ? 'Unlike' : 'Like', fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, () => lib.toggleFavorite(a.id, a.favorite)),
-      if (!a.playlist) ('Instant mix', Icons.auto_awesome_outlined, () async => playAll(p, await lib.instantMix(a.id), 'Instant mix')),
+      if (!a.playlist && !lib.offline) ('Instant mix', Icons.auto_awesome_outlined, () async => playAll(p, await lib.instantMix(a.id), 'Instant mix')),
       if (DownloadsScope.read(context).downloadOf(a.id) case final mine?)
         mine.done < mine.total
             ? ('Cancel download', Icons.close_rounded, () => DownloadsScope.read(context).removeCollections([a.id]))
@@ -974,7 +975,7 @@ void albumMenu(BuildContext context, Album a, Offset at) {
           },
         ),
     ],
-    if (!lib.demo) ...[
+    if (!lib.demo && (a.playlist ? lib.canEditPlaylist(a.id) : lib.local == null)) ...[
       null,
       (
         a.playlist ? 'Delete playlist' : 'Delete from server',

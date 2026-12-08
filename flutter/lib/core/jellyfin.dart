@@ -354,7 +354,7 @@ class Jellyfin {
     final artists = j['AlbumArtists'] as List? ?? const [];
     return Album(
       j['Name'] as String? ?? '',
-      playlist ? (count == null ? 'Playlist' : '$count songs') : j['AlbumArtist'] as String? ?? '',
+      playlist ? (count == null ? 'Playlist' : '$count song${count == 1 ? '' : 's'}') : j['AlbumArtist'] as String? ?? '',
       artFor(id),
       id: id,
       image: image(id, j['ImageTags']?['Primary'] as String?) ?? (artLinks && !playlist ? '$server/CascadeServer/ArtLink/Album/$id' : null),
