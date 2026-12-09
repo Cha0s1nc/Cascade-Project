@@ -778,12 +778,16 @@ class _SearchFieldState extends State<SearchField> {
           link: _link,
           child: OverlayPortal(
             controller: _portal,
-            overlayChildBuilder: (_) => CompositedTransformFollower(
-              link: _link,
-              targetAnchor: Alignment.bottomCenter,
-              followerAnchor: Alignment.topCenter,
-              offset: const Offset(0, 6),
-              child: Align(alignment: Alignment.topLeft, child: _results(context)),
+            // The follower must be the box's size, not the window's, or its topCenter is the window's middle.
+            overlayChildBuilder: (_) => Align(
+              alignment: Alignment.topLeft,
+              child: CompositedTransformFollower(
+                link: _link,
+                targetAnchor: Alignment.bottomCenter,
+                followerAnchor: Alignment.topCenter,
+                offset: const Offset(0, 6),
+                child: _results(context),
+              ),
             ),
             child: _field(query),
           ),

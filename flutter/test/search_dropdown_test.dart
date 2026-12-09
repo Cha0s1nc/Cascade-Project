@@ -25,6 +25,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('See all results'), findsOneWidget);
     expect(find.text('Results for "abc"'), findsNothing, reason: 'typing no longer leaves the page');
+    final box = find.ancestor(of: find.text('See all results'), matching: find.byType(SingleChildScrollView)).first;
+    expect(tester.getCenter(box).dx, moreOrLessEquals(tester.getCenter(field).dx, epsilon: 2), reason: 'the box sits centered under the field');
 
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
