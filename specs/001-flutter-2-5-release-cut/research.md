@@ -90,3 +90,13 @@ Decisions behind the plan. The first nine come from the 2026-12-03 interview; th
 - **Recommendation**: the pure-Dart reader, after checking its license and that it covers ID3v2, Vorbis comments (FLAC, Ogg, Opus), MP4 atoms, embedded art and lyrics, and ReplayGain. The mpv probe stays for video files (tracks and codecs), which tag readers do not cover.
 - **Why it matters**: without tags, albums and artists come only from folder names, which the classic app shows is a much worse library.
 
+## 17. Vinyl crossfade tuning (T084)
+
+Tuned by the user in `docs/demos/vinyl-crossfade.html` on 2026-12-08; the demo's defaults now match. These are T085's constants. Changed from the concept's first values: easing snappy (was smooth), sheen 0.23 (0.1), toss tilt 31° (12°), toss travel 0.7× (1.5×). The full set:
+
+`{"size": 260, "crossfade": 6, "rest": 2.5, "enter": 0.28, "out": 0.3, "end": 1.5, "easing": "snappy", "shift": 0.6, "land": 0.72, "from": "behind", "peek": 0.16, "outAmt": 0.42, "rpm": 33, "spinDown": true, "spinUp": true, "sheen": 0.23, "tilt": 31, "travel": 0.7, "shadow": 0.5, "labels": true, "meter": true}`
+
+`size`, `crossfade`, `rest`, `labels` and `meter` are the demo's stage, not the animation: in the app the size is the cover's and the length is the crossfade's own.
+
+Spin tied to BPM (asked 2026-12-08): not in T085. Neither Jellyfin's API nor Cascade has a BPM today; the sources would be the file's own tag (ID3 TBPM, Vorbis BPM, MP4 tmpo, so Local mode and well-tagged libraries only, through Cascade Server for a server) or analyzing the audio. One turn per bar (rpm = BPM / 4) lands near 33 at 120 to 135 BPM, but with the tempo alone and no beat position the label cannot turn on the beat, so it reads only as a slightly different speed.
+
