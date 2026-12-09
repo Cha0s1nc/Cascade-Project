@@ -375,8 +375,10 @@ class _VideoScreenState extends State<VideoScreen> {
     super.dispose();
   }
 
-  // The desktop's video keys (renderer.js): Space or K, J and L, arrows, M,
-  // F, C, S, 0 to 9, Home and End, Ctrl+arrows for chapters, Esc.
+  // The desktop's video keys (renderer.js VIDEO_KEYS): Space or K, J and L,
+  // arrows, M, F, C, S, 0 to 9, Home and End, comma and period for frames,
+  // < and >, Shift+N and Shift+P, Ctrl or Alt+arrows for chapters (macOS keeps
+  // Ctrl+arrows for its desktops), Esc. ? is the app's, with a Videos group.
   Map<ShortcutActivator, VoidCallback> get _keys => {
     const SingleActivator(LogicalKeyboardKey.space): _p.playOrPause,
     const SingleActivator(LogicalKeyboardKey.keyK): _p.playOrPause,
@@ -386,19 +388,40 @@ class _VideoScreenState extends State<VideoScreen> {
     const SingleActivator(LogicalKeyboardKey.arrowRight): () => _seekBy(5),
     const SingleActivator(LogicalKeyboardKey.arrowUp): () => _p.setVolume((_p.state.volume + 5).clamp(0, 100)),
     const SingleActivator(LogicalKeyboardKey.arrowDown): () => _p.setVolume((_p.state.volume - 5).clamp(0, 100)),
-    const SingleActivator(LogicalKeyboardKey.keyM): () => _p.setVolume(_p.state.volume > 0 ? 0 : 100),
+    const SingleActivator(LogicalKeyboardKey.keyM): _toggleMute,
     const CharacterActivator('>'): () => _stepRate(1),
     const CharacterActivator('<'): () => _stepRate(-1),
     const SingleActivator(LogicalKeyboardKey.keyF): _toggleFull,
     const SingleActivator(LogicalKeyboardKey.keyC): _toggleSubs,
     const SingleActivator(LogicalKeyboardKey.keyS): () => _segment == null ? null : _skip(_segment!),
     const SingleActivator(LogicalKeyboardKey.home): () => _p.seek(Duration.zero),
+    const SingleActivator(LogicalKeyboardKey.end): () => _seekBy(_len),
+    const SingleActivator(LogicalKeyboardKey.comma): () => _frame(-1),
+    const SingleActivator(LogicalKeyboardKey.period): () => _frame(1),
+    const SingleActivator(LogicalKeyboardKey.keyN, shift: true): _playNext,
+    const SingleActivator(LogicalKeyboardKey.keyP, shift: true): _playPrev,
     const SingleActivator(LogicalKeyboardKey.escape): _minimize,
     const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): () => _chapter(-1),
     const SingleActivator(LogicalKeyboardKey.arrowRight, control: true): () => _chapter(1),
+    const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): () => _chapter(-1),
+    const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): () => _chapter(1),
     for (var n = 0; n <= 9; n++)
       SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit0.keyId + n)): () => _p.seek(Duration(milliseconds: (_len * n / 10 * 1000).round())),
   };
+
+  /// The volume M brings back.
+  double _unmuted = 100;
+  void _toggleMute() {
+    final v = _p.state.volume;
+    if (v > 0) _unmuted = v;
+    _p.setVolume(v > 0 ? 0 : _unmuted);
+  }
+
+  /// One frame back or forward, while paused (as in the desktop app).
+  void _frame(int dir) {
+    if (_playing) return;
+    if (_p.platform case final mk.NativePlayer native) native.command([dir > 0 ? 'frame-step' : 'frame-back-step']).catchError((Object _) {});
+  }
 
   void _stepRate(int dir) {
     final i = _rates.indexWhere((r) => r >= _rate - 0.01);

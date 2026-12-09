@@ -246,6 +246,29 @@ const activateKeys = <ShortcutActivator, Intent>{
   SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
 };
 
+/// Whether a text field has the keyboard.
+bool get typing {
+  final focus = FocusManager.instance.primaryFocus?.context;
+  return focus != null && (focus.widget is EditableText || focus.findAncestorWidgetOfExactType<EditableText>() != null);
+}
+
+/// [inner], except while a text field has the keyboard. A shortcut that takes
+/// a key also keeps it from the field, so Space, ?, Alt+arrows and the like
+/// over a text field (search, Fix the match, a playlist name) never typed.
+class NotTyping extends ShortcutActivator {
+  const NotTyping(this.inner);
+  final ShortcutActivator inner;
+
+  @override
+  Iterable<LogicalKeyboardKey>? get triggers => inner.triggers;
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) => !typing && inner.accepts(event, state);
+
+  @override
+  String debugDescribeKeys() => inner.debugDescribeKeys();
+}
+
 /// The ring around the control that has keyboard focus (shown only while
 /// moving by keyboard, never on a click).
 Widget focusRing(Widget child, {required bool on, double radius = 8}) => on

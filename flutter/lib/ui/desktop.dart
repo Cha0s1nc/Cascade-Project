@@ -205,8 +205,13 @@ class _DesktopShellState extends State<DesktopShell> {
     bindings: {
       cmd(LogicalKeyboardKey.keyK): _search.requestFocus,
       cmd(LogicalKeyboardKey.keyF): _search.requestFocus,
-      const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _back,
-      const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): _nav.forward,
+      const NotTyping(SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true)): _back,
+      const NotTyping(SingleActivator(LogicalKeyboardKey.arrowRight, alt: true)): _nav.forward,
+      // The Mac's own back and forward, as in Electron and Safari.
+      if (Platform.isMacOS) ...{
+        const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true): _back,
+        const SingleActivator(LogicalKeyboardKey.bracketRight, meta: true): _nav.forward,
+      },
       const SingleActivator(LogicalKeyboardKey.escape): _np.close,
       ...playbackShortcuts(PlayerScope.read(context)),
     },
@@ -1280,12 +1285,14 @@ class VolumeControl extends StatelessWidget {
 /// Space plays and pauses, Ctrl+Left/Right skip, Ctrl+Up/Down change the
 /// volume, as on the desktop (Command on the Mac, as in Apple Music). Space is
 /// left to text fields.
+/// Not while typing: Space is a space there, and Cmd or Ctrl+arrows move
+/// the cursor.
 Map<ShortcutActivator, VoidCallback> playbackShortcuts(Player p) => {
-  const SingleActivator(LogicalKeyboardKey.space): p.toggle,
-  cmd(LogicalKeyboardKey.arrowRight): p.next,
-  cmd(LogicalKeyboardKey.arrowLeft): p.prev,
-  cmd(LogicalKeyboardKey.arrowUp): () => p.setVolume(min(1, p.volume + 0.05)),
-  cmd(LogicalKeyboardKey.arrowDown): () => p.setVolume(max(0, p.volume - 0.05)),
+  const NotTyping(SingleActivator(LogicalKeyboardKey.space)): p.toggle,
+  NotTyping(cmd(LogicalKeyboardKey.arrowRight)): p.next,
+  NotTyping(cmd(LogicalKeyboardKey.arrowLeft)): p.prev,
+  NotTyping(cmd(LogicalKeyboardKey.arrowUp)): () => p.setVolume(min(1, p.volume + 0.05)),
+  NotTyping(cmd(LogicalKeyboardKey.arrowDown)): () => p.setVolume(max(0, p.volume - 0.05)),
 };
 
 /// [key] with Ctrl, or with Command on the Mac.

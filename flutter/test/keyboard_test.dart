@@ -42,4 +42,36 @@ void main() {
     expect(on, isTrue, reason: 'the toggle flips from the keyboard');
     handle.dispose();
   });
+
+  testWidgets("the window's Space leaves a text field alone", (tester) async {
+    var toggled = 0;
+    final field = FocusNode(), other = FocusNode();
+    addTearDown(field.dispose);
+    addTearDown(other.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: CallbackShortcuts(
+            bindings: {const NotTyping(SingleActivator(LogicalKeyboardKey.space)): () => toggled++},
+            child: Column(
+              children: [
+                TextField(focusNode: field),
+                Focus(focusNode: other, child: const Text('elsewhere')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    field.requestFocus();
+    await tester.pump();
+    // Not taken: a key the app handles never reaches the field as text.
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.space), isFalse);
+    expect(toggled, 0);
+
+    other.requestFocus();
+    await tester.pump();
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.space), isTrue);
+    expect(toggled, 1, reason: 'still play and pause everywhere else');
+  });
 }

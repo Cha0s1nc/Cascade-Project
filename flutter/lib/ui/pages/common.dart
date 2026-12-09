@@ -743,19 +743,41 @@ Widget moreButton(BuildContext context, bool shown, void Function(Offset at) ope
 /// Every keyboard shortcut, from ? anywhere (or Settings > About).
 Future<void> showShortcuts(BuildContext context) {
   final mod = Platform.isMacOS ? 'Cmd' : 'Ctrl';
+  final back = Platform.isMacOS ? 'Cmd + [, Cmd + ]' : 'Alt + Left, Alt + Right';
+  final chapter = Platform.isMacOS ? 'Option' : 'Ctrl';
   const groups = <(String, List<(String, String)>)>[
     ('Playback', [('Space', 'Play or pause'), ('MOD + Right, MOD + Left', 'Next or previous song'), ('MOD + Up, MOD + Down', 'Volume up or down')]),
     (
       'Getting around',
       [
         ('MOD + K, MOD + F', 'Search'),
-        ('Alt + Left, Alt + Right', 'Back or forward'),
+        ('BACK', 'Back or forward'),
         ('Esc', 'Close Now Playing, or clear the search'),
         ('Tab, Shift + Tab', 'Move between controls'),
         ('Enter, Space', 'Press the focused control'),
       ],
     ),
     ('Songs and the queue', [('Menu key, Shift + F10', 'A song\'s menu'), ('Alt + Up, Alt + Down', 'Move a queued song'), ('Delete', 'Remove a queued song')]),
+    (
+      'Videos',
+      [
+        ('Space, K', 'Play or pause'),
+        ('J, L', 'Back or forward 10 seconds'),
+        ('Left, Right', 'Back or forward 5 seconds'),
+        ('Up, Down', 'Volume up or down'),
+        ('M', 'Mute'),
+        ('F', 'Fullscreen'),
+        ('C', 'Subtitles on or off'),
+        ('0 to 9', 'Jump to 0% to 90%'),
+        ('Home, End', 'Start or end'),
+        ('Comma, Period', 'Previous or next frame (while paused)'),
+        ('<, >', 'Slower or faster'),
+        ('Shift + P, Shift + N', 'Previous or next episode'),
+        ('S', 'Skip the intro or credits, when offered'),
+        ('CHAPTER + Left, CHAPTER + Right', 'Previous or next chapter'),
+        ('Esc', 'Back to the corner'),
+      ],
+    ),
     ('The window', [('MOD + Plus, MOD + Minus', 'Interface size'), ('MOD + 0', 'Interface size back to 100%'), ('?', 'This list')]),
   ];
   Widget key(String k) => Container(
@@ -792,7 +814,9 @@ Future<void> showShortcuts(BuildContext context) {
                         Expanded(
                           child: Text(what, style: ts(13, c: K.text2)),
                         ),
-                        Wrap(children: [for (final k in keys.replaceAll('MOD', mod).split(', ')) key(k)]),
+                        Wrap(
+                          children: [for (final k in keys.replaceAll('BACK', back).replaceAll('CHAPTER', chapter).replaceAll('MOD', mod).split(', ')) key(k)],
+                        ),
                       ],
                     ),
                   ),

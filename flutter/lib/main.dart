@@ -403,11 +403,8 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
             // ? lists the shortcuts, unless it is being typed into a field. By
             // the character, not Shift and /: Linux sends the key as ?, and
             // other keyboard layouts put it elsewhere.
-            const CharacterActivator('?'): () {
-              final focus = FocusManager.instance.primaryFocus?.context;
-              final typing = focus != null && (focus.widget is EditableText || focus.findAncestorWidgetOfExactType<EditableText>() != null);
-              final nav = _navigator.currentContext;
-              if (!typing && nav != null) showShortcuts(nav);
+            const NotTyping(CharacterActivator('?')): () {
+              if (_navigator.currentContext case final nav?) showShortcuts(nav);
             },
           },
           child: RoundedWindow(
