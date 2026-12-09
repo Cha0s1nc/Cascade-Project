@@ -140,6 +140,7 @@ class _VideoScreenState extends State<VideoScreen> {
     seek: (sec) => _p.seek(Duration(milliseconds: (sec * 1000).round())),
     next: _playNext,
     prev: _playPrev,
+    setVolume: (v) => _p.setVolume((v * 100).clamp(0, 100)),
   );
 
   void _publish() {
@@ -188,7 +189,13 @@ class _VideoScreenState extends State<VideoScreen> {
         if (done) _ended();
       }),
       _p.stream.tracks.listen((_) => mounted ? setState(() {}) : null),
-      _p.stream.volume.listen((v) => mounted ? setState(() => _volume = v) : null),
+      _p.stream.volume.listen((v) {
+        if (!mounted) return;
+        setState(() => _volume = v);
+        _session
+          ..volume = v / 100
+          ..changed();
+      }),
       _p.stream.rate.listen((r) => mounted ? setState(() => _rate = r) : null),
       _p.stream.error.listen((e) => log('video error: $e')),
       _p.stream.log.listen((l) => log('video mpv ${l.level} ${l.prefix}: ${l.text.trim()}')),

@@ -19,13 +19,17 @@ import 'package:cascade/ui/widgets.dart' show localArt;
 /// seek (AirPods taken out, headphones unplugged, media keys) go to it. The
 /// music gets them back when it closes. The video player keeps it current.
 class VideoSession extends ChangeNotifier {
-  VideoSession({required this.play, required this.pause, required this.seek, required this.next, required this.prev});
+  VideoSession({required this.play, required this.pause, required this.seek, required this.next, required this.prev, required this.setVolume});
   final Future<void> Function() play, pause;
   final Future<void> Function(double sec) seek;
   final void Function() next, prev;
+
+  /// The video's own volume, 0 to 1 (linear, as its slider): the Touch Bar's
+  /// while a video is open.
+  final void Function(double volume) setVolume;
   String id = '', title = '', subtitle = '', album = '';
   String? image;
-  double length = 0, position = 0;
+  double length = 0, position = 0, volume = 1;
   bool playing = false;
   void changed() => notifyListeners();
 }

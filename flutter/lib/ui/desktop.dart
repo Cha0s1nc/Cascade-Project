@@ -13,6 +13,7 @@ import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
+import 'package:cascade/platform/media_controls.dart' show VideoSession, videoSession;
 import 'package:cascade/platform/touch_bar.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/now_playing.dart';
@@ -119,10 +120,22 @@ class _DesktopShellState extends State<DesktopShell> {
       lyrics: () => _np.setPanel(_np.panel == NpPanel.lyrics ? NpPanel.queue : NpPanel.lyrics),
       like: p.toggleLike,
       seek: p.seek,
-      volume: p.setVolume,
+      // The open video's own volume, else the music's.
+      volume: (v) => videoSession.value != null ? videoSession.value!.setVolume(v) : p.setVolume(v),
     ));
     _touchBarWatch = Listenable.merge([p, p.settings, _np, _nav]);
-    if (_touchBar != null) _touchBarWatch!.addListener(_touchBar!.update);
+    if (_touchBar != null) {
+      _touchBarWatch!.addListener(_touchBar!.update);
+      videoSession.addListener(_videoChanged);
+    }
+  }
+
+  // The open video's session, followed so its volume shows as it changes.
+  VideoSession? _video;
+  void _videoChanged() {
+    _video?.removeListener(_touchBar!.update);
+    _video = videoSession.value?..addListener(_touchBar!.update);
+    _touchBar!.update();
   }
 
   Map<String, Object?> _touchBarState() {
@@ -136,7 +149,7 @@ class _DesktopShellState extends State<DesktopShell> {
       position: p.position,
       length: p.length,
       liked: p.isLiked,
-      volume: p.volume,
+      volume: videoSession.value?.volume ?? p.volume,
       nowPlaying: _np.open,
       lyrics: _np.open && _np.panel == NpPanel.lyrics,
       canBack: _nav.canBack,
@@ -168,6 +181,8 @@ class _DesktopShellState extends State<DesktopShell> {
   void dispose() {
     if (_touchBar case final bar?) {
       _touchBarWatch!.removeListener(bar.update);
+      videoSession.removeListener(_videoChanged);
+      _video?.removeListener(bar.update);
       bar.dispose();
     }
     _nav.dispose();

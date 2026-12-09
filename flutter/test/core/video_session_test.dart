@@ -16,7 +16,7 @@ void main() {
     expect(song, isNotNull, reason: 'the song, with no video open');
 
     Future<void> none() async {}
-    final film = VideoSession(play: none, pause: none, seek: (_) => none(), next: () {}, prev: () {})
+    final film = VideoSession(play: none, pause: none, seek: (_) => none(), next: () {}, prev: () {}, setVolume: (_) {})
       ..id = 'v1'
       ..title = 'Pilot'
       ..playing = true;
