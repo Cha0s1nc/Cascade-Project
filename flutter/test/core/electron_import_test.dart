@@ -97,4 +97,11 @@ void main() {
     expect(File('${classic.path}/local/user.json').readAsStringSync(), 'mine', reason: 'switching back takes the newer copy');
     await copyLocalUserData(Directory('${tmp.path}/none'), mine);
   });
+  test('setup done in the desktop app means no wizard here (T104)', () {
+    expect(electronSettings({'wizardSeenRevision': 5, 'firstRunWizardSeen': true})[firstRunSeenKey], firstRunRevision);
+    expect(electronSettings({'firstRunWizardSeen': true})[firstRunSeenKey], firstRunRevision, reason: 'from before revisions');
+    expect(electronSettings({'wizardSeenRevision': '3'})[firstRunSeenKey], firstRunRevision);
+    expect(electronSettings({'wizardSeenRevision': 0}).containsKey(firstRunSeenKey), isFalse, reason: 'revision 0 is a fresh install');
+    expect(electronSettings({}).containsKey(firstRunSeenKey), isFalse);
+  });
 }

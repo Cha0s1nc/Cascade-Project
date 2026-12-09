@@ -9,6 +9,18 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// The setup wizard's revision here, and the key that keeps the one last seen
+/// (ui/first_run.dart). Each app counts its own (the desktop's is at 5).
+const firstRunRevision = 1;
+const firstRunSeenKey = 'flutterWizardSeen';
+
+/// Whether the desktop app's config says its setup wizard was done, either
+/// way it has stored that (renderer.js _wizardSeenRevision).
+bool electronWizardSeen(Map config) {
+  final n = num.tryParse('${config['wizardSeenRevision']}');
+  return (n != null && n > 0) || config['firstRunWizardSeen'] == true || config['firstRunWizardSeen'] == 'true';
+}
+
 const _bools = ['crossfadeEnabled', 'normalizationEnabled', 'eqEnabled', 'shuffle', 'autoMixEnabled', 'radioEnabled', 'discordRpcEnabled', 'autoSkipSegments', 'localSingleLibraryMode', 'lyricsTranslationEnabled', 'lyricsTranslateOn', 'appleTranslationEnabled'];
 const _ints = ['crossfadeSeconds', 'maxStreamingBitrate'];
 const _doubles = ['volume'];
@@ -62,6 +74,8 @@ Map<String, Object> electronSettings(Map config) {
       out[k] = jsonEncode(v);
     }
   }
+  // Its setup was done there and the settings came with it: no wizard here.
+  if (electronWizardSeen(config)) out[firstRunSeenKey] = firstRunRevision;
   return out;
 }
 
@@ -84,6 +98,12 @@ Map<String, Object?> electronExport(SharedPreferences p, Map config, {String? sp
     if (v != null && (config.containsKey(k) || _always.contains(k))) out[k] = config[k] is String ? jsonEncode(v) : v;
   }
   if (lyricRevision != null && p.getString('lyricStyle') != null) out['lyricStyleDefaultsSeen'] = lyricRevision;
+  // Setup done here counts as done there: the desktop then shows only steps
+  // newer than its first revision, as an update, never the welcome. A
+  // revision it already keeps is left alone.
+  if ((p.getInt(firstRunSeenKey) ?? 0) > 0 && !config.containsKey('wizardSeenRevision') && !config.containsKey('firstRunWizardSeen')) {
+    out['firstRunWizardSeen'] = true;
+  }
   if (spicyKey != null && spicyKey.trim().isNotEmpty && !(config['spicyLyricsKey'] is String && (config['spicyLyricsKey'] as String).trim().isNotEmpty)) {
     out['spicyLyricsKey'] = spicyKey.trim();
   }

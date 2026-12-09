@@ -70,4 +70,16 @@ void main() {
     expect(electronExport(p, {}).containsKey('spicyLyricsKey'), isFalse);
     expect(electronExport(p, {}, lyricRevision: 3).containsKey('lyricStyleDefaultsSeen'), isFalse, reason: 'no look set here: the desktop keeps its own');
   });
+  test('setup done here tells the desktop app it was done, only when it has no word of its own (T104)', () async {
+    SharedPreferences.setMockInitialValues({firstRunSeenKey: firstRunRevision});
+    final p = await SharedPreferences.getInstance();
+    expect(electronExport(p, {})['firstRunWizardSeen'], true);
+    final kept = electronExport(p, {'wizardSeenRevision': 5});
+    expect(kept['wizardSeenRevision'], 5);
+    expect(kept.containsKey('firstRunWizardSeen'), isFalse);
+    expect(electronExport(p, {'firstRunWizardSeen': false})['firstRunWizardSeen'], false, reason: 'its own answer stands');
+
+    SharedPreferences.setMockInitialValues({});
+    expect(electronExport(await SharedPreferences.getInstance(), {}).containsKey('firstRunWizardSeen'), isFalse, reason: 'not seen here either');
+  });
 }
