@@ -22,6 +22,7 @@ import 'package:cascade/core/log.dart';
 import 'package:cascade/core/media_segments.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/platform/media_controls.dart' show VideoSession, videoSession;
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/title_bar.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -131,6 +132,34 @@ class _VideoScreenState extends State<VideoScreen> {
   final _skipped = <String>{};
   Timer? _hide, _progress;
 
+  /// This video in the system's Now Playing (platform/media_controls.dart).
+  late final _session = VideoSession(
+    play: () => _p.play(),
+    pause: () => _p.pause(),
+    seek: (sec) => _p.seek(Duration(milliseconds: (sec * 1000).round())),
+    next: _playNext,
+    prev: _playPrev,
+  );
+
+  void _publish() {
+    final it = _item.isEmpty ? widget.item : _item;
+    final series = it['SeriesName'] as String?;
+    final year = it['ProductionYear'];
+    _session
+      ..id = it['Id'] as String? ?? ''
+      ..title = it['Name'] as String? ?? ''
+      ..subtitle = series != null ? '$series · S${it['ParentIndexNumber'] ?? '?'} E${it['IndexNumber'] ?? '?'}' : (year != null ? '$year' : '')
+      ..album = series ?? ''
+      // The episode's own still, else its show's poster.
+      ..image =
+          widget.library.jf?.image(it['Id'] as String?, (it['ImageTags'] as Map?)?['Primary'] as String?, width: 600) ??
+          widget.library.jf?.image(it['SeriesId'] as String?, it['SeriesPrimaryImageTag'] as String?, width: 600)
+      ..length = _len
+      ..position = _pos
+      ..playing = _playing
+      ..changed();
+  }
+
   Jellyfin get _jf => widget.library.jf!;
   String get _id => _item['Id'] as String? ?? widget.item['Id'] as String;
 
@@ -139,13 +168,19 @@ class _VideoScreenState extends State<VideoScreen> {
     super.initState();
     _subs.addAll([
       _p.stream.position.listen((d) {
+        final second = _pos.floor();
         _pos = d.inMilliseconds / 1000;
+        if (_pos.floor() != second) _publish();
         _segmentCheck();
         if (mounted) setState(() {});
       }),
-      _p.stream.duration.listen((d) => setState(() => _len = d.inMilliseconds / 1000)),
+      _p.stream.duration.listen((d) {
+        setState(() => _len = d.inMilliseconds / 1000);
+        _publish();
+      }),
       _p.stream.playing.listen((v) {
         setState(() => _playing = v);
+        _publish();
         _report('progress');
       }),
       _p.stream.completed.listen((done) {
@@ -160,6 +195,8 @@ class _VideoScreenState extends State<VideoScreen> {
     ]);
     widget.settings.addListener(_applyEq);
     _applyEq();
+    _publish();
+    videoSession.value = _session;
     _start(widget.item);
     _wake();
     _before = FocusManager.instance.primaryFocus;
@@ -199,6 +236,7 @@ class _VideoScreenState extends State<VideoScreen> {
       _next = _prev = null;
       _started = false;
     });
+    _publish();
     // Local mode plays the file itself, its subtitle files beside it added to
     // what mpv finds inside (core/local_library.dart).
     final file = widget.library.local?.fileOf(id);
@@ -369,6 +407,9 @@ class _VideoScreenState extends State<VideoScreen> {
     for (final s in _subs) {
       s.cancel();
     }
+    // The music's again, unless another video already took over.
+    if (videoSession.value == _session) videoSession.value = null;
+    _session.dispose();
     _p.dispose();
     if (_full && inlineTitleBar) windowManager.setFullScreen(false);
     if (_full && Platform.isAndroid) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

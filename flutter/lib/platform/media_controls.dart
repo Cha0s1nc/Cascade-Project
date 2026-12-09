@@ -2,22 +2,93 @@
 // and the keyboard's media keys (SMTC), Linux's media widgets and keys
 // (MPRIS), and Android's notification, lock screen and headset buttons (a
 // media session in a foreground service, so playback keeps going in the
-// background).
+// background). A video open on the screen holds them in the music's place.
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:smtc_windows/smtc_windows.dart';
 
-import 'package:cascade/core/data.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/widgets.dart' show localArt;
 
+/// A video holding the system's media controls while it is open, as in
+/// Electron, whose one player plays both: it shows in Now Playing, Control
+/// Center, the Windows overlay and MPRIS, and the system's own play, pause and
+/// seek (AirPods taken out, headphones unplugged, media keys) go to it. The
+/// music gets them back when it closes. The video player keeps it current.
+class VideoSession extends ChangeNotifier {
+  VideoSession({required this.play, required this.pause, required this.seek, required this.next, required this.prev});
+  final Future<void> Function() play, pause;
+  final Future<void> Function(double sec) seek;
+  final void Function() next, prev;
+  String id = '', title = '', subtitle = '', album = '';
+  String? image;
+  double length = 0, position = 0;
+  bool playing = false;
+  void changed() => notifyListeners();
+}
+
+/// The open video's session, or null for the music's.
+final videoSession = ValueNotifier<VideoSession?>(null);
+
+@visibleForTesting
+typedef NowShown = ({String id, String title, String artist, String album, String? albumArtist, String? image, double length, double position, bool playing});
+
+/// What the system's controls show: the open video, else the song.
+@visibleForTesting
+NowShown? nowShown(Player p) {
+  if (videoSession.value case final v?) {
+    return (
+      id: v.id,
+      title: v.title,
+      artist: v.subtitle,
+      album: v.album,
+      albumArtist: null,
+      image: v.image,
+      length: v.length,
+      position: v.position,
+      playing: v.playing,
+    );
+  }
+  final s = p.song;
+  if (s == null) return null;
+  return (
+    id: s.id,
+    title: s.title,
+    artist: s.artist,
+    album: s.album,
+    albumArtist: s.searchArtist,
+    image: s.image,
+    length: p.length,
+    position: p.position,
+    playing: p.playing,
+  );
+}
+
+/// Calls [f] on any change to what the controls show: the player, a video
+/// opening or closing, or the open video.
+@visibleForTesting
+void followControls(Player p, VoidCallback f) {
+  p.addListener(f);
+  VideoSession? on;
+  videoSession.addListener(() {
+    on?.removeListener(f);
+    on = videoSession.value?..addListener(f);
+    f();
+  });
+}
+
+Future<void> _play(Player p) => videoSession.value?.play() ?? p.setPlaying(true);
+Future<void> _pause(Player p) => videoSession.value?.pause() ?? p.setPlaying(false);
+Future<void> _next(Player p) async => videoSession.value != null ? videoSession.value!.next() : await p.next();
+Future<void> _prev(Player p) async => videoSession.value != null ? videoSession.value!.prev() : await p.prev();
+
 /// The cover for audio_service (Linux, macOS, Android): the file on disk when
 /// there is one (Local mode, a download), since it cannot read a local://
 /// address or reach a server that is not there.
-Uri? _art(Song s) {
-  final image = s.image;
+Uri? _art(String? image) {
   if (image == null) return null;
   final file = localArt?.call(image);
   return file != null ? Uri.file(file) : Uri.parse(image);
@@ -26,7 +97,7 @@ Uri? _art(Song s) {
 /// Windows' overlay takes a web address only (smtc_windows hands it to
 /// RandomAccessStreamReference.CreateFromUri, which loads no file:// one), so
 /// a song in Local mode shows there without its cover.
-String? _webArt(Song s) => s.image != null && s.image!.startsWith('http') ? s.image : null;
+String? _webArt(String? image) => image != null && image.startsWith('http') ? image : null;
 
 Future<void> attachMediaControls(Player p) async {
   try {
@@ -56,21 +127,21 @@ Future<void> _windows(Player p) async {
     log('SMTC button $b');
     switch (b) {
       case PressedButton.play:
-        p.setPlaying(true);
+        _play(p);
       case PressedButton.pause:
-        p.setPlaying(false);
+        _pause(p);
       case PressedButton.next:
-        p.next();
+        _next(p);
       case PressedButton.previous:
-        p.prev();
+        _prev(p);
       default:
     }
   });
   String? shown;
   bool? wasPlaying;
   var second = -1;
-  p.addListener(() {
-    final s = p.song;
+  followControls(p, () {
+    final s = nowShown(p);
     if (s == null) {
       if (shown != null) check(smtc.disableSmtc(), 'disable');
       shown = null;
@@ -80,17 +151,17 @@ Future<void> _windows(Player p) async {
       if (shown == null) check(smtc.enableSmtc(), 'enable');
       shown = s.id;
       check(
-        smtc.updateMetadata(MusicMetadata(title: s.title, artist: s.artist, album: s.album, albumArtist: s.searchArtist, thumbnail: _webArt(s))),
+        smtc.updateMetadata(MusicMetadata(title: s.title, artist: s.artist, album: s.album, albumArtist: s.albumArtist, thumbnail: _webArt(s.image))),
         'metadata',
       );
     }
-    if (wasPlaying != p.playing) {
-      wasPlaying = p.playing;
-      check(smtc.setPlaybackStatus(p.playing ? PlaybackStatus.playing : PlaybackStatus.paused), 'status');
+    if (wasPlaying != s.playing) {
+      wasPlaying = s.playing;
+      check(smtc.setPlaybackStatus(s.playing ? PlaybackStatus.playing : PlaybackStatus.paused), 'status');
     }
-    if (second != p.position.floor()) {
-      second = p.position.floor();
-      final end = (p.length * 1000).round();
+    if (second != s.position.floor()) {
+      second = s.position.floor();
+      final end = (s.length * 1000).round();
       check(smtc.updateTimeline(PlaybackTimeline(startTimeMs: 0, endTimeMs: end, positionMs: second * 1000, minSeekTimeMs: 0, maxSeekTimeMs: end)), 'timeline');
     }
   });
@@ -105,7 +176,7 @@ const _androidConfig = AudioServiceConfig(
 
 class _ServiceHandler extends BaseAudioHandler with SeekHandler {
   _ServiceHandler(this.p) {
-    p.addListener(_sync);
+    followControls(p, _sync);
   }
 
   final Player p;
@@ -114,25 +185,25 @@ class _ServiceHandler extends BaseAudioHandler with SeekHandler {
   double _expected = 0;
 
   @override
-  Future<void> play() => p.setPlaying(true);
+  Future<void> play() => _play(p);
   @override
-  Future<void> pause() => p.setPlaying(false);
+  Future<void> pause() => _pause(p);
   @override
-  Future<void> stop() => p.setPlaying(false);
+  Future<void> stop() => _pause(p);
   @override
-  Future<void> skipToNext() => p.next();
+  Future<void> skipToNext() => _next(p);
   @override
-  Future<void> skipToPrevious() => p.prev();
+  Future<void> skipToPrevious() => _prev(p);
   @override
-  Future<void> seek(Duration position) => p.seek(position.inMilliseconds / 1000);
+  Future<void> seek(Duration position) => videoSession.value?.seek(position.inMilliseconds / 1000) ?? p.seek(position.inMilliseconds / 1000);
 
   // Android runs the notification's clock itself from the last state, so only
   // send a new state on a change of song, play/pause, or a jump.
   void _sync() {
-    final s = p.song;
+    final s = nowShown(p);
     if (s == null) return;
-    final jumped = (p.position - _expected).abs() > 2;
-    _expected = p.position + 1;
+    final jumped = (s.position - _expected).abs() > 2;
+    _expected = s.position + 1;
     if (_shown != s.id) {
       _shown = s.id;
       mediaItem.add(
@@ -141,23 +212,23 @@ class _ServiceHandler extends BaseAudioHandler with SeekHandler {
           title: s.title,
           artist: s.artist,
           album: s.album,
-          duration: Duration(milliseconds: (p.length * 1000).round()),
-          artUri: _art(s),
+          duration: Duration(milliseconds: (s.length * 1000).round()),
+          artUri: _art(s.image),
           artHeaders: p.jf?.headers,
         ),
       );
-    } else if (_wasPlaying == p.playing && !jumped) {
+    } else if (_wasPlaying == s.playing && !jumped) {
       return;
     }
-    _wasPlaying = p.playing;
+    _wasPlaying = s.playing;
     playbackState.add(
       PlaybackState(
-        controls: [MediaControl.skipToPrevious, p.playing ? MediaControl.pause : MediaControl.play, MediaControl.skipToNext],
+        controls: [MediaControl.skipToPrevious, s.playing ? MediaControl.pause : MediaControl.play, MediaControl.skipToNext],
         systemActions: const {MediaAction.seek},
         androidCompactActionIndices: const [0, 1, 2],
         processingState: AudioProcessingState.ready,
-        playing: p.playing,
-        updatePosition: Duration(milliseconds: (p.position * 1000).round()),
+        playing: s.playing,
+        updatePosition: Duration(milliseconds: (s.position * 1000).round()),
       ),
     );
   }

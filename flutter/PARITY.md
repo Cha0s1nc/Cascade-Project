@@ -33,6 +33,7 @@ One line per feature in `docs/flutter-plan.md`. Status: built / partial / not bu
 - Windows media controls and keys: built - seen on W
 - Linux MPRIS: built - registers on L's session bus; not yet driven from the desktop's media widget
 - Android notification, lock screen, background: built - seen on A
+- Videos in the system's media controls: built (2026-12-08, T103) - an open video holds Now Playing, Control Center, the Windows overlay and MPRIS in the music's place (title, episode line, still or show poster, position; play, pause, seek, next and previous episode), as Electron's one player does, and the music gets them back when it closes. Not yet seen on any platform, nor AirPods pausing a film
 - Shared ownership with cast and Waterfall: built (2026-12-05) - the cast socket asks core/ownership.dart before every command: in a Waterfall room, host or guest, play, pause, seek, queue and volume from a cast controller are refused whole and logged, dashboard messages still show; tested in core/remote_control_test.dart, not yet seen with a real room and a cast at once
 
 ## Phase 2: library and browsing
