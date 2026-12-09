@@ -39,6 +39,8 @@ Written against dev at 3195636. Line numbers are for that commit. Task IDs are l
 
 ## 3. Cover previews for TV series
 
+Confirmed 2026-12-08: episode thumbnails on the series page.
+
 **Now.** Series posters already exist: grid and search use `posterCard` (`flutter/lib/ui/pages/browse.dart:270`) with the Primary image built by `poster()` (line 386), and the series page header shows the cover (`DetailHeader` image, line ~508). So "cover previews for TV series" is ambiguous and I cannot tell what is missing from the code. Two readings:
 - (a) Episodes have no thumbnails. True: the series page's episode rows (`browse.dart:524-562`) show only the number, title and overview. Electron shows a thumbnail per episode (`desktop/renderer.js:5622`, `artUrl(ep.Id, ep.ImageTags?.Primary)`). This is the likely meaning, and it is covered by item 5 (grid) and by adding the thumbnail to list rows.
 - (b) A series whose poster fails to load. `Jellyfin.image` (`flutter/lib/core/jellyfin.dart:240`) returns null when there is no Primary tag, so the card falls back to the gradient art. That is the same as Electron's placeholder. Nothing to fix unless the user names a specific series.
@@ -84,6 +86,8 @@ The same wiring means the Touch Bar's play, pause, prev and next buttons also dr
 `- [ ] T0XX [US?] Touch Bar: drive and show the video player's volume while a video is open; add a videoVolume notifier and setter in flutter/lib/ui/video_player.dart and use them in the Touch Bar volume action and state in flutter/lib/ui/desktop.dart (lines ~120 and ~144)`
 
 ## 7. Taking out AirPods does not pause videos
+
+Decided 2026-12-08: the video joins the system's Now Playing like the music does (as Electron already does), and the AirPods pause follows from that; T103 has the full scope.
 
 **Now.** Nothing in the Flutter code reacts to an output device change. mpv's CoreAudio output keeps playing on the new default device (the speakers). Electron has no handling either (no hits in `desktop/renderer.js` or `desktop/main.js`); its video is an HTML5 element in Chromium, which registers with the system media session and gets the pause command natively, so it is likely the pause comes from there. I could not confirm how macOS delivers the ear-detection pause.
 
