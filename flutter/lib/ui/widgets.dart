@@ -630,8 +630,24 @@ const _vEnd = Duration(milliseconds: 1500);
 /// The opening's share of a held crossfade: the slide over and the record out.
 const _vOpen = _vEnter * 0.7 + _vOut;
 
-/// The tuned record speed, for a song with no tempo.
-const vinylRpm = 33.0;
+/// A record's speed for a song with no tempo: 33⅓, as a real one (the
+/// demo's slider tuned it to the whole number 33).
+const vinylRpm = 100 / 3;
+
+/// The record's speed at [bpm]: one turn a bar (BPM / 4), doubled or halved
+/// into 25 to 45 rpm so a tempo found at half or double speed turns the same.
+/// A bar between 45 and 50 a minute fits neither way and stays at 45.
+double rpmForTempo(double? bpm) {
+  if (bpm == null || bpm <= 0) return vinylRpm;
+  var r = bpm / 4;
+  while (r < 25) {
+    r *= 2;
+  }
+  while (r >= 50) {
+    r /= 2;
+  }
+  return min(r, 45);
+}
 
 /// One cover's place in a vinyl change: x and record (how far it is out of
 /// the sleeve) are of the cover's size; spin is of the record's speed.
@@ -699,19 +715,37 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
   bool _vinyl = false;
   Player? _player;
 
+  // Each record's speed (rpm, by song): where it is heading, from the song's
+  // tempo, and where it is, easing there rather than jumping when a tempo
+  // arrives after the record has started.
+  final _rpmWant = <String, double>{};
+  final _rpmNow = <String, double>{};
+
   static String _key(Song s) => s.id.isNotEmpty ? s.id : s.title;
 
-  /// The record's speed in turns a minute.
-  double _rpm(Song s) => vinylRpm;
+  /// Asks for the song's tempo once, only while Vinyl is on.
+  void _askTempo(Song s) {
+    final k = _key(s);
+    if (_rpmWant.containsKey(k)) return;
+    if (_rpmWant.length > 200) {
+      _rpmWant.clear();
+      _rpmNow.clear();
+      _angle.clear();
+    }
+    _rpmWant[k] = vinylRpm;
+    context.getInheritedWidgetOfExactType<LibraryScope>()?.notifier?.tempoOf(s.id).then((bpm) => _rpmWant[k] = rpmForTempo(bpm));
+  }
 
   void _turn(Duration now) {
     final dt = (now - _lastTurn).inMicroseconds / 1e6;
     _lastTurn = now;
     if (dt <= 0 || dt > 0.1) return; // a stall jumps nothing
+    final ease = 1 - exp(-dt / 0.8);
     for (final MapEntry(:key, :value) in _spin.entries) {
       if (value <= 0) continue;
-      final s = key == _key(widget.song) ? widget.song : _from;
-      _angle[key] = ((_angle[key] ?? 0) + dt * (s == null ? vinylRpm : _rpm(s)) / 60 * 2 * pi * value) % (2 * pi);
+      final want = _rpmWant[key] ?? vinylRpm;
+      final rpm = _rpmNow[key] = (_rpmNow[key] ?? want) + (want - (_rpmNow[key] ?? want)) * ease;
+      _angle[key] = ((_angle[key] ?? 0) + dt * rpm / 60 * 2 * pi * value) % (2 * pi);
     }
     _tick.value++;
   }
@@ -918,6 +952,9 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
     }
     _spin.clear();
     if (vinyl) {
+      for (final s in [widget.song, ?from, ...behind.take(1)]) {
+        _askTempo(s);
+      }
       // The next song waits in the first behind slot, darkened, record in.
       final sc = slotScale(0), dim0 = soft ? 0.4 : 0.55;
       final start = (x: slotLeft(0) / size - (1 - sc) / 2, scale: sc, dim: dim0, opacity: settings.showArtStack ? 1.0 : 0.0);

@@ -125,6 +125,24 @@ class Library extends ChangeNotifier {
   /// 'syllable' capability): for Settings > Integrations.
   bool cascadeServer = false, spicy = false;
 
+  /// Cascade Server finds song tempos (GET /CascadeServer/Tempo/{id}).
+  bool tempoCap = false;
+  final _tempo = <String, Future<double?>>{};
+
+  /// A song's tempo for the vinyl record: Cascade Server's, or in Local mode
+  /// the file's tag. Null when neither has one. Asked once a song;
+  /// ponytail: a failed request stays null until the app restarts.
+  Future<double?> tempoOf(String id) {
+    if (_tempo.length > 500) _tempo.clear();
+    return _tempo[id] ??= () async {
+      if (local case final l?) return l.bpmFor(id);
+      final j = jf;
+      if (j == null || !tempoCap) return null;
+      final r = await j.get('/CascadeServer/Tempo/$id').then((r) => r, onError: (_) => null);
+      return r is Map ? (r['bpm'] as num?)?.toDouble() : null;
+    }();
+  }
+
   /// Cascade Server can hold a look for everyone (its `server-style`), and
   /// the plugin's last answer for it: null when there is none or it is off.
   /// core/server_style.dart reads it; main.dart hands it to the settings.
@@ -186,6 +204,7 @@ class Library extends ChangeNotifier {
     jf = null;
     notifyListeners();
   }
+
   bool get offline => isOffline(offlineState);
   Timer? _probe;
   int _probeAttempt = 0;
@@ -410,6 +429,7 @@ class Library extends ChangeNotifier {
     j.artLinks = caps.contains('art-links');
     lyricsEditor = caps.contains('lyrics-editor');
     serverStyleCap = caps.contains('server-style');
+    tempoCap = caps.contains('tempo');
     await loadServerStyle();
   }
 

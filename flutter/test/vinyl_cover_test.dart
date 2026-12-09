@@ -55,6 +55,21 @@ void main() {
     expect(v.record, closeTo(0.16, 1e-9));
   });
 
+  test('the record turns once a bar, folded into 25 to 45 rpm (T106)', () {
+    expect(rpmForTempo(null), closeTo(33.33, 0.01));
+    expect(rpmForTempo(0), closeTo(33.33, 0.01));
+    expect(rpmForTempo(120), 30);
+    expect(rpmForTempo(128), 32);
+    expect(rpmForTempo(174), 43.5);
+    expect(rpmForTempo(60), 30, reason: 'half of 120 turns the same');
+    expect(rpmForTempo(240), 30, reason: 'double of 120 too');
+    expect(rpmForTempo(200), 25);
+    expect(rpmForTempo(90), 45, reason: 'a 22.5 bar a minute doubles past 45 and stays at 45');
+    for (var bpm = 40.0; bpm <= 250; bpm += 0.5) {
+      expect(rpmForTempo(bpm), inInclusiveRange(25, 45));
+    }
+  });
+
   testWidgets('a held crossfade shows both records, then settles on one', (tester) async {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({'coverAnim': 'vinyl'});

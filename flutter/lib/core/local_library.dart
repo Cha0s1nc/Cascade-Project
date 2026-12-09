@@ -345,6 +345,17 @@ Uint8List? _embeddedPicture(String abs) {
   }
 }
 
+/// A song's tempo tag. ponytail: MP3's TBPM only, the one the tag reader
+/// parses; FLAC and MP4 tempos need it to read BPM and tmpo first.
+double? _taggedBpm(String abs) {
+  try {
+    final m = readAllMetadata(File(abs), getImage: false);
+    return m is Mp3Metadata ? double.tryParse(m.bpm?.trim() ?? '') : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// A song's own lyrics in its tags.
 String? _taggedLyrics(String abs) {
   try {
@@ -411,6 +422,7 @@ Future<_Walk> _walkIsolated(String path, String key, String realRoot) => Isolate
 Future<Map<String, Object?>?> _readTagsIsolated(String abs) => Isolate.run(() => readLocalTags(abs));
 Future<Uint8List?> _pictureIsolated(String abs) => Isolate.run(() => _embeddedPicture(abs));
 Future<String?> _lyricsIsolated(String abs) => Isolate.run(() => _taggedLyrics(abs));
+Future<double?> _bpmIsolated(String abs) => Isolate.run(() => _taggedBpm(abs));
 
 /// A picture at most [_artWidth] wide: PNG when it had to shrink, else as it was.
 Future<Uint8List> _shrink(Uint8List bytes) async {
@@ -850,6 +862,14 @@ class LocalLibrary extends ChangeNotifier {
       for (final s in cat.subs[id] ?? const <({int index, String rel})>[])
         if (_resolve(s.rel) case final p?) (path: p, title: about[s.index]?.title, language: about[s.index]?.language, forced: about[s.index]?.isForced == true),
     ];
+  }
+
+  /// A song's tempo from its tags, for the vinyl record.
+  Future<double?> bpmFor(String id) async {
+    final cat = catalog;
+    if (cat == null || !isSafeId(id) || cat.paths[id] == null) return null;
+    final abs = _resolve(cat.paths[id]!);
+    return abs == null ? null : _bpmIsolated(abs);
   }
 
   /// A song's own lyrics: the .lrc beside it, else the ones in its tags.
