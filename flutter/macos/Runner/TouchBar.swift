@@ -362,11 +362,13 @@ private final class MiddleView: NSView {
 
   /// The song is two cards in a clipped box: on a song change the new one
   /// slides in from the side the skip went to (from the right going forward)
-  /// and pushes the old one out the other side.
-  let songBox = NSView()
+  /// and pushes the old one out the other side. A swipe drags the card and
+  /// skips (left) or goes back (right), so that slide carries it on out.
+  let songBox = SwipeBox()
   private var song: NSButton
   private var spare: NSButton
   private var songId: String?
+  private var calm = false
   private static let placeholder = symbol("music.note", label: "")
 
   init(owner: CascadeTouchBar) {
@@ -387,6 +389,21 @@ private final class MiddleView: NSView {
     spare = card()
     super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 30))
     songBox.wantsLayer = true
+    songBox.onMove = { [weak self] dx in self?.drag(dx) }
+    songBox.onEnd = { [weak self, weak owner] dx in
+      guard let self else { return }
+      self.song.highlight(false)
+      guard let dx, abs(dx) >= SwipeBox.swipe else {
+        if let dx, abs(dx) < SwipeBox.tap { owner?.tapSong() }
+        return self.settle()
+      }
+      if dx < 0 { owner?.tapNext() } else { owner?.tapPrev() }
+      // No song change came (the end of the queue, or back restarting the song): put the card back.
+      let card = self.song
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+        if let self, card === self.song { self.settle() }
+      }
+    }
     songBox.layer?.masksToBounds = true
     songBox.addSubview(song)
     songBox.addSubview(spare)
@@ -414,7 +431,27 @@ private final class MiddleView: NSView {
     }
   }
 
+  /// The card follows the finger, fading as it goes.
+  private func drag(_ dx: CGFloat) {
+    song.highlight(abs(dx) < SwipeBox.tap)
+    song.frame = songBox.bounds.offsetBy(dx: dx, dy: 0)
+    song.alphaValue = 1 - min(0.6, abs(dx) / songBox.bounds.width)
+  }
+
+  private func settle() {
+    let card = song, box = songBox.bounds
+    guard card.frame != box || card.alphaValue != 1 else { return }
+    NSAnimationContext.runAnimationGroup { ctx in
+      ctx.duration = calm ? 0 : 0.25
+      ctx.timingFunction = ease
+      ctx.allowsImplicitAnimation = true
+      card.animator().frame = box
+      card.animator().alphaValue = 1
+    }
+  }
+
   func update(_ s: State, duration: Double) {
+    calm = s.calm
     let title = s.hasSong ? (s.artist.isEmpty ? s.title : "\(s.title) · \(s.artist)") : "Nothing playing"
     // Only a real skip slides, and only while the card is on show.
     if songId != nil, s.songId != songId, s.hasSong, !s.calm, !s.nowPlaying {
@@ -503,5 +540,52 @@ private final class MiddleView: NSView {
       // Faded out, so it must not take touches. A later switch may have brought it back.
       for (v, _, _) in steps where v.alphaValue == 0 { v.isHidden = true }
     })
+  }
+}
+
+/// The song's box takes every touch itself, so its cards are only for looks:
+/// it reports how far the finger has gone sideways, and on lifting, nil if
+/// the touch was cancelled.
+private final class SwipeBox: NSView {
+  static let tap: CGFloat = 8 // less travel than this is a tap
+  static let swipe: CGFloat = 40 // and at least this much is a skip; in between puts the card back
+  var onMove: ((CGFloat) -> Void)?
+  var onEnd: ((CGFloat?) -> Void)?
+  private var startX: CGFloat?
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    allowedTouchTypes = .direct
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+  private func travel(_ event: NSEvent, _ phase: NSTouch.Phase) -> CGFloat? {
+    guard let startX, let t = event.touches(matching: phase, in: self).first else { return nil }
+    return t.location(in: self).x - startX
+  }
+
+  override func touchesBegan(with event: NSEvent) {
+    guard startX == nil, let t = event.touches(matching: .began, in: self).first else { return }
+    startX = t.location(in: self).x
+    onMove?(0)
+  }
+
+  override func touchesMoved(with event: NSEvent) {
+    if let dx = travel(event, .moved) { onMove?(dx) }
+  }
+
+  override func touchesEnded(with event: NSEvent) {
+    guard startX != nil else { return }
+    let dx = travel(event, .ended)
+    startX = nil
+    onEnd?(dx ?? 0)
+  }
+
+  override func touchesCancelled(with event: NSEvent) {
+    guard startX != nil else { return }
+    startX = nil
+    onEnd?(nil)
   }
 }
