@@ -512,7 +512,7 @@ class _StyleMenuState extends State<StyleMenu> {
     _section('Cover animation', [
       _row(
         'Style',
-        _menu<String>(s.coverAnim, const {'swipe': 'Toss', 'push': 'Push', 'fade': 'Fade', 'none': 'None'}, s.setCoverAnim),
+        _menu<String>(s.coverAnim, const {'swipe': 'Toss', 'push': 'Push', 'fade': 'Fade', 'vinyl': 'Vinyl', 'none': 'None'}, s.setCoverAnim),
         subtitle: 'How the cover changes to the next song',
       ),
       if (s.coverAnim != 'none') _row('Length', _slider(s.coverAnimSeconds, 0.2, 2, 0.02, '${s.coverAnimSeconds.toStringAsFixed(2)} s', s.setCoverAnimSeconds)),

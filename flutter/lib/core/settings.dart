@@ -376,9 +376,11 @@ class Settings extends ChangeNotifier {
   void setBgDim(double v) => _changed(_p?.setDouble('bgDim', bgDim = v));
 
   /// The cover's change between songs: 'swipe' (flicked off to the side),
-  /// 'fade', 'push' or 'none'; how long it takes.
+  /// 'fade', 'push', 'vinyl' (records out of their sleeves) or 'none'; how
+  /// long it takes.
   late String coverAnim = switch (_p?.getString('coverAnim')) {
     'fade' => 'fade',
+    'vinyl' => 'vinyl',
     'push' => 'push',
     'none' => 'none',
     _ => 'swipe',

@@ -377,3 +377,7 @@ double contrast(int a, int b) {
   const dark = 0xFF0A0E13, white = 0xFFFFFFFF;
   return (accent: accent, ink: contrast(accent, dark) >= contrast(accent, white) ? dark : white);
 }
+
+/// Colors already taken from a cover, by `'image|light'`, so going back to a
+/// song is instant. Now Playing fills it; the vinyl record's label reads it.
+final coverColors = <String, List<BlobColor>>{};

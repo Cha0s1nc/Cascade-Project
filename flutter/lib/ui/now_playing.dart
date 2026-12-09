@@ -209,9 +209,6 @@ BlobTuning? get _blobTuning {
   }
 }
 
-/// Colors already taken from a cover, by image and theme, so going back to a song is instant.
-final _coverColors = <String, List<BlobColor>>{};
-
 /// Which background set [K.art], so an older song's fading out does not clear the new one's.
 Object? _accentOwner;
 
@@ -252,7 +249,7 @@ class _AlbumBlobsState extends State<_AlbumBlobs> with SingleTickerProviderState
     }
     if (_started || widget.song.image == null || _blobTuning == null) return;
     _started = true;
-    if (_coverColors[_key] case final c?) return _show(c, now: true);
+    if (coverColors[_key] case final c?) return _show(c, now: true);
     final t = _blobTuning!, side = sqrt(t.sampleSide).round();
     final stream = ResizeImage(coverImage(context, widget.song.image!), width: side, height: side).resolve(createLocalImageConfiguration(context));
     late final ImageStreamListener listener;
@@ -262,8 +259,8 @@ class _AlbumBlobsState extends State<_AlbumBlobs> with SingleTickerProviderState
       info.dispose();
       if (bytes == null) return;
       final colors = extractTopColors(bytes.buffer.asUint8List(), t, light: _light);
-      if (_coverColors.length > 300) _coverColors.clear();
-      _coverColors[_key] = colors;
+      if (coverColors.length > 300) coverColors.clear();
+      coverColors[_key] = colors;
       if (mounted) _show(colors);
     }, onError: (_, _) => stream.removeListener(listener));
     stream.addListener(listener);

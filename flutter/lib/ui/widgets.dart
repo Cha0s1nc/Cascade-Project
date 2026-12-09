@@ -7,9 +7,11 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import 'package:cascade/core/album_colors.dart';
 import 'package:cascade/core/font.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/engine/player.dart';
@@ -605,6 +607,7 @@ class ArtStack extends StatefulWidget {
 /// 'swipe' (shown as Toss) tosses the cover off to the left with a slight
 /// tilt while the next one springs up from behind; going back plays it in
 /// reverse. 'push' slides them across, 'fade' crossfades, 'none' cuts.
+/// 'vinyl' shows each cover as a record sleeve (see [vinylPoses]).
 /// The toss's tilt (5 degrees), travel (0.55 of the cover) and spring
 /// bounce were tuned by eye in a side-by-side mock-up, 2026-11-06.
 const _tossTilt = 5 * pi / 180, _tossTravel = 0.55, _tossBounce = 0.09;
@@ -614,7 +617,63 @@ const _tossTilt = 5 * pi / 180, _tossTravel = 0.55, _tossBounce = 0.09;
 /// with its right side and top corner showing.
 const _holdShift = 0.12;
 
-class _ArtStackState extends State<ArtStack> with SingleTickerProviderStateMixin {
+/// The Vinyl style's tuning, set by eye in docs/demos/vinyl-crossfade.html
+/// on 2026-12-07 (research.md section 17). Lengths are of the cover's size,
+/// [_vEnter] and [_vOut] are shares of a crossfade.
+const _vEnter = 0.28, _vOut = 0.3, _vShift = 0.6, _vLand = 0.72, _vPeek = 0.16, _vOutAmt = 0.42, _vTilt = 31 * pi / 180, _vTravel = 0.7;
+const _vSheen = 0.23, _vShadow = 0.5;
+
+/// How long a held crossfade's end (old record away, sleeve tossed) takes,
+/// at most half the crossfade.
+const _vEnd = Duration(milliseconds: 1500);
+
+/// The opening's share of a held crossfade: the slide over and the record out.
+const _vOpen = _vEnter * 0.7 + _vOut;
+
+/// The tuned record speed, for a song with no tempo.
+const vinylRpm = 33.0;
+
+/// One cover's place in a vinyl change: x and record (how far it is out of
+/// the sleeve) are of the cover's size; spin is of the record's speed.
+typedef VinylPose = ({double x, double scale, double turn, double opacity, double dim, double record, double spin});
+
+/// Where the leaving and arriving covers are at [p] (0 to 1) of a vinyl
+/// change. The first half slides the playing sleeve over, its record half
+/// out and winding down, while the next one comes up from its waiting
+/// [start] beside it and its record slides out spinning; held through a
+/// crossfade it stays like that. The second half puts the old record away,
+/// tosses its sleeve off tilting, and brings the new one to the middle.
+/// [toss] also fades the queue behind into place.
+({VinylPose gone, VinylPose rising, double toss}) vinylPoses(double p, {required ({double x, double scale, double dim, double opacity}) start}) {
+  double snappy(double x) => 1 - pow(1 - x.clamp(0.0, 1.0), 4).toDouble();
+  final open = (p / 0.5).clamp(0.0, 1.0), o = open * _vOpen, e = ((p - 0.5) / 0.5).clamp(0.0, 1.0);
+  final a = snappy(o / _vEnter), b = snappy((o - _vEnter * 0.7) / _vOut);
+  final putAway = snappy(e / 0.5), toss = snappy((e - 0.4) / 0.6);
+  final land = start.x + (_vLand - start.x) * a;
+  return (
+    gone: (
+      x: -_vShift * a - _vTravel * toss,
+      scale: 1.0,
+      turn: -_vTilt * toss,
+      opacity: 1 - toss * toss,
+      dim: 1.0,
+      record: _vPeek + (_vOutAmt - _vPeek) * a - _vOutAmt * putAway,
+      spin: 1 - open,
+    ),
+    rising: (
+      x: land * (1 - toss),
+      scale: start.scale + (1 - start.scale) * a,
+      turn: 0.0,
+      opacity: start.opacity + (1 - start.opacity) * a,
+      dim: start.dim + (1 - start.dim) * a,
+      record: _vOutAmt * b + (_vPeek - _vOutAmt) * toss,
+      spin: b,
+    ),
+    toss: toss,
+  );
+}
+
+class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
   late final _c = AnimationController(vsync: this, value: 1)..addListener(() => setState(() {}));
   Song? _from;
   bool _back = false;
@@ -626,7 +685,55 @@ class _ArtStackState extends State<ArtStack> with SingleTickerProviderStateMixin
   Timer? _finish;
   Player? _xf; // listened to while held
   bool? _timedPlaying; // the play state _finish was timed for
-  Duration _half = Duration.zero;
+  // How long the held change's two halves take: halves of the animation for
+  // the others, the opening and [_vEnd] for vinyl.
+  Duration _open = Duration.zero, _close = Duration.zero;
+
+  // Vinyl: each record's turn (radians, by song), how fast each turns now (of
+  // its speed), and a tick the records repaint on, not the whole stack.
+  final _angle = <String, double>{};
+  final _spin = <String, double>{};
+  final _tick = ValueNotifier(0);
+  late final Ticker _spinner = createTicker(_turn);
+  Duration _lastTurn = Duration.zero;
+  bool _vinyl = false;
+  Player? _player;
+
+  static String _key(Song s) => s.id.isNotEmpty ? s.id : s.title;
+
+  /// The record's speed in turns a minute.
+  double _rpm(Song s) => vinylRpm;
+
+  void _turn(Duration now) {
+    final dt = (now - _lastTurn).inMicroseconds / 1e6;
+    _lastTurn = now;
+    if (dt <= 0 || dt > 0.1) return; // a stall jumps nothing
+    for (final MapEntry(:key, :value) in _spin.entries) {
+      if (value <= 0) continue;
+      final s = key == _key(widget.song) ? widget.song : _from;
+      _angle[key] = ((_angle[key] ?? 0) + dt * (s == null ? vinylRpm : _rpm(s)) / 60 * 2 * pi * value) % (2 * pi);
+    }
+    _tick.value++;
+  }
+
+  /// The records turn only while the song plays, in the Vinyl style.
+  void _syncSpin() {
+    if (!mounted) return;
+    final want = _vinyl && (_player?.playing ?? false);
+    if (want == _spinner.isActive) return;
+    if (want) {
+      _lastTurn = Duration.zero;
+      _spinner.start();
+    } else {
+      _spinner.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _player ??= PlayerScope.read(context)..addListener(_syncSpin);
+  }
 
   static bool _same(Song a, Song b) => a.id.isNotEmpty ? a.id == b.id : a.title == b.title;
 
@@ -654,10 +761,17 @@ class _ArtStackState extends State<ArtStack> with SingleTickerProviderStateMixin
       return;
     }
     // Each half takes half the animation, or half the crossfade if shorter;
-    // the second ends as the crossfade does.
-    _half = Duration(microseconds: min(full.inMicroseconds, left!.inMicroseconds) ~/ 2);
+    // the second ends as the crossfade does. Vinyl spreads its opening over
+    // half the crossfade and ends in [_vEnd], as tuned.
+    final l = left!.inMicroseconds;
+    if (s.coverAnim == 'vinyl') {
+      _close = Duration(microseconds: min(_vEnd.inMicroseconds, l ~/ 2));
+      _open = Duration(microseconds: (l * _vOpen).round());
+    } else {
+      _open = _close = Duration(microseconds: min(full.inMicroseconds, l) ~/ 2);
+    }
     _c.value = 0;
-    _c.animateTo(0.5, duration: _half);
+    _c.animateTo(0.5, duration: _open);
     _xf = player..addListener(_schedule);
     _timedPlaying = null;
     _schedule();
@@ -674,13 +788,13 @@ class _ArtStackState extends State<ArtStack> with SingleTickerProviderStateMixin
     _timedPlaying = p.playing;
     _finish?.cancel();
     if (!p.playing) return;
-    final wait = left - _half;
+    final wait = left - _close;
     _finish = Timer(wait.isNegative ? Duration.zero : wait, _release);
   }
 
   void _release() {
     _unhold();
-    if (mounted && _c.value < 1) _c.animateTo(1, duration: _half);
+    if (mounted && _c.value < 1) _c.animateTo(1, duration: _close);
   }
 
   void _unhold() {
@@ -692,8 +806,61 @@ class _ArtStackState extends State<ArtStack> with SingleTickerProviderStateMixin
   @override
   void dispose() {
     _unhold();
+    _player?.removeListener(_syncSpin);
+    _spinner.dispose();
+    _tick.dispose();
     _c.dispose();
     super.dispose();
+  }
+
+  /// A cover as a record sleeve with its record [VinylPose.record] out to the
+  /// right, both turned about the sleeve's bottom middle and scaled about its
+  /// middle.
+  Widget _disc(Song s, VinylPose v, double size) {
+    final r = size * 0.96, k = _key(s);
+    _spin[k] = v.spin;
+    Widget g = SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          if (v.record > 0.002)
+            Positioned(
+              left: (size - r) / 2 + v.record * size,
+              top: (size - r) / 2,
+              width: r,
+              height: r,
+              child: RepaintBoundary(
+                child: CustomPaint(painter: _RecordPainter(() => _angle[k] ?? 0, _labelColors(s), repaint: _tick)),
+              ),
+            ),
+          Cover(s.art, image: s.image, size: size, radius: 10, shadow: true),
+        ],
+      ),
+    );
+    // Darkened rather than faded, so the record under a sleeve never shows through it.
+    if (v.dim < 1) g = ColorFiltered(colorFilter: ColorFilter.mode(Color.fromRGBO(0, 0, 0, 1 - v.dim), BlendMode.srcATop), child: g);
+    return Positioned(
+      left: v.x * size,
+      top: 0,
+      child: Opacity(
+        opacity: v.opacity.clamp(0.0, 1.0),
+        child: Transform.rotate(
+          angle: v.turn,
+          alignment: Alignment.bottomCenter,
+          child: Transform.scale(scale: v.scale, child: g),
+        ),
+      ),
+    );
+  }
+
+  /// The label's two colors: the cover's own once Now Playing has taken them,
+  /// the song's placeholder colors until then.
+  static List<Color> _labelColors(Song s) {
+    final c = coverColors['${s.image}|${!K.dark}'];
+    if (c != null && c.isNotEmpty) return [Color(c.first.argb), Color(c[min(1, c.length - 1)].argb)];
+    return [s.art.first, s.art.last];
   }
 
   @override
@@ -743,6 +910,41 @@ class _ArtStackState extends State<ArtStack> with SingleTickerProviderStateMixin
     double slotScale(int i) => soft ? 0.94 - i * 0.04 : 0.9 - i * 0.07;
     double slotLeft(int i) => size * (1 - slotScale(i)) + peek * (i + 1);
     double slotOpacity(int i) => soft ? 0.34 - i * 0.1 : 0.6 - i * 0.15;
+
+    final vinyl = anim == 'vinyl';
+    if (vinyl != _vinyl) {
+      _vinyl = vinyl;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncSpin());
+    }
+    _spin.clear();
+    if (vinyl) {
+      // The next song waits in the first behind slot, darkened, record in.
+      final sc = slotScale(0), dim0 = soft ? 0.4 : 0.55;
+      final start = (x: slotLeft(0) / size - (1 - sc) / 2, scale: sc, dim: dim0, opacity: settings.showArtStack ? 1.0 : 0.0);
+      final p = from == null ? 1.0 : (_back ? 1 - t : t);
+      final v = vinylPoses(p, start: start);
+      final (gone, rising) = from == null ? (null, widget.song) : (_back ? (widget.song, from) : (from, widget.song));
+      // Going forward the queue moves up as the old sleeve goes; going back,
+      // the song left is heading for the first slot.
+      final fade = from != null && !_back ? v.toss : 1.0;
+      return SizedBox(
+        width: size + peek * behind.length,
+        height: size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.centerLeft,
+          children: [
+            for (var i = behind.length - 1; i >= 0; i--)
+              if (!(from != null && _back && i == 0))
+                i == 0
+                    ? _disc(behind[0], (x: start.x, scale: sc, turn: 0, opacity: fade, dim: dim0, record: 0, spin: 0), size)
+                    : card(behind[i], left: slotLeft(i), scale: slotScale(i), opacity: slotOpacity(i) * fade),
+            _disc(rising, v.rising, size),
+            if (gone != null) _disc(gone, v.gone, size),
+          ],
+        ),
+      );
+    }
 
     final children = <Widget>[
       for (var i = behind.length - 1; i >= 0; i--)
@@ -819,6 +1021,91 @@ class _ArtStackState extends State<ArtStack> with SingleTickerProviderStateMixin
       child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: children),
     );
   }
+}
+
+/// A record: grooves, a label in two colors with "SIDE A" on it turning at
+/// [angle], a center hole, and a fixed sheen as the light off the grooves.
+class _RecordPainter extends CustomPainter {
+  _RecordPainter(this.angle, this.label, {required super.repaint});
+  final double Function() angle;
+  final List<Color> label;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2, c = size.center(Offset.zero);
+    canvas.drawCircle(
+      c + Offset(0, r * 0.06),
+      r,
+      Paint()
+        ..color = Color.fromRGBO(0, 0, 0, _vShadow * 0.8)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.06),
+    );
+    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF1B1B1B));
+    // Grooves are rings, so they look the same at any turn.
+    final groove = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..color = const Color(0xFF121212);
+    for (var g = r * 0.36; g < r * 0.99; g += 2.6) {
+      canvas.drawCircle(c, g, groove);
+    }
+    canvas.drawCircle(
+      c,
+      r * 0.66,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.016
+        ..color = const Color(0xFF161616),
+    );
+    canvas
+      ..save()
+      ..translate(c.dx, c.dy)
+      ..rotate(angle());
+    final lr = r * 0.34;
+    canvas.drawCircle(
+      Offset.zero,
+      lr,
+      Paint()
+        ..shader = LinearGradient(
+          colors: label,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: lr)),
+    );
+    final side = TextPainter(
+      text: TextSpan(
+        text: 'SIDE A',
+        style: TextStyle(fontSize: r * 0.075, fontWeight: FontWeight.w600, letterSpacing: r * 0.012, color: const Color(0xD9FFFFFF)),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    side.paint(canvas, Offset(-side.width / 2, -r * 0.28));
+    canvas
+      ..drawCircle(Offset.zero, r * 0.025, Paint()..color = const Color(0xFF0A0E13))
+      ..restore();
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = SweepGradient(
+          colors: const [
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+            Color.fromRGBO(255, 255, 255, _vSheen),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+            Color.fromRGBO(255, 255, 255, _vSheen * 0.8),
+            Color(0x00FFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          stops: const [0, 0.04, 0.09, 0.16, 0.5, 0.59, 0.66, 1],
+          transform: const GradientRotation(-pi / 2 + 20 * pi / 180),
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RecordPainter old) => old.label != label;
 }
 
 /// A small icon button with a hover wash and a tooltip.
