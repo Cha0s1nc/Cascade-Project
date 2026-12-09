@@ -57,3 +57,46 @@ bool shouldOfferTranslation(List<String> lines, String Function(String text) det
   final lang = detectLanguage(sheetSample(lines), detect);
   return lang != '' && lang != 'en';
 }
+
+// ISO 639-2 codes (both the B and T forms where they differ), as video
+// containers tag their tracks.
+const _iso1ToIso2 = {
+  'en': ['eng'],
+  'es': ['spa'],
+  'fr': ['fre', 'fra'],
+  'de': ['ger', 'deu'],
+  'ja': ['jpn'],
+  'ko': ['kor'],
+  'zh': ['chi', 'zho'],
+  'pt': ['por'],
+  'it': ['ita'],
+  'ru': ['rus'],
+  'ar': ['ara'],
+  'hi': ['hin'],
+  'nl': ['dut', 'nld'],
+  'pl': ['pol'],
+  'tr': ['tur'],
+  'uk': ['ukr'],
+  'sv': ['swe'],
+  'da': ['dan'],
+  'no': ['nor', 'nob'],
+  'nb': ['nob', 'nor'],
+  'fi': ['fin'],
+  'cs': ['cze', 'ces'],
+  'el': ['gre', 'ell'],
+  'he': ['heb'],
+  'hu': ['hun'],
+  'id': ['ind'],
+  'th': ['tha'],
+  'vi': ['vie'],
+  'ro': ['rum', 'ron'],
+};
+
+/// mpv's `slang` for the system locale ([localeName], as `en_US` or
+/// `pt-BR.UTF-8`): the 2-letter code and its 3-letter tags, or '' when there
+/// is none.
+String mpvLanguages(String localeName) {
+  final lang = localeName.split(RegExp('[_.@-]')).first.toLowerCase();
+  if (lang.length < 2 || lang == 'c' || lang == 'posix') return '';
+  return [lang, ...?_iso1ToIso2[lang]].join(',');
+}

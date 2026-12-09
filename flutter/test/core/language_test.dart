@@ -60,4 +60,13 @@ void main() {
     expect(sheetSample(lines), 'すべての人間は 自由であり、平等');
     expect(sheetSample(['One stray 漢字 in a credit', ...List.filled(8, 'English words')]), contains('English words'));
   });
+
+  test('mpv subtitle languages from the system locale (T098)', () {
+    expect(mpvLanguages('en_US'), 'en,eng');
+    expect(mpvLanguages('de_DE.UTF-8'), 'de,ger,deu');
+    expect(mpvLanguages('pt-BR'), 'pt,por');
+    expect(mpvLanguages('ga_IE'), 'ga', reason: 'no 3-letter form known: the 2-letter code alone');
+    expect(mpvLanguages('C'), '');
+    expect(mpvLanguages('POSIX'), '');
+  });
 }

@@ -17,6 +17,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:cascade/ui/pages/browse.dart' show fromStartKey;
 import 'package:cascade/ui/pages/common.dart' show narrow;
 import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/core/language.dart' show mpvLanguages;
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/media_segments.dart';
@@ -243,6 +244,13 @@ class _VideoScreenState extends State<VideoScreen> {
     // mpv would load same-named subtitle files itself, listing each twice.
     if (_p.platform case final mk.NativePlayer native) {
       await native.setProperty('sub-auto', file != null ? 'no' : 'exact').catchError((Object e) => log('video sub-auto refused: $e'));
+      // Subtitles in the system's language, else none: left to itself mpv
+      // shows whichever track the file flags default, often a foreign one.
+      // A forced track for the audio's language still shows. The picker and
+      // C still reach every track.
+      final langs = mpvLanguages(Platform.localeName);
+      await native.setProperty('slang', langs).catchError((Object e) => log('video slang refused: $e'));
+      await native.setProperty('subs-fallback', 'no').catchError((Object e) => log('video subs-fallback refused: $e'));
     }
     await _p.open(
       mk.Media(
