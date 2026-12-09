@@ -1,5 +1,6 @@
 // Windows and Linux layout: the in-line title bar, the sidebar, the page and
 // the player bar. The pages themselves are in ui/pages/.
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -8,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import 'package:cascade/core/data.dart' show Album, Artist, Song, Video;
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/queue.dart' show SkipDirection;
@@ -25,6 +27,7 @@ import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/pages/common.dart';
+import 'package:cascade/ui/pages/home.dart' show openVideo;
 import 'package:cascade/core/offline_index.dart' show downloadSections;
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/style_menu.dart';
@@ -504,16 +507,18 @@ class _DesktopShellState extends State<DesktopShell> {
           when: ready && !_np.open,
           child: child!,
         ),
-        child: SearchField(focus: _search, wide: w >= 200, tucked: tucked, onSearch: () => _go('search')),
+        child: SearchField(focus: _search, wide: w >= 200, tucked: tucked, dropdown: _nav.view != 'search', onSearch: () => _go('search')),
       ),
     );
   }
 }
 
 /// The title bar's search field. Typing opens the Search page.
-class SearchField extends StatelessWidget {
-  const SearchField({super.key, required this.focus, required this.onSearch, this.wide = true, this.tucked = false});
+class SearchField extends StatefulWidget {
+  const SearchField({super.key, required this.focus, required this.onSearch, this.wide = true, this.tucked = false, this.dropdown = true});
   final FocusNode focus;
+
+  /// The full Search page: Enter, or "See all results".
   final VoidCallback onSearch;
 
   /// Room for the full hint and the shortcut; narrow, it reads Search.
@@ -522,27 +527,260 @@ class SearchField extends StatelessWidget {
   /// Idle off Home: only the glass and the shortcut show.
   final bool tucked;
 
+  /// Top matches under the field while typing; off on the Search page, which
+  /// shows them all.
+  final bool dropdown;
+
   /// The tucked pill: the glass and "Ctrl K".
   static const tuckedWidth = 82.0;
 
   @override
+  State<SearchField> createState() => _SearchFieldState();
+}
+
+typedef _Matches = ({List<Song> songs, List<Album> albums, List<Artist> artists, List<Video> movies, List<Video> shows});
+
+/// Typing shows a few top matches under the field, as the desktop app does,
+/// without leaving the page; Enter opens the full Search page.
+class _SearchFieldState extends State<SearchField> {
+  final _portal = OverlayPortalController(), _link = LayerLink(), _panel = FocusNode(skipTraversal: true);
+  final _group = Object();
+  TextEditingController? _query;
+  Timer? _wait;
+  String _asked = '';
+  _Matches? _matches;
+  double _width = 340;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focus.addListener(_sync);
+    _panel.addListener(_sync);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final q = SearchScope.of(context);
+    if (q != _query) {
+      _query?.removeListener(_typed);
+      _query = q..addListener(_typed);
+    }
+  }
+
+  @override
+  void didUpdateWidget(SearchField old) {
+    super.didUpdateWidget(old);
+    if (old.focus != widget.focus) {
+      old.focus.removeListener(_sync);
+      widget.focus.addListener(_sync);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _sync() : null);
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    widget.focus.removeListener(_sync);
+    _query?.removeListener(_typed);
+    _panel.dispose();
+    super.dispose();
+  }
+
+  void _typed() {
+    final q = _query!.text.trim();
+    if (q != _asked) {
+      _asked = q;
+      _wait?.cancel();
+      _wait = Timer(const Duration(milliseconds: 250), () async {
+        if (!mounted || q.isEmpty) return;
+        final r = await LibraryScope.read(context).search(q);
+        if (mounted && _asked == q) setState(() => _matches = r);
+      });
+      if (q.isEmpty) _matches = null;
+    }
+    _sync();
+  }
+
+  /// Open while the field or a match has focus and there is something typed.
+  void _sync() {
+    final want = widget.dropdown && (widget.focus.hasFocus || _panel.hasFocus) && _asked.isNotEmpty;
+    if (want != _portal.isShowing) want ? _portal.show() : _portal.hide();
+  }
+
+  void _close() {
+    _panel.unfocus();
+    if (_portal.isShowing) _portal.hide();
+  }
+
+  /// Picked: go there, and the search is done.
+  void _pick(VoidCallback go) {
+    go();
+    _query!.clear();
+    FocusManager.instance.primaryFocus?.unfocus();
+    _close();
+  }
+
+  Widget _row(String title, String subtitle, List<Color> art, String? image, VoidCallback go, {bool round = false}) => Hover(
+    onTap: () => _pick(go),
+    radius: 8,
+    label: '$title, $subtitle',
+    builder: (_, on) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(color: on ? K.surface : null, borderRadius: BorderRadius.circular(8)),
+      child: Row(
+        children: [
+          Cover(art, image: image, size: 32, radius: round ? 16 : 5),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: ts(13, w: FontWeight.w500),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  subtitle,
+                  style: ts(11.5, c: K.text3),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _results(BuildContext context) {
+    final r = _matches;
+    final p = PlayerScope.read(context);
+    final rows = <Widget>[
+      if (r != null) ...[
+        for (final s in r.songs.take(4)) _row(s.title, 'Song · ${s.artist}', s.art, s.image, () => p.play(s, [s])),
+        for (final a in r.artists.take(3)) _row(a.name, 'Artist', a.art, a.image, () => openPage(context, PageKind.artist, [a.id]), round: true),
+        for (final a in r.albums.take(3)) _row(a.title, 'Album · ${a.artist}', a.art, a.image, () => openPage(context, PageKind.album, [a.id])),
+        for (final v in r.movies.take(3)) _row(v.title, 'Movie', v.art, v.image, () => openVideo(context, v)),
+        for (final v in r.shows.take(3)) _row(v.title, 'Show', v.art, v.image, () => openVideo(context, v)),
+      ],
+    ];
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          _query!.clear();
+          FocusManager.instance.primaryFocus?.unfocus();
+          _close();
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => FocusManager.instance.primaryFocus?.nextFocus(),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => FocusManager.instance.primaryFocus?.previousFocus(),
+      },
+      child: Focus(
+        focusNode: _panel,
+        child: TapRegion(
+          groupId: _group,
+          child: FocusTraversalGroup(
+            child: Container(
+              width: _width,
+              constraints: const BoxConstraints(maxHeight: 460),
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: K.panel,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: K.line),
+                boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 24, offset: Offset(0, 10))],
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (r == null)
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text('Searching…', style: ts(12, c: K.text3)),
+                      )
+                    else if (rows.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text('No matches for "$_asked".', style: ts(12, c: K.text3)),
+                      ),
+                    ...rows,
+                    if (rows.isNotEmpty) Container(height: 1, color: K.line, margin: const EdgeInsets.symmetric(vertical: 4)),
+                    Hover(
+                      onTap: () {
+                        _close();
+                        widget.onSearch();
+                      },
+                      radius: 8,
+                      label: 'See all results',
+                      builder: (_, on) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                        decoration: BoxDecoration(color: on ? K.surface : null, borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          'See all results',
+                          style: ts(12.5, w: FontWeight.w500, c: K.accent),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final query = SearchScope.of(context);
-    // Escape empties it and lets go; a second Escape reaches the window.
+    return LayoutBuilder(
+      builder: (context, box) {
+        _width = max(box.maxWidth, 340.0).clamp(0.0, 520.0);
+        return CompositedTransformTarget(
+          link: _link,
+          child: OverlayPortal(
+            controller: _portal,
+            overlayChildBuilder: (_) => CompositedTransformFollower(
+              link: _link,
+              targetAnchor: Alignment.bottomCenter,
+              followerAnchor: Alignment.topCenter,
+              offset: const Offset(0, 6),
+              child: Align(alignment: Alignment.topLeft, child: _results(context)),
+            ),
+            child: _field(query),
+          ),
+        );
+      },
+    );
+  }
+
+  // Escape empties it and lets go; a second Escape reaches the window.
+  Widget _field(TextEditingController query) {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () {
           query.clear();
-          focus.unfocus();
+          widget.focus.unfocus();
         },
+        // Down from the field reaches the matches.
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _panel.traversalDescendants.firstOrNull?.requestFocus(),
       },
       child: SizedBox(
         height: 28,
         child: TextField(
-          focusNode: focus,
+          focusNode: widget.focus,
           controller: query,
-          onChanged: (_) => onSearch(),
-          onSubmitted: (_) => onSearch(),
+          groupId: _group,
+          onSubmitted: (_) {
+            _close();
+            widget.onSearch();
+          },
           style: ts(13),
           cursorColor: K.accent,
           decoration: InputDecoration(
@@ -552,13 +790,13 @@ class SearchField extends StatelessWidget {
             contentPadding: const EdgeInsets.symmetric(vertical: 6),
             prefixIcon: Icon(Icons.search_rounded, size: 15, color: K.text3),
             prefixIconConstraints: const BoxConstraints(minWidth: 30),
-            hintText: wide ? 'Search your library' : 'Search',
+            hintText: widget.wide ? 'Search your library' : 'Search',
             hintMaxLines: 1,
             // Tucked, the hint stays for a screen reader but is not drawn.
-            hintStyle: ts(12.5, c: tucked ? Colors.transparent : K.text3),
+            hintStyle: ts(12.5, c: widget.tucked ? Colors.transparent : K.text3),
             suffixIcon: query.text.isNotEmpty
                 ? IconBtn(Icons.close_rounded, 'Clear the search', query.clear, size: 14)
-                : !wide && !tucked
+                : !widget.wide && !widget.tucked
                 ? null
                 : Padding(
                     padding: const EdgeInsets.only(right: 10),

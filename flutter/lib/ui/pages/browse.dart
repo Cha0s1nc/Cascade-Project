@@ -86,7 +86,10 @@ class _SearchPageState extends State<SearchPage> {
       r?.then((x) {
         if (x.songs.isNotEmpty || x.albums.isNotEmpty || x.artists.isNotEmpty || x.movies.isNotEmpty || x.shows.isNotEmpty) s.addRecentSearch(q);
       }).ignore();
-      setState(() => _results = r);
+      // A block body: an arrow would hand setState the Future, which it refuses.
+      setState(() {
+        _results = r;
+      });
     });
   }
 
