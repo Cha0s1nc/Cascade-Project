@@ -113,18 +113,33 @@ class _DesktopShellState extends State<DesktopShell> {
     super.didChangeDependencies();
     if (_touchBarWatch != null) return;
     final p = PlayerScope.read(context);
+    // While a video is open its controls are the video's, as the system's
+    // media keys are (platform/media_controls.dart).
+    VideoSession? video() => videoSession.value;
     _touchBar = TouchBar.attach(_touchBarState, (
       back: _back,
       search: _search.requestFocus,
-      prev: p.prev,
-      playPause: p.toggle,
-      next: p.next,
+      prev: () {
+        if (video() case final v?) return v.prev();
+        p.prev();
+      },
+      playPause: () => switch (video()) {
+        final v? => v.playing ? v.pause() : v.play(),
+        null => p.toggle(),
+      },
+      next: () {
+        if (video() case final v?) return v.next();
+        p.next();
+      },
       open: () => _np.open ? null : _np.toggle(),
       lyrics: () => _np.setPanel(_np.panel == NpPanel.lyrics ? NpPanel.queue : NpPanel.lyrics),
-      like: p.toggleLike,
-      seek: p.seek,
-      // The open video's own volume, else the music's.
-      volume: (v) => videoSession.value != null ? videoSession.value!.setVolume(v) : p.setVolume(v),
+      // A video has no like: the heart is not for the paused song behind it.
+      like: () => video() == null ? p.toggleLike() : null,
+      seek: (sec) => video()?.seek(sec) ?? p.seek(sec),
+      volume: (v) {
+        if (video() case final s?) return s.setVolume(v);
+        p.setVolume(v);
+      },
     ));
     _touchBarWatch = Listenable.merge([p, p.settings, _np, _nav]);
     if (_touchBar != null) {
@@ -142,7 +157,24 @@ class _DesktopShellState extends State<DesktopShell> {
   }
 
   Map<String, Object?> _touchBarState() {
-    final p = PlayerScope.read(context), s = p.song, image = s?.image;
+    final p = PlayerScope.read(context);
+    if (videoSession.value case final v?) {
+      return touchBarState(
+        song: Song(v.title, v.subtitle, v.album, 0, v.length.round(), const [], id: v.id, image: v.image),
+        headers: LibraryScope.read(context).headers,
+        playing: v.playing,
+        position: v.position,
+        length: v.length,
+        liked: false,
+        volume: v.volume,
+        nowPlaying: _np.open,
+        lyrics: _np.open && _np.panel == NpPanel.lyrics,
+        canBack: _nav.canBack,
+        calm: calm(context),
+        accent: K.accent.toARGB32(),
+      );
+    }
+    final s = p.song, image = s?.image;
     return touchBarState(
       song: s,
       back: s != null && _skip.follow(s.id, p.upNext.firstOrNull?.id),
@@ -152,7 +184,7 @@ class _DesktopShellState extends State<DesktopShell> {
       position: p.position,
       length: p.length,
       liked: p.isLiked,
-      volume: videoSession.value?.volume ?? p.volume,
+      volume: p.volume,
       nowPlaying: _np.open,
       lyrics: _np.open && _np.panel == NpPanel.lyrics,
       canBack: _nav.canBack,
