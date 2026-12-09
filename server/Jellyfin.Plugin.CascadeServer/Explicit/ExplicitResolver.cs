@@ -33,7 +33,8 @@ public sealed class ExplicitResolver
     public static readonly JsonStore<Entry> Store = new("explicit.json");
 
     private const string MirrorTag = "Explicit";
-    private static readonly RateGate DeezerGate = new(TimeSpan.FromSeconds(1));
+    /// <summary>Deezer's one request a second, shared with the tempo lookup.</summary>
+    internal static readonly RateGate DeezerGate = new(TimeSpan.FromSeconds(1));
     private static readonly RateGate ItunesGate = new(TimeSpan.FromSeconds(1));
     private static readonly ConcurrentDictionary<Guid, DateTime> FailedUntil = new();
 
@@ -123,8 +124,11 @@ public sealed class ExplicitResolver
             string? source = null;
             if (cfg.ExplicitLookupDeezer)
             {
-                rating = await AskDeezerAsync(client, artists, item.Name, seconds, tag?.Isrc, ct);
+                double? bpm;
+                (rating, bpm) = await AskDeezerAsync(client, artists, item.Name, seconds, tag?.Isrc, ct);
                 source = "deezer";
+                // The record fetched by ISRC has the song's tempo too; the tempo pass would ask for it again.
+                if (tag?.Bpm is null) Tempo.TempoResolver.Offer(_appPaths, item.Id, bpm, mtime);
             }
 
             if (rating is null && cfg.ExplicitLookupItunes)
@@ -166,16 +170,20 @@ public sealed class ExplicitResolver
         await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, ct);
     }
 
-    private async Task<string?> AskDeezerAsync(
+    /// <summary>The rating, and the tempo when the record found by ISRC matches and has one.</summary>
+    private async Task<(string? Rating, double? Bpm)> AskDeezerAsync(
         HttpClient client, string[] artists, string title, double? seconds, string? isrc, CancellationToken ct)
     {
         var candidates = new List<ExplicitRules.Candidate>();
+        double? bpm = null;
         if (isrc is not null)
         {
             using var doc = await GetJsonAsync(client, DeezerGate, $"https://api.deezer.com/track/isrc:{Uri.EscapeDataString(isrc)}", ct);
             if (doc is not null && doc.RootElement.ValueKind == JsonValueKind.Object && !doc.RootElement.TryGetProperty("error", out _))
             {
-                candidates.Add(DeezerCandidate(doc.RootElement));
+                var c = DeezerCandidate(doc.RootElement);
+                candidates.Add(c);
+                if (TitleMatch.IsMatch(artists, title, seconds, c.Artist, c.Title, c.Seconds)) bpm = Tempo.TempoRules.Bpm(doc.RootElement);
             }
         }
 
@@ -192,7 +200,7 @@ public sealed class ExplicitResolver
             }
         }
 
-        return ExplicitRules.Pick(artists, title, seconds, candidates);
+        return (ExplicitRules.Pick(artists, title, seconds, candidates), bpm);
     }
 
     private static ExplicitRules.Candidate DeezerCandidate(JsonElement t)
@@ -218,7 +226,7 @@ public sealed class ExplicitResolver
     }
 
     /// <summary>The parsed body, or null when the service answered 404. Other failures throw so no miss is stored.</summary>
-    private static async Task<JsonDocument?> GetJsonAsync(HttpClient client, RateGate gate, string url, CancellationToken ct)
+    internal static async Task<JsonDocument?> GetJsonAsync(HttpClient client, RateGate gate, string url, CancellationToken ct)
     {
         await gate.WaitAsync(ct);
         using var response = await client.GetAsync(url, ct);

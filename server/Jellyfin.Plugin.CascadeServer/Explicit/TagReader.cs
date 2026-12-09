@@ -13,8 +13,8 @@ namespace Jellyfin.Plugin.CascadeServer.Explicit;
 /// </summary>
 public static class TagReader
 {
-    /// <summary>What the file says: a rating (or null) and an ISRC (or null).</summary>
-    public record Result(string? Rating, string? Isrc);
+    /// <summary>What the file says: a rating, an ISRC and a tempo (BPM), each null when absent.</summary>
+    public record Result(string? Rating, string? Isrc, double? Bpm = null);
 
     /// <summary>
     /// The album barcode (UPC or EAN) a tagger such as MusicBrainz Picard wrote: the <c>BARCODE</c> or
@@ -47,6 +47,25 @@ public static class TagReader
         }
     }
 
+    /// <summary>
+    /// The tempo tag: ID3v2 <c>TBPM</c> and MP4 <c>tmpo</c> through TagLib#'s own field, and the
+    /// <c>BPM</c> or <c>TEMPO</c> comment in Vorbis, FLAC and Opus, which taggers write either way
+    /// and may give a fraction.
+    /// </summary>
+    private static double? ReadBpm(TagLib.File file)
+    {
+        if (file.GetTag(TagTypes.Xiph, false) is TagLib.Ogg.XiphComment xiph)
+        {
+            foreach (var name in new[] { "BPM", "TEMPO" })
+            {
+                if (double.TryParse(xiph.GetField(name).FirstOrDefault(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0) return v;
+            }
+        }
+
+        var bpm = file.Tag?.BeatsPerMinute ?? 0;
+        return bpm > 0 ? bpm : null;
+    }
+
     /// <summary>Reads the file. Any file TagLib# cannot open is just "unknown"; it never throws for a bad file.</summary>
     public static Result Read(string path)
     {
@@ -73,7 +92,7 @@ public static class TagReader
             }
 
             var isrc = file.Tag?.ISRC;
-            return new Result(ExplicitRules.ParseTag(raw), string.IsNullOrWhiteSpace(isrc) ? null : isrc.Trim());
+            return new Result(ExplicitRules.ParseTag(raw), string.IsNullOrWhiteSpace(isrc) ? null : isrc.Trim(), ReadBpm(file));
         }
         catch (Exception ex) when (ex is CorruptFileException or UnsupportedFormatException or IOException or UnauthorizedAccessException)
         {

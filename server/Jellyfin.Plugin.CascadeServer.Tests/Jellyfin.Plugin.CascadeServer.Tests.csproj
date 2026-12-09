@@ -26,6 +26,8 @@
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFormat\TtmlLyrics.cs" Link="Pure\TtmlLyrics.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFormat\EditorSessions.cs" Link="Pure\EditorSessions.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\SpicyIds.cs" Link="Pure\SpicyIds.cs" />
+    <Compile Include="..\Jellyfin.Plugin.CascadeServer\Tempo\TempoRules.cs" Link="Pure\TempoRules.cs" />
+    <Compile Include="..\Jellyfin.Plugin.CascadeServer\Tempo\TempoEstimator.cs" Link="Pure\TempoEstimator.cs" />
   </ItemGroup>
 
 </Project>

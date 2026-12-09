@@ -62,6 +62,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets whether iTunes Search is asked about songs the file's own tag says nothing about.</summary>
     public bool ExplicitLookupItunes { get; set; } = true;
 
+    /// <summary>Gets or sets whether Deezer is asked for the tempo of songs whose file has no BPM tag.</summary>
+    public bool TempoLookupDeezer { get; set; } = true;
+
+    /// <summary>Gets or sets whether a song's tempo is estimated from its audio when nothing else has it (decodes a minute of it with ffmpeg).</summary>
+    public bool TempoEstimate { get; set; } = true;
+
     /// <summary>Gets or sets whether explicit songs get an "Explicit" tag in Jellyfin, for other clients to filter on.</summary>
     public bool MirrorExplicitTag { get; set; }
 

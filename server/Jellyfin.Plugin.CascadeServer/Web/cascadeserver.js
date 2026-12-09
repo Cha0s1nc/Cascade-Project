@@ -77,6 +77,8 @@
             $('#csExplicitDeezer').checked = config.ExplicitLookupDeezer !== false;
             $('#csExplicitItunes').checked = config.ExplicitLookupItunes !== false;
             $('#csMirrorExplicitTag').checked = !!config.MirrorExplicitTag;
+            $('#csTempoDeezer').checked = config.TempoLookupDeezer !== false;
+            $('#csTempoEstimate').checked = config.TempoEstimate !== false;
             renderUserList('#csArtUsers', 'csArtUser', users, config.AnimatedArtEditUsers);
             $('#csArtOrder').value = config.AnimatedArtSourceOrder || 'sidecar-first';
             $('#csArtSourceMode').value = config.ArtSourceMode === 'stored' ? 'stored' : 'link';
@@ -113,6 +115,8 @@
             config.ExplicitLookupDeezer = $('#csExplicitDeezer').checked;
             config.ExplicitLookupItunes = $('#csExplicitItunes').checked;
             config.MirrorExplicitTag = $('#csMirrorExplicitTag').checked;
+            config.TempoLookupDeezer = $('#csTempoDeezer').checked;
+            config.TempoEstimate = $('#csTempoEstimate').checked;
             config.AnimatedArtEditUsers = picked('csArtUser');
             config.AnimatedArtSourceOrder = $('#csArtOrder').value;
             config.ArtSourceMode = $('#csArtSourceMode').value === 'stored' ? 'stored' : 'link';

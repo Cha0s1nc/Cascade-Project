@@ -88,6 +88,24 @@
                                 </label>
                             </div>
                             <div class="cs-group">
+                                <div class="cs-group-title">Song tempo</div>
+                                <div class="cs-intro">Cascade's Vinyl cover style turns the record at each song's tempo, one turn a bar. The tempo comes from the file's own BPM tag, then the lookups below. Run the <strong>Find song tempos</strong> scheduled task to do the whole library ahead of time; otherwise a song is done the first time it plays.</div>
+                                <label class="cs-row">
+                                    <span class="cs-label">
+                                        <span class="cs-name">Ask Deezer</span>
+                                        <span class="cs-desc">Sends the artist and title (and ISRC) once a second at most. When the explicit lookup already asked Deezer by ISRC, its answer is reused.</span>
+                                    </span>
+                                    <span class="cs-toggle"><input type="checkbox" id="csTempoDeezer" /><span class="cs-track"></span></span>
+                                </label>
+                                <label class="cs-row">
+                                    <span class="cs-label">
+                                        <span class="cs-name">Estimate from the audio</span>
+                                        <span class="cs-desc">For songs nothing else knows: decodes a minute of the song with Jellyfin's ffmpeg, a fraction of a second of work each. Speed only, so it may land on half or double the real tempo, which looks the same on the record.</span>
+                                    </span>
+                                    <span class="cs-toggle"><input type="checkbox" id="csTempoEstimate" /><span class="cs-track"></span></span>
+                                </label>
+                            </div>
+                            <div class="cs-group">
                                 <div class="cs-group-title">Who can set explicit ratings by hand</div>
                                 <div class="cs-users" id="csExplicitUsers"><div class="cs-empty">Loading users…</div></div>
                             </div>

@@ -45,6 +45,7 @@ public class InfoController : ControllerBase
         "playlist-edit",   // POST and DELETE /CascadeServer/Playlists/{id}/Image, PUT .../Details
         "announcements",   // GET /CascadeServer/Announcements
         "ttml-lyrics",     // GET /CascadeServer/Lyrics/{itemId}?ttml=true can answer type "ttml"; non-admin saves are the user's own
+        "tempo",           // GET /CascadeServer/Tempo/{itemId}: { bpm, source }, for the vinyl cover's spin
     };
 
     // Only when the editor's page is built into this plugin: /CascadeServer/Editor/ and
