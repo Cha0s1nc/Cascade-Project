@@ -3,6 +3,7 @@
 // No password field on purpose. Also the account panel used by Settings.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,11 +16,15 @@ import 'package:cascade/ui/widgets.dart';
 import 'package:cascade/ui/scopes.dart';
 
 class SignIn extends StatefulWidget {
-  const SignIn({super.key, this.adding = false});
+  const SignIn({super.key, this.adding = false, this.showDemo = !kReleaseMode});
 
   /// Settings' Add account: over the signed-in app, closed once the new
   /// account is in (or with its close button).
   final bool adding;
+
+  /// "Look around the demo instead": debug and profile runs only, since a
+  /// release is for real libraries. Tests set it to reach either case.
+  final bool showDemo;
 
   @override
   State<SignIn> createState() => _SignInState();
@@ -314,10 +319,11 @@ class _SignInState extends State<SignIn> {
               ],
               if (!widget.adding) ...[
                 const SizedBox(height: 24),
-                TextButton(
-                  onPressed: LibraryScope.read(context).useDemo,
-                  child: Text('Look around the demo instead', style: ts(13, c: K.text3)),
-                ),
+                if (widget.showDemo)
+                  TextButton(
+                    onPressed: LibraryScope.read(context).useDemo,
+                    child: Text('Look around the demo instead', style: ts(13, c: K.text3)),
+                  ),
                 if (localModeAvailable)
                   TextButton(
                     onPressed: _busy ? null : () => useFoldersInstead(LibraryScope.read(context)),
