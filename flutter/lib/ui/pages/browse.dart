@@ -14,6 +14,7 @@ import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/pages/detail.dart';
 import 'package:cascade/ui/pages/home.dart';
 import 'package:cascade/ui/pages/library.dart';
+import 'package:cascade/ui/controls.dart' show PillTabs;
 import 'package:cascade/ui/glass_button.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -488,6 +489,24 @@ class _VideoPageState extends State<VideoPage> {
     return (item, ((eps as Map)['Items'] as List).cast<Item>());
   }();
 
+  /// The season shown (null: the first with an episode left to watch).
+  int? _season;
+
+  /// Episodes as stills in a grid rather than rows, for every show (a
+  /// Flutter-only key: the desktop app has no episode grid).
+  bool _grid = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) => mounted && p.getString('episodeView') == 'grid' ? setState(() => _grid = true) : null);
+  }
+
+  void _setGrid(bool grid) {
+    setState(() => _grid = grid);
+    SharedPreferences.getInstance().then((p) => p.setString('episodeView', grid ? 'grid' : 'list'));
+  }
+
   @override
   Widget build(BuildContext context) => Loading<(Item, List<Item>)>(
     future: _data,
@@ -496,10 +515,17 @@ class _VideoPageState extends State<VideoPage> {
       final (item, episodes) = d;
       final j = LibraryScope.read(context).jf!;
       final v = poster(j, item);
-      final seasons = <int, List<Item>>{};
-      for (final e in episodes) {
-        seasons.putIfAbsent(e['ParentIndexNumber'] as int? ?? 0, () => []).add(e);
+      final (:bySeason, :seasons, :first) = seasonsOf(episodes);
+      final season = bySeason.containsKey(_season) ? _season! : first;
+      final eps = bySeason[season] ?? const <Item>[];
+      String? still(Item e) => j.image(e['Id'] as String?, (e['ImageTags'] as Map?)?['Primary'] as String?, width: 400);
+      double resumed(Item e) {
+        final at = ((e['UserData'] as Map?)?['PlaybackPositionTicks'] as num? ?? 0).toDouble(), length = (e['RunTimeTicks'] as num? ?? 0).toDouble();
+        return length > 0 ? (at / length).clamp(0, 1) : 0;
       }
+
+      String title(Item e) => e['IndexNumber'] != null ? '${e['IndexNumber']}. ${e['Name'] ?? ''}' : e['Name'] as String? ?? '';
+      String minutes(Item e) => e['RunTimeTicks'] != null ? '${((e['RunTimeTicks'] as num) / 6e8).round()} min' : '';
       return PageScroll(
         slivers: [
           SliverToBoxAdapter(
@@ -522,51 +548,125 @@ class _VideoPageState extends State<VideoPage> {
             SliverToBoxAdapter(
               child: Text(item['Overview'] as String, style: ts(14, c: K.text2, h: 1.55)),
             ),
-          for (final MapEntry(key: n, value: eps) in seasons.entries) ...[
-            SliverToBoxAdapter(child: SectionTitle(n == 0 ? 'Specials' : 'Season $n')),
-            SliverList.builder(
-              itemCount: eps.length,
-              itemBuilder: (c, i) {
-                final e = eps[i];
-                final played = (e['UserData'] as Map?)?['Played'] == true;
-                return Hover(
-                  onTap: () => playVideo(c, e),
-                  builder: (_, on) => Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: on ? K.line : Colors.transparent, borderRadius: BorderRadius.circular(10)),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 34,
-                          child: Text('${e['IndexNumber'] ?? ''}', style: ts(13, c: K.text3)),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(e['Name'] as String? ?? '', style: ts(14, w: FontWeight.w500)),
-                              if ((e['Overview'] as String? ?? '').isNotEmpty)
-                                Text(
-                                  e['Overview'] as String,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: ts(12, c: K.text3, h: 1.4),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (played) Icon(Icons.check_circle_rounded, size: 16, color: K.accent),
-                      ],
+          if (episodes.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: SectionTitle(
+                seasons.length == 1 ? (season == 0 ? 'Specials' : 'Episodes') : 'Episodes',
+                link: _grid ? 'List' : 'Grid',
+                onLink: () => _setGrid(!_grid),
+              ),
+            ),
+            // One season at a time, as the desktop's season tabs.
+            if (seasons.length > 1)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: PillTabs(
+                      small: true,
+                      tabs: [for (final n in seasons) ('$n', n == 0 ? 'Specials' : 'Season $n', null)],
+                      value: '$season',
+                      onChanged: (n) => setState(() => _season = int.parse(n)),
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              ),
+            if (_grid)
+              CardGrid(
+                count: eps.length,
+                minWidth: 220,
+                aspect: 16 / 9,
+                builder: (c, i) {
+                  final e = eps[i];
+                  return MediaCard(
+                    title: title(e),
+                    subtitle: [if (!_unwatched(e)) 'Watched', if (minutes(e).isNotEmpty) minutes(e)].join(' · '),
+                    art: artFor(e['Id'] as String? ?? ''),
+                    image: still(e),
+                    aspect: 16 / 9,
+                    onTap: () => playVideo(c, e),
+                  );
+                },
+              )
+            else
+              SliverList.builder(
+                itemCount: eps.length,
+                itemBuilder: (c, i) {
+                  final e = eps[i];
+                  final at = resumed(e);
+                  final width = narrow(c) ? 112.0 : 160.0;
+                  return Hover(
+                    onTap: () => playVideo(c, e),
+                    builder: (_, on) => Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: on ? K.line : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: width,
+                            height: width * 9 / 16,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(child: Cover(artFor(e['Id'] as String? ?? ''), image: still(e), radius: 8)),
+                                // Where it was left, as on the movie posters.
+                                if (at > 0 && _unwatched(e))
+                                  Positioned(
+                                    left: 6,
+                                    right: 6,
+                                    bottom: 6,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(2),
+                                      child: LinearProgressIndicator(value: at, minHeight: 3, color: K.accent, backgroundColor: const Color(0x66000000)),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(title(e), style: ts(14, w: FontWeight.w500)),
+                                if ((e['Overview'] as String? ?? '').isNotEmpty)
+                                  Text(
+                                    e['Overview'] as String,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: ts(12, c: K.text3, h: 1.4),
+                                  ),
+                                if (minutes(e).isNotEmpty) Text(minutes(e), style: ts(12, c: K.text3)),
+                              ],
+                            ),
+                          ),
+                          if (!_unwatched(e)) Icon(Icons.check_circle_rounded, size: 16, color: K.accent),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
           ],
         ],
       );
     },
   );
+}
+
+bool _unwatched(Item e) => (e['UserData'] as Map?)?['Played'] != true;
+
+/// A show's episodes by season, the seasons in order with Specials (0) last,
+/// and the one to open on: the first with an episode left to watch, else the
+/// first.
+({Map<int, List<Item>> bySeason, List<int> seasons, int first}) seasonsOf(List<Item> episodes) {
+  final bySeason = <int, List<Item>>{};
+  for (final e in episodes) {
+    bySeason.putIfAbsent(e['ParentIndexNumber'] as int? ?? 0, () => []).add(e);
+  }
+  final seasons = bySeason.keys.toList()..sort((a, b) => a == 0 ? 1 : (b == 0 ? -1 : a - b));
+  final first = seasons.firstWhere((n) => n != 0 && bySeason[n]!.any(_unwatched), orElse: () => seasons.firstOrNull ?? 0);
+  return (bySeason: bySeason, seasons: seasons, first: first);
 }
 
 /// Marks an item to play from the beginning, ignoring where it was left.
