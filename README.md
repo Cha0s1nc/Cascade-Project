@@ -62,6 +62,8 @@ On first launch, a setup card appears. Fill in:
 
 Or skip the password entirely with **Sign in with a code instead**, if your server has Quick Connect turned on.
 
+The Flutter app (2.5) also lists the Jellyfin servers it can find under the address field: ones you've signed in to before, ones on your network, and, on a computer with Tailscale or NetBird, ones on your other devices. Click one to use it. Finding servers on your network uses Jellyfin's own discovery on UDP port 7359, so a Jellyfin running in Docker only shows up if that port is published too (`-p 7359:7359/udp`), or if you use host networking.
+
 Cascade stores only the session token Jellyfin issues, locally using `electron-store`. Your password is never saved, whichever way you sign in. If the token is revoked (for example, you sign Cascade out from the Jellyfin dashboard), Cascade goes back to the sign-in screen. You can update any of this from the **Settings** view (gear icon in the sidebar).
 
 ### Using a folder instead (Local mode)
