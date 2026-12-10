@@ -97,6 +97,15 @@ test('parseChangelog reads a Mac section and prints it between Desktop and Andro
   assert.equal(notesBetween(parseChangelog(md), 'mac', '2.3.0', '2.4.0'), '## 2.4.0 (2026-10-20)\n\n- native')
 })
 
+test('parseChangelog reads a Flutter section and prints it right after Desktop', () => {
+  const md = '## 2.5.0 (2026-12-20)\n### Android\n- a\n### Flutter\n- f\n### Desktop\n- d\n'
+  const entry = parseChangelog(md)[0]!
+  assert.deepEqual(entry.platforms, { android: '- a', flutter: '- f', desktop: '- d' })
+  assert.equal(changelogSectionMarkdown(entry), '### Desktop\n\n- d\n\n### Flutter\n\n- f\n\n### Android\n\n- a\n')
+  throwsAt('## 2.5.0 (2026-12-20)\n### Flutter\n- x\n### Flutter\n- y\n', 4, /two Flutter sections/)
+  assert.equal(notesBetween(parseChangelog(md), 'flutter', '2.4.1', '2.5.0'), '## 2.5.0 (2026-12-20)\n\n- f')
+})
+
 test('parseChangelog refuses text outside a platform section', () => {
   throwsAt('## 2.3.0 (2026-10-05)\nLoose text\n### Desktop\n- x\n', 2, /before its first/)
   throwsAt('## 2.3.0 (2026-10-05)\n### Desktop\n- x\n# Title\n', 4, /use ####/)

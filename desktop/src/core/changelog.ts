@@ -5,7 +5,7 @@
 //   ## 2.3.0 (2026-10-05)
 //   ### Desktop
 //   - ...
-//   ### Mac
+//   ### Flutter
 //   - ...
 //   ### Apple
 //   - ...
@@ -13,8 +13,10 @@
 //   - ...
 //
 // Platform sections are optional per version. Betas are not listed. Desktop
-// is the Electron app on every OS; Mac is the native Mac app, which the Mac
-// updater reads (docs/mac-native-plan.md); Apple is iOS and tvOS.
+// is the Electron app on every OS; Flutter is the Flutter app (Windows, macOS,
+// Linux and Android), whose What's New shows its section; Apple is iOS and
+// tvOS. Mac was the scrapped native Mac app: no new entries use it, but it is
+// still read so the versions that have one keep parsing.
 //
 // The release workflow takes a version's notes from here, and the website and
 // the in-app "what's new" read the JSON this produces. So the parser is strict
@@ -26,12 +28,12 @@
 
 import { isNewerVersion } from './update-release.ts'
 
-export type ChangelogPlatform = 'desktop' | 'mac' | 'apple' | 'android'
+export type ChangelogPlatform = 'desktop' | 'flutter' | 'mac' | 'apple' | 'android'
 
 /** Platform keys in the order sections are printed. */
-export const CHANGELOG_PLATFORMS: readonly ChangelogPlatform[] = ['desktop', 'mac', 'apple', 'android']
+export const CHANGELOG_PLATFORMS: readonly ChangelogPlatform[] = ['desktop', 'flutter', 'mac', 'apple', 'android']
 
-const PLATFORM_TITLES: Record<ChangelogPlatform, string> = { desktop: 'Desktop', mac: 'Mac', apple: 'Apple', android: 'Android' }
+const PLATFORM_TITLES: Record<ChangelogPlatform, string> = { desktop: 'Desktop', flutter: 'Flutter', mac: 'Mac', apple: 'Apple', android: 'Android' }
 
 // For error messages, built from the list so a new platform cannot be missed.
 const HEADINGS_TEXT = CHANGELOG_PLATFORMS.map(p => `### ${PLATFORM_TITLES[p]}`)

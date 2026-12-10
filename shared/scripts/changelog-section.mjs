@@ -35,7 +35,10 @@ if (!version || version.startsWith('-')) {
 try {
   const entry = findChangelogEntry(parseChangelog(readFileSync(file, 'utf8')), version)
   if (!entry) throw new Error(`${file} has no section for ${version}`)
-  process.stdout.write(changelogSectionMarkdown(entry))
+  const notes = changelogSectionMarkdown(entry)
+  // The skeleton's placeholders must never become a release's notes.
+  if (/TODO\(/.test(notes)) throw new Error(`${version}'s notes still have a TODO( placeholder`)
+  process.stdout.write(notes)
 } catch (err) {
   console.error(err instanceof Error ? err.message : String(err))
   process.exit(1)

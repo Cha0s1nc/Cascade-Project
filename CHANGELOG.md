@@ -2,7 +2,17 @@
 
 Every stable release of Cascade, newest first. Betas are not listed on their own; what they added is under the stable release that shipped it.
 
-Each version is a heading like `## 2.3.0 (2026-10-05)`, dated the day the release was published (UTC), followed by a `### Desktop`, `### Mac`, `### Apple` or `### Android` section for each platform the release changed. Desktop is the Electron app on every OS, Mac is the native Mac app, and Apple is iOS and tvOS. Use `####` for headings inside a section. The release workflow reads this file, so it has to keep to that format; `npm test` checks it, and `node scripts/changelog-section.mjs 2.3.0` prints one version's notes.
+Each version is a heading like `## 2.3.0 (2026-10-05)`, dated the day the release was published (UTC), followed by a `### Desktop`, `### Flutter`, `### Apple` or `### Android` section for each platform the release changed. Desktop is the Electron app on every OS, Flutter is the Flutter app (Windows, macOS, Linux and Android, whose What's New shows this section), and Apple is iOS and tvOS. Older versions also have a `### Mac` section for the native Mac app, which was scrapped; new entries do not use it. Use `####` for headings inside a section. The release workflow reads this file, so it has to keep to that format; `npm test` checks it, and `node shared/scripts/changelog-section.mjs 2.3.0` prints one version's notes.
+
+## 2.5.0 (2026-12-09)
+
+### Desktop
+
+- TODO(Jon): what changed in the classic app, starting with "Try the new Cascade" swapping the Flutter app in on Apple silicon. The date above is a placeholder: set it to the day the release is published.
+
+### Flutter
+
+- TODO(Jon): what is new in the Flutter app. This section is what the app's What's New shows on the first launch of 2.5.0, so write it for someone who just switched. The list of what shipped is in specs/001-flutter-2-5-release-cut/changelog-2.5.0-picklist.md.
 
 ## 2.4.1 (2026-11-02)
 
