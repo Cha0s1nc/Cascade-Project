@@ -35,7 +35,7 @@ Cascade is a media streaming app, originally prioritized for music streaming. It
 
 Download the latest release for your platform from [cascade.chaosinc.xyz](https://cascade.chaosinc.xyz#download), which points you at the right file, or straight from the [Releases](https://github.com/Cha0s1nc/Cascade-Project/releases) page.
 
-- **Mac** - open the `.dmg` and drag the app to your Applications folder. `Cascade-<version>-arm64.dmg` is the Electron app, the default and the one that updates itself. From 2.5 the new Flutter app ships for the Mac too, and Settings, About in the Electron app switches over to it in place, as on Windows and Linux. Both are Apple Silicon only.
+- **Mac** - open the `.dmg` and drag the app to your Applications folder. `Cascade-<version>-arm64.dmg` is the Electron app, the default and the one that updates itself. From 2.5 the new Flutter app ships for the Mac too as `Cascade-Flutter-macos-arm64.dmg`, and **Settings > About > Try the new Cascade** in the Electron app swaps it in place, signed in and with your settings, as on Windows and Linux. The Flutter app updates itself in place too, and **Switch back** in its Settings > About puts the Electron app back until 3.0. Both are Apple Silicon only. The native Swift Mac app that was in development is gone; the Flutter app replaces it.
 - **Windows** - run the `.exe` installer
 - **Linux** - run the `.AppImage` directly, or install the `.deb` / `.rpm` 
     **NOTE** For Linux builds, I am going to start uploading to Flathub and making a Flatpak instead of the other file formats, there will also be a tarball for more advanced users as well.
@@ -72,7 +72,23 @@ Choose **Use a folder on this computer** on the setup card (or **Settings > Acco
 
 Nothing goes to a Jellyfin server in Local mode. Lyrics and artwork lookups (Kugou, LRCLIB, iTunes) and translation model downloads work as they do with a server.
 
-**Spicy Lyrics without the plugin:** in Local mode, or with a server that does not have Cascade Server, **Settings > Lyrics > Spicy Lyrics key** takes your own Spicy Lyrics key from an app you make in the Spicy Lyrics dashboard: its secret key (`sl_sk_...`), or a public key (`sl_pk_...`) if the app has the no-origin option on. Cascade does not ship a key, and yours stays on your computer. With one set, for the song playing only, its title, artist and album go to ListenBrainz Labs to find its Spotify id, and that id goes to Spicy Lyrics. Answers are kept on your computer for 25 days.
+**Spicy Lyrics without the plugin:** in Local mode, or with a server that does not have Cascade Server, **Settings > Lyrics > Spicy Lyrics key** takes your own Spicy Lyrics key from an app you make in the Spicy Lyrics dashboard: its secret key (`sl_sk_...`), or a public key (`sl_pk_...`) if the app has the no-origin option on. Cascade does not ship a key, and yours stays on your computer. With one set, for the song playing only, its title, artist and album go to ListenBrainz Labs to find its Spotify id, and that id goes to Spicy Lyrics. Answers are kept on your computer for 25 days. **Fix the match** in Now Playing (the Flutter app) searches Spicy Lyrics' track search with the song's title, artist, album and length, or with what you type: straight from your computer with your own key, or through Cascade Server when the server has a key and a plugin new enough to search. With neither, it takes a pasted Spotify link.
+
+### What Cascade talks to besides your server
+
+The Flutter app, beyond your Jellyfin server. Nothing here gets your Jellyfin address, account or library.
+
+| Service | When | What it gets |
+|---------|------|--------------|
+| LRCLIB, Kugou | Looking up lyrics, unless **Only from your server** is on | The song's title, artist, album and length |
+| ListenBrainz Labs | Only with your own Spicy Lyrics key, for the song playing | Its title, artist and album, to find its Spotify id |
+| Spicy Lyrics | Only with your own Spicy Lyrics key | The Spotify id of the song playing, or a Fix the match search |
+| GitHub releases | Checking for updates, and downloading one | Nothing beyond the download itself |
+| Mozilla's model servers, GitHub releases | The first translation in a language with Cascade's own models | Nothing beyond the download itself (no lyrics) |
+| announcements.cascade.chaosinc.xyz | Showing Cascade's announcements | Nothing beyond the request |
+| Waterfall's signaling relay | Only while you are in a Waterfall room | What the room needs to connect (see [Waterfall](#waterfall-beta)) |
+
+With Cascade Server on the server, lyrics lookups and Spicy Lyrics go through the server instead, with the server owner's key.
 
 ### Cascade Server plugin
 
@@ -134,12 +150,12 @@ The plugin also unlocks **Server Only Mode** (lyrics only from your server) and 
 
 If the lyrics are in a language Cascade can translate, a translate bar appears. Click **Translate** to show an English translation below each original line.
 
-Detection and translation both run **entirely on your machine**: no lyric, and no record of what you are playing, ever leaves it. Language detection is trigram matching (`franc`). There are two translation engines:
+Detection and translation both run **entirely on your machine**: no lyric, and no record of what you are playing, ever leaves it. Language detection is trigram matching (`franc`) in the Electron app, and by script then common words in the Flutter app. There are two translation engines:
 
 | Engine | Languages | Platforms |
 |--------|-----------|-----------|
 | Apple Translation | Japanese, Korean, Chinese (Simplified and Traditional), Spanish, French, German, Italian, Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Arabic, Hindi, Thai, Vietnamese and Indonesian, as long as the language is installed in macOS | macOS 26 or newer, used by default there |
-| Mozilla [Firefox Translations](https://github.com/mozilla/firefox-translations-models) on the bergamot WebAssembly runtime | Japanese, Korean, Chinese (Simplified and Traditional), Spanish | Everywhere |
+| Mozilla [Firefox Translations](https://github.com/mozilla/firefox-translations-models) on the bergamot runtime: WebAssembly in the Electron app, a native library in the Flutter app (Windows, macOS, Linux; not yet in the Flatpak) | Japanese, Korean, Chinese (Simplified and Traditional), Spanish | Everywhere |
 
 Apple's engine is more accurate, downloads nothing through Cascade, and runs on-device (verified with the network off). If a song's language is not installed in macOS, Cascade offers to open System Settings to install it (recommended) or, for the five languages it has its own models for, to use those instead.
 
@@ -216,7 +232,7 @@ While a movie or episode plays, the rows that only make sense for a song (clear 
 
 ## Building from source
 
-This builds the desktop app, which lives in [`desktop/`](desktop/). The native iOS, tvOS, and macOS app, still in development, lives in [`apple/`](apple/); see [`apple/CODEMAP.md`](apple/CODEMAP.md) for building and running it with Xcode.
+This builds the desktop app, which lives in [`desktop/`](desktop/). The Flutter app (Windows, macOS, Linux and Android) lives in [`flutter/`](flutter/); see [`flutter/README.md`](flutter/README.md). The native iOS and tvOS app lives in [`apple/`](apple/); see [`apple/CODEMAP.md`](apple/CODEMAP.md) for building and running it with Xcode.
 
 ### Prerequisites
 
@@ -293,7 +309,7 @@ Output goes to `desktop/dist/`.
 
 ## Releases
 
-Builds are attached to [GitHub Releases](https://github.com/Cha0s1nc/Cascade-Project/releases). The built-in auto-updater checks for new releases on startup and will prompt you to download and install. A release's `versions.json` says which version of each app it holds (`desktop` is Electron on every OS, `mac` is the native Mac app, `apple` is iOS and tvOS), because a release can carry the other apps' files over unchanged.
+Builds are attached to [GitHub Releases](https://github.com/Cha0s1nc/Cascade-Project/releases). The built-in auto-updater checks for new releases on startup and will prompt you to download and install. A release's `versions.json` says which version of each app it holds (`desktop` is Electron on every OS, `flutter` is the Flutter app, `apple` is iOS and tvOS; older releases also have `mac`, the native Mac app that was scrapped), because a release can carry the other apps' files over unchanged.
 
 Every release and beta, with its notes and downloads, is also listed on the [releases page](https://cascade.chaosinc.xyz/releases/), which mirrors the last 20 versions of each app.
 
