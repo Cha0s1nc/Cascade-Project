@@ -35,7 +35,7 @@ void resetTipsForTest() {
 }
 
 class TipTarget extends StatefulWidget {
-  const TipTarget({super.key, required this.tip, required this.text, required this.child, this.when = true, this.onHover = false});
+  const TipTarget({super.key, required this.tip, required this.text, required this.child, this.when = true, this.onHover = false, this.chained = false});
 
   /// The desktop's key for this tip.
   final String tip;
@@ -47,6 +47,10 @@ class TipTarget extends StatefulWidget {
 
   /// Shown only after the pointer rests on [child] (a song row).
   final bool onHover;
+
+  /// The next stop of the tip tour: shown right after the last tip closes,
+  /// not 90 s later.
+  final bool chained;
 
   @override
   State<TipTarget> createState() => _TipTargetState();
@@ -62,10 +66,11 @@ class _TipTargetState extends State<TipTarget> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final s = PlayerScope.read(context).settings;
+    // No player above it (a widget test of the control alone): no tips.
+    final s = PlayerScope.maybeRead(context)?.settings;
     if (s != _settings) {
       _settings?.removeListener(_changed);
-      _settings = s..addListener(_changed);
+      _settings = s?..addListener(_changed);
     }
     if (!widget.onHover) _soon(const Duration(milliseconds: 300));
   }
@@ -85,7 +90,7 @@ class _TipTargetState extends State<TipTarget> {
   void _try() {
     final s = _settings;
     if (!mounted || !widget.when || s == null || s.tipsOff || s.tipSeen(widget.tip) || _shown != null) return;
-    if (DateTime.now().isBefore(_quietUntil)) return;
+    if (!widget.chained && DateTime.now().isBefore(_quietUntil)) return;
     if (_rect() == null) return;
     _shown = widget.tip;
     _quietUntil = DateTime.now().add(tipQuiet);

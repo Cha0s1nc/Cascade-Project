@@ -25,6 +25,7 @@ import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/platform/media_controls.dart' show VideoSession, videoSession;
 import 'package:cascade/ui/scopes.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/title_bar.dart';
 import 'package:cascade/ui/widgets.dart';
 
@@ -806,12 +807,17 @@ class _VideoScreenState extends State<VideoScreen> {
                       (t) => t.id == 'no' ? 'Off' : _trackLabel(t.title, t.language, t.id),
                       _p.setSubtitleTrack,
                     ),
-                    IconBtn(
-                      _full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                      _full ? 'Exit full screen' : 'Full screen',
-                      _toggleFull,
-                      color: Colors.white,
-                      size: 24,
+                    TipTarget(
+                      tip: 'video-keys',
+                      text: 'Press ? to see every keyboard shortcut, like J and L to skip back and forward.',
+                      when: _controls && !_mini,
+                      child: IconBtn(
+                        _full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                        _full ? 'Exit full screen' : 'Full screen',
+                        _toggleFull,
+                        color: Colors.white,
+                        size: 24,
+                      ),
                     ),
                   ],
                 );

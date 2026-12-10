@@ -235,10 +235,23 @@ class MediaCard extends StatelessWidget {
   final VoidCallback? onPlay;
   final void Function(Offset at)? onMenu;
 
+  void _menu(BuildContext context, Offset at) {
+    PlayerScope.maybeRead(context)?.settings.markTipSeen('card-menu');
+    onMenu!(at);
+  }
+
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onSecondaryTapUp: onMenu == null ? null : (d) => onMenu!(d.globalPosition),
-    onLongPressStart: onMenu == null ? null : (d) => onMenu!(d.globalPosition),
+  Widget build(BuildContext context) => TipTarget(
+    tip: 'card-menu',
+    text: 'Right-click albums, artists, playlists and videos for more, like Shuffle, Play next and Download.',
+    onHover: true,
+    when: onMenu != null,
+    child: _card(context),
+  );
+
+  Widget _card(BuildContext context) => GestureDetector(
+    onSecondaryTapUp: onMenu == null ? null : (d) => _menu(context, d.globalPosition),
+    onLongPressStart: onMenu == null ? null : (d) => _menu(context, d.globalPosition),
     child: Hover(
       onTap: onTap,
       builder: (_, on) => Column(
@@ -285,7 +298,7 @@ class MediaCard extends StatelessWidget {
                         child: Builder(
                           builder: (b) => IconBtn(Icons.more_horiz_rounded, 'More', () {
                             final box = b.findRenderObject() as RenderBox;
-                            onMenu!(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+                            _menu(context, box.localToGlobal(box.size.bottomLeft(Offset.zero)));
                           }, color: Colors.white),
                         ),
                       ),
@@ -790,6 +803,7 @@ Future<void> showShortcuts(BuildContext context) {
     ),
     child: Text(k, style: ts(11.5, w: FontWeight.w600)),
   );
+  PlayerScope.read(context).settings.markTipSeen('video-keys');
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(

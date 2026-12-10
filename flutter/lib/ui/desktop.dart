@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:cascade/core/data.dart' show Album, Artist, Song, Video;
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/nav.dart';
+import 'package:cascade/core/offline_mode.dart' show OfflineState;
 import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
@@ -431,15 +432,21 @@ class _DesktopShellState extends State<DesktopShell> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (!full && LibraryScope.of(context).offline && LibraryScope.of(context).local == null)
-                          Tooltip(
-                            message: 'Offline Mode: only your downloads',
-                            child: Container(
-                              margin: const EdgeInsets.only(right: 8),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(color: K.accentTint, borderRadius: BorderRadius.circular(99)),
-                              child: Text(
-                                'Offline',
-                                style: ts(12, w: FontWeight.w600, c: K.accent),
+                          TipTarget(
+                            tip: 'offline-pill',
+                            text: LibraryScope.of(context).offlineState == OfflineState.manual
+                                ? "Offline Mode is on, so only downloaded music and videos show. The sidebar's Offline Mode turns it off."
+                                : "Your server isn't answering, so only downloaded music and videos show. Cascade reconnects on its own.",
+                            child: Tooltip(
+                              message: 'Offline Mode: only your downloads',
+                              child: Container(
+                                margin: const EdgeInsets.only(right: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(color: K.accentTint, borderRadius: BorderRadius.circular(99)),
+                                child: Text(
+                                  'Offline',
+                                  style: ts(12, w: FontWeight.w600, c: K.accent),
+                                ),
                               ),
                             ),
                           ),
@@ -947,6 +954,19 @@ class _Sidebar extends StatelessWidget {
                   tip: LibraryScope.of(context).offline
                       ? 'Offline Mode is on: only your downloads. Click to go back online.'
                       : 'Offline Mode: only your downloads',
+                )
+              else if (item.$2 == 'settings')
+                // The tip tour's second stop, right after the search one.
+                ListenableBuilder(
+                  listenable: Listenable.merge([PlayerScope.of(context).settings, tipTourReady]),
+                  builder: (context, child) => TipTarget(
+                    tip: 'tour-settings',
+                    text: 'Everything you just set up lives in Settings, along with a lot more. Tips like this one point out the rest as you go.',
+                    when: tipTourReady.value && PlayerScope.read(context).settings.tipSeen('search-key'),
+                    chained: true,
+                    child: child!,
+                  ),
+                  child: _NavRow(item, active: view == item.$2, collapsed: collapsed, onGo: onGo),
                 )
               else
                 _NavRow(item, active: view == item.$2, collapsed: collapsed, onGo: onGo),

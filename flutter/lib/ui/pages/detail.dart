@@ -15,6 +15,7 @@ import 'package:cascade/ui/pages/downloads.dart';
 import 'package:cascade/ui/pages/library.dart';
 import 'package:cascade/ui/glass_button.dart';
 import 'package:cascade/ui/scopes.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 
 /// "today", "yesterday", "on Sunday" within the week, else "on March 2".
@@ -562,13 +563,20 @@ class _PlaylistPageState extends State<PlaylistPage> {
                   ),
                 ),
                 if (!lib.demo && lib.canEditPlaylist(pl.id))
-                  Pill(
-                    _editing ? 'Done' : 'Edit',
-                    primary: _editing,
-                    onTap: () {
-                      if (_editing && _name.text.trim().isNotEmpty && _name.text.trim() != pl.title) _rename(_name.text);
-                      setState(() => _editing = !_editing);
-                    },
+                  // The classic app drags rows any time; here they move in Edit.
+                  TipTarget(
+                    tip: 'playlist-drag',
+                    text: 'Edit lets you drag songs to reorder this playlist, or remove them.',
+                    when: !_editing && songs.length > 1 && PlayerScope.of(context).settings.tipSeen('track-menu'),
+                    child: Pill(
+                      _editing ? 'Done' : 'Edit',
+                      primary: _editing,
+                      onTap: () {
+                        if (_editing && _name.text.trim().isNotEmpty && _name.text.trim() != pl.title) _rename(_name.text);
+                        if (!_editing) PlayerScope.read(context).settings.markTipSeen('playlist-drag');
+                        setState(() => _editing = !_editing);
+                      },
+                    ),
                   ),
               ],
             ),

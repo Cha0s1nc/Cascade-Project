@@ -196,28 +196,14 @@ TextSpan _inline(String text) {
   var at = 0;
   for (final m in RegExp(r'\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`|\[([^\]]+)\]\((https://[^)\s]+)\)').allMatches(text)) {
     if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
-    if (m[1] != null)
-      spans.add(
-        TextSpan(
-          text: m[1],
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-      );
-    if (m[2] != null)
-      spans.add(
-        TextSpan(
-          text: m[2],
-          style: const TextStyle(fontStyle: FontStyle.italic),
-        ),
-      );
-    if (m[3] != null)
-      spans.add(
-        TextSpan(
-          text: m[3],
-          style: const TextStyle(fontFamily: 'monospace'),
-        ),
-      );
-    if (m[4] != null) {
+    final style = m[1] != null
+        ? const TextStyle(fontWeight: FontWeight.w600)
+        : m[2] != null
+        ? const TextStyle(fontStyle: FontStyle.italic)
+        : const TextStyle(fontFamily: 'monospace');
+    if (m[4] == null) {
+      spans.add(TextSpan(text: m[1] ?? m[2] ?? m[3], style: style));
+    } else {
       final url = m[5]!;
       spans.add(
         WidgetSpan(

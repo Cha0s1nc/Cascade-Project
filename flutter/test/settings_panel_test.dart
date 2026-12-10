@@ -106,9 +106,13 @@ void main() {
     await tester.pumpWidget(host(p, const TipTarget(tip: 'a', text: 'First', child: SizedBox(width: 40, height: 40))));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Got it'));
-    await tester.pumpWidget(host(p, const TipTarget(tip: 'b', text: 'Second', child: SizedBox(width: 40, height: 40))));
+    await tester.pumpWidget(host(p, const TipTarget(key: ValueKey('b'), tip: 'b', text: 'Second', child: SizedBox(width: 40, height: 40))));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Second'), findsNothing);
+    // The tour's next stop is the one tip that does not wait.
+    await tester.pumpWidget(host(p, const TipTarget(key: ValueKey('c'), tip: 'c', text: 'Next stop', chained: true, child: SizedBox(width: 40, height: 40))));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Next stop'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     p.dispose();
   });

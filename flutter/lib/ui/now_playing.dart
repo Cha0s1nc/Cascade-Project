@@ -1641,8 +1641,18 @@ class _QueueRow extends StatelessWidget {
   final List<(String, IconData, VoidCallback)?> extra;
   final Map<ShortcutActivator, VoidCallback> keys;
 
+  // Up next's rows only, not the song playing.
   @override
-  Widget build(BuildContext context) => MenuKeys(
+  Widget build(BuildContext context) => current
+      ? _row(context)
+      : TipTarget(
+          tip: 'queue-row',
+          text: 'In the queue, one click plays a song. Drag songs to reorder them, and right-click for more.',
+          onHover: true,
+          child: _row(context),
+        );
+
+  Widget _row(BuildContext context) => MenuKeys(
     open: (at) => songMenu(context, song, at, extra: extra),
     also: keys,
     child: GestureDetector(
