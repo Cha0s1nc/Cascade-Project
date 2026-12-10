@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:cascade/core/font.dart' show fontPresets;
 import 'package:cascade/core/jellyfin.dart' show appVersion;
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/update_release.dart' show isReleaseVersion;
@@ -200,7 +201,7 @@ TextSpan _inline(String text) {
         ? const TextStyle(fontWeight: FontWeight.w600)
         : m[2] != null
         ? const TextStyle(fontStyle: FontStyle.italic)
-        : const TextStyle(fontFamily: 'monospace');
+        : TextStyle(fontFamily: fontPresets['mono']!.first, fontFamilyFallback: fontPresets['mono']); // 'monospace' is no family on macOS
     if (m[4] == null) {
       spans.add(TextSpan(text: m[1] ?? m[2] ?? m[3], style: style));
     } else {

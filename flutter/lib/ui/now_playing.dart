@@ -127,7 +127,8 @@ class _NowPlayingLayerState extends State<NowPlayingLayer> {
     if (np.open) _built = true;
     return Stack(
       children: [
-        Positioned.fill(child: widget.body),
+        // Paused under Now Playing, so a tip anchored on the page lets go.
+        Positioned.fill(child: TickerMode(enabled: !np.open, child: widget.body)),
         Positioned.fill(
           child: IgnorePointer(
             ignoring: !np.open,

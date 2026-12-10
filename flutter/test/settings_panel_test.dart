@@ -117,6 +117,21 @@ void main() {
     p.dispose();
   });
 
+  testWidgets('a tip lets go when its page is paused (under Now Playing)', (tester) async {
+    resetTipsForTest();
+    final p = Player(audio: false);
+    Widget page(bool on) => TickerMode(enabled: on, child: const TipTarget(tip: 'u', text: 'Under', child: SizedBox(width: 40, height: 40)));
+    await tester.pumpWidget(host(p, page(true)));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Under'), findsOneWidget);
+    await tester.pumpWidget(host(p, page(false)));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Under'), findsNothing);
+    expect(p.settings.tipSeen('u'), isFalse, reason: 'not seen, so it can come back');
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
+  });
+
   testWidgets('Show messages off hides confirmations, not errors', (tester) async {
     final p = Player(audio: false, settings: Settings.memory()..setMessagesOff(true));
     late BuildContext ctx;
