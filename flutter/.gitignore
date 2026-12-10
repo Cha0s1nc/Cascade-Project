@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# What's New: CI copies the root CHANGELOG.md here before each build.
+/assets/whats-new/CHANGELOG.md

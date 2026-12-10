@@ -20,18 +20,20 @@ import 'package:cascade/core/settings.dart';
 import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 
-/// Shows the wizard once a signed-in library has loaded, unless seen.
+/// Shows the wizard once a signed-in library has loaded, unless seen. True
+/// when it showed.
 bool _showing = false;
 
-Future<void> maybeShowFirstRun(BuildContext context, Library lib, Settings s) async {
-  if (lib.demo || lib.jf == null || _showing) return;
+Future<bool> maybeShowFirstRun(BuildContext context, Library lib, Settings s) async {
+  if (lib.demo || lib.jf == null || _showing) return false;
   _showing = true;
   try {
     final prefs = await SharedPreferences.getInstance();
-    if ((prefs.getInt(firstRunSeenKey) ?? 0) >= firstRunRevision || !context.mounted) return;
+    if ((prefs.getInt(firstRunSeenKey) ?? 0) >= firstRunRevision || !context.mounted) return false;
     await showFirstRun(context, lib, s);
     await prefs.setInt(firstRunSeenKey, firstRunRevision);
     tipTourReady.value = true;
+    return true;
   } finally {
     _showing = false;
   }

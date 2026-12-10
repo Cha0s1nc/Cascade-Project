@@ -97,6 +97,7 @@ modules:
       # The version is the newest <release> in the tracked metainfo, so a tag
       # bump from Flathub's bot carries it; a build of a commit without one is 0.0.0.
       - >-
+        cp CHANGELOG.md flutter/assets/whats-new/ &&
         cd flutter &&
         V=$(grep -m1 -o 'release version="[^"]*' packaging/flatpak/xyz.chaosinc.cascade.metainfo.xml | cut -d'"' -f2) &&
         V=${V:-0.0.0} &&

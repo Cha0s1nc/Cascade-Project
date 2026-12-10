@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/desktop.dart';
 import 'package:cascade/ui/first_run.dart';
+import 'package:cascade/ui/whats_new.dart';
 import 'package:cascade/core/accounts.dart';
 import 'package:cascade/core/benchmark.dart';
 import 'package:cascade/core/connection_headers.dart';
@@ -248,10 +249,12 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
         toast(c, handoverResult!, always: true);
         handoverResult = null;
       }
-      // The update offer (at most once a day, not in a --benchmark run) waits
-      // for the first-run wizard to close rather than sitting on top of it.
+      // What's New and the update offer (at most once a day, not in a
+      // --benchmark run) wait for the first-run wizard to close rather than
+      // sitting on top of it, one after the other.
       if (c != null) {
-        maybeShowFirstRun(c, _library, widget.player.settings).then((_) {
+        maybeShowFirstRun(c, _library, widget.player.settings).then((shown) async {
+          if (c.mounted && !_benchmarkLaunch) await maybeShowWhatsNew(c, _library, wizardShown: shown);
           if (c.mounted && !_library.demo && !_benchmarkLaunch) maybeOfferUpdate(c, widget.player.settings);
         });
       }

@@ -139,7 +139,10 @@ jobs:
 
       # smtc_windows builds its Rust part here, with the runner's own Rust.
       - name: Build
-        run: flutter build windows --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
+        # What's New reads this version's Flutter section from the bundled copy.
+        run: |
+          cp ../CHANGELOG.md assets/whats-new/
+          flutter build windows --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
 
       # Lyric translation's engine (native/bergamot), next to the exe, where
       # the installer picks it up with the rest. Built every release, never
@@ -260,7 +263,10 @@ jobs:
           { echo "VERSION=$V"; echo "BUILD_NAME=${V%%-*}"; echo "RUN=$RUN"; } >> "$GITHUB_ENV"
 
       - name: Build
-        run: flutter build linux --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
+        # What's New reads this version's Flutter section from the bundled copy.
+        run: |
+          cp ../CHANGELOG.md assets/whats-new/
+          flutter build linux --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
 
       # Lyric translation's engine (native/bergamot), in the bundle's lib/,
       # where the tarball picks it up with the rest.
@@ -326,7 +332,10 @@ jobs:
           { echo "VERSION=$V"; echo "BUILD_NAME=${V%%-*}"; echo "RUN=$RUN"; } >> "$GITHUB_ENV"
 
       - name: Build
-        run: flutter build macos --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
+        # What's New reads this version's Flutter section from the bundled copy.
+        run: |
+          cp ../CHANGELOG.md assets/whats-new/
+          flutter build macos --release --build-name "$BUILD_NAME" --build-number "$RUN" --dart-define=CASCADE_VERSION="$VERSION"
 
       # The marketing version is the whole version, a beta's -bN included:
       # both in-place swaps (desktop/mac-update.js, lib/core/mac_update.dart)
