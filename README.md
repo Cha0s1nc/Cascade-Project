@@ -1,5 +1,5 @@
 <h1>
-  <img src="./shared/assets/readmelogo.png" alt="Cascade Logo" width="64" />
+  <img src="./shared/assets/readmelogo.png" alt="Cascade Logo" width="48" />
   <sup>Cascade<sup>
 </h1>
 
