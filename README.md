@@ -1,6 +1,6 @@
 <h1>
   <img src="./shared/assets/readmelogo.png" alt="Cascade Logo" width="64" />
-  Cascade
+  <sup>Cascade<sup>
 </h1>
 
 
