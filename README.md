@@ -1,4 +1,4 @@
-# ![logo](shared/assets/icon.png) Cascade
+# ![logo](shared/assets/readmelogo.png) Cascade
 
 
 ## What it is
