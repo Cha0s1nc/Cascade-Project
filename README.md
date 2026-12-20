@@ -1,4 +1,7 @@
-# ![logo](shared/assets/readmelogo.png) Cascade
+<h1>
+  <img src="./shared/assets/readmelogo.png" alt="Cascade Logo" width="128" />
+  Cascade
+</h1>
 
 
 ## What it is
