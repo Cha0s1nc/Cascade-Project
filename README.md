@@ -1,11 +1,11 @@
-# Cascade
+# ![logo](shared/assets/icon.png) Cascade
 
 
 ## What it is
 
-Cascade is a media streaming app, originally prioritized for music streaming. It plays movies and TV shows, alongside the music library, in one app (think iTunes). While this is mainly for Jellyfin, there's also a completely local option to use a folder on your computer instead of a full Jellyfin server (in case you wanted something a little fancier than VLC or whatever. Love you VLC) Currently working on a full Flutter rewrite, v1 (labelled as 2.5 bc of how my updates work) is out currently, and Electron will be phased out by 3.0 - replaced by Swift and Flutter builds.
+Cascade is a media streaming app, originally prioritized for music streaming. It plays movies and TV shows, alongside the music library, in one app (think iTunes). Currently working on a full Flutter rewrite, this also means that Electron will be phased out by 3.0 - replaced by Swift (mainly for iOS and tvOS) and Flutter (literally everything else) builds.
 
-**Fair warning**: this app is mostly vibecoded. I do test and verify whatever Claude creates, but I'm not an asshole who wants to hide his usage of AI. If you don't like that, then feel free not to use this app.
+**Fair warning**: this app is mostly vibecoded. I do test and verify whatever the LLM creates, but I'm not an asshole who wants to hide usage of AI. If you don't like that, then feel free not to use this app.
 
 ---
 
