@@ -251,6 +251,15 @@ class Player extends ChangeNotifier {
   /// What already played in this queue, oldest first.
   List<Song> get history => [for (var k = 0; k < _pos && k < _order.length; k++) queue[_order[k]]];
 
+  /// A song was edited on the server: it shows as it is now, wherever it is
+  /// in the queue.
+  void updateSong(String id, Song Function(Song old) make) {
+    if (song?.id != id && !queue.any((s) => s.id == id)) return;
+    queue = [for (final s in queue) s.id == id ? make(s) : s];
+    if (song?.id == id) song = make(song!);
+    notifyListeners();
+  }
+
   /// Put [songs] right after the current one; with nothing playing, play them.
   Future<void> playNext(List<Song> songs) => _insertUpNext(songs, 0);
 

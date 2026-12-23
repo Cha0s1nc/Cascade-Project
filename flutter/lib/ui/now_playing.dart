@@ -756,18 +756,14 @@ class _UnderControls extends StatelessWidget {
         children: [
           SizedBox(
             width: 40,
-            child: Text(fmt(p.position), style: ts(11, c: K.text3, tab: true)),
+            child: RollingText(fmt(p.position), style: ts(11, c: K.text3, tab: true)),
           ),
           Expanded(
             child: ThinBar(value: p.length > 0 ? p.position / p.length : 0, onChanged: p.length > 0 ? (v) => p.seek(v * p.length) : null),
           ),
           SizedBox(
             width: 40,
-            child: Text(
-              fmt(p.length),
-              textAlign: TextAlign.right,
-              style: ts(11, c: K.text3, tab: true),
-            ),
+            child: RollingText(fmt(p.length), textAlign: TextAlign.right, style: ts(11, c: K.text3, tab: true)),
           ),
         ],
       ),
@@ -1341,7 +1337,7 @@ class _FixMatchState extends State<_FixMatch> {
       _key = await lib.accounts?.tokens.read(spicyKeySlot);
       _server = _key == null && ((await lib.lyrics?.plugin())?.caps.contains('spicy-search') ?? false);
       if (!mounted) return;
-      if (!_canSearch) return setState(() => _message = 'Paste a Spotify song link, or save your SpicyLyrics key in Settings to search.');
+      if (!_canSearch) return setState(() => _message = 'Paste a Spotify song link, or save your SpicyLyrics key in Settings, under Advanced, to search.');
       _search();
     }();
   }

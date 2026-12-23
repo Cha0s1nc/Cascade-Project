@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:cascade/core/offline_video.dart' show parseVideoQuality;
 import 'package:cascade/core/jellyfin.dart' show appVersion;
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/server_style.dart';
@@ -16,12 +17,33 @@ class Settings extends ChangeNotifier {
   Settings._(this._p);
 
   /// Loaded once at startup; tests use [Settings.memory].
-  static Future<Settings> load() async => Settings._(await SharedPreferences.getInstance());
+  static Future<Settings> load() async {
+    final p = await SharedPreferences.getInstance();
+    // Decided once, before setup leaves its mark: a new install starts in
+    // Simple, and anyone who used either app before stays in Advanced.
+    if (!p.containsKey('settingsLayout')) {
+      final used = const ['flutterWizardSeen', 'server', 'token', 'accounts', 'libraryMode'].any(p.containsKey);
+      await p.setString('settingsLayout', used ? 'advanced' : 'simple');
+    }
+    return Settings._(p);
+  }
 
   final SharedPreferences? _p;
 
   /// Defaults only, nothing saved: for tests and the demo.
   Settings.memory() : _p = null;
+
+  /// Settings as a few plainly worded pages (ui/simple_settings.dart), or all
+  /// of them. One per computer, and only what is shown: both write the same
+  /// settings.
+  late bool simpleLayout = _p?.getString('settingsLayout') == 'simple';
+  void setSimpleLayout(bool on) {
+    simpleLayout = on;
+    _changed(_p?.setString('settingsLayout', on ? 'simple' : 'advanced'));
+  }
+
+  /// Waterfall goes through a relay of the person's own.
+  bool get ownRelay => (_p?.getString('waterfallRelay') ?? '').isNotEmpty;
 
   // Crossfade: off on the desktop by default, 6 s when turned on (1-15).
   late bool crossfadeEnabled = _p?.getBool('crossfadeEnabled') ?? false;
@@ -69,6 +91,10 @@ class Settings extends ChangeNotifier {
     if (seconds != null) _p?.setInt('crossfadeSeconds', crossfadeSeconds = seconds.clamp(1, 15));
     _changed(null);
   }
+
+  /// The same for movies and episodes (core/video_stream.dart's steps).
+  late int maxVideoBitrate = _p?.getInt('maxVideoBitrate') ?? defaultMaxBitrate;
+  void setMaxVideoBitrate(int bitrate) => _changed(_p?.setInt('maxVideoBitrate', maxVideoBitrate = bitrate));
 
   void setMaxBitrate(int bitrate) => _changed(_p?.setInt('maxStreamingBitrate', maxStreamingBitrate = bitrate));
 
@@ -160,6 +186,26 @@ class Settings extends ChangeNotifier {
   /// Discord Rich Presence (desktop's discordRpcEnabled), off by default as there.
   late bool discordRpc = _p?.getBool('discordRpcEnabled') ?? false;
   void setDiscordRpc(bool on) => _changed(_p?.setBool('discordRpcEnabled', discordRpc = on));
+
+  /// The control server for Cha0s Stream (platform/stream_control.dart). Off by
+  /// default, also after switching from the desktop app, where it always runs.
+  late bool streamControl = _p?.getBool('streamControl') ?? false;
+  void setStreamControl(bool on) => _changed(_p?.setBool('streamControl', streamControl = on));
+
+  /// Movies and episodes downloaded as they are, or capped (the desktop's
+  /// keys; core/offline_video.dart's videoQualities).
+  late String videoDownloadQuality = parseVideoQuality(_p?.getString('videoDownloadQuality'));
+  void setVideoDownloadQuality(String q) => _changed(_p?.setString('videoDownloadQuality', videoDownloadQuality = parseVideoQuality(q)));
+
+  /// Downloaded episodes go a day after they were watched.
+  late bool removeWatchedEpisodes = _p?.getBool('removeWatchedEpisodes') ?? false;
+  void setRemoveWatchedEpisodes(bool on) => _changed(_p?.setBool('removeWatchedEpisodes', removeWatchedEpisodes = on));
+
+  /// The storage limit for downloads in GB, 0 for none (the desktop's key and
+  /// its choices).
+  static const downloadLimits = [0, 5, 10, 25, 50, 100, 250, 500];
+  late int downloadLimitGB = (_p?.getInt('downloadLimitGB') ?? 0).clamp(0, 1 << 20);
+  void setDownloadLimitGB(int gb) => _changed(_p?.setInt('downloadLimitGB', downloadLimitGB = gb));
 
   /// Skip intros and credits by themselves (media segments).
   late bool autoSkipSegments = _p?.getBool('autoSkipSegments') ?? false;

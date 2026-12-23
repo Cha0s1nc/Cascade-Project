@@ -11,7 +11,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
-import 'package:cascade/core/album_colors.dart';
 import 'package:cascade/core/font.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/engine/player.dart';
@@ -159,6 +158,82 @@ abstract final class A {
 String fmt(num seconds) {
   final s = seconds.round();
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+}
+
+/// Text whose changed characters roll, as Apple's numeric text does: a digit
+/// going up slides up and out as the new one comes up from below, the other
+/// way going down. Characters are matched from the right, so 9:59 to 10:00
+/// rolls every place and the new leading 1 fades in. Give it a [style] with
+/// tabular figures so the width holds. Reduce motion swaps without moving.
+class RollingText extends StatefulWidget {
+  const RollingText(this.text, {super.key, this.style, this.textAlign = TextAlign.left});
+  final String text;
+  final TextStyle? style;
+  final TextAlign textAlign;
+
+  @override
+  State<RollingText> createState() => _RollingTextState();
+}
+
+class _RollingTextState extends State<RollingText> {
+  bool _up = true;
+
+  static int? _num(String t) => int.tryParse(t.replaceAll(RegExp(r'[^0-9]'), ''));
+
+  @override
+  void didUpdateWidget(RollingText old) {
+    super.didUpdateWidget(old);
+    final a = _num(old.text), b = _num(widget.text);
+    if (a != null && b != null && a != b) _up = b > a;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.text;
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Semantics(
+      label: t,
+      // Scaled down rather than overflowing where the box is too narrow (a
+      // long film's time in a 40 px slot); at a normal size it never is.
+      child: ExcludeSemantics(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: switch (widget.textAlign) {
+            TextAlign.right || TextAlign.end => Alignment.centerRight,
+            TextAlign.center => Alignment.center,
+            _ => Alignment.centerLeft,
+          },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < t.length; i++)
+                AnimatedSwitcher(
+                  // Keyed by place from the right, so a place keeps its switcher
+                  // when the text gets longer or shorter.
+                  key: ValueKey(t.length - i),
+                  duration: still ? Duration.zero : const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) {
+                    // The incoming one comes from below (going up); the outgoing one
+                    // plays its animation backwards, so it leaves the other way.
+                    final incoming = child.key == ValueKey(t[i]);
+                    final from = Offset(0, (_up == incoming ? 1 : -1) * 0.7);
+                    return ClipRect(
+                      child: SlideTransition(
+                        position: Tween(begin: from, end: Offset.zero).animate(anim),
+                        child: FadeTransition(opacity: anim, child: child),
+                      ),
+                    );
+                  },
+                  child: Text(t[i], key: ValueKey(t[i]), style: widget.style),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 String greeting(String name) {
@@ -865,8 +940,22 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
               top: (size - r) / 2,
               width: r,
               height: r,
+              // The record never changes as it turns (its grooves are rings), so only the
+              // label, a small copy of the cover, is turned each frame.
               child: RepaintBoundary(
-                child: CustomPaint(painter: _RecordPainter(() => _angle[k] ?? 0, _labelColors(s), repaint: _tick)),
+                child: CustomPaint(
+                  painter: const _RecordPainter(),
+                  foregroundPainter: const _RecordPainter(top: true),
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: _tick,
+                      builder: (_, label) => Transform.rotate(angle: _angle[k] ?? 0, child: label),
+                      child: ClipOval(
+                        child: Cover(s.art, image: s.image, size: r * 0.34, radius: 0),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           Cover(s.art, image: s.image, size: size, radius: 10, shadow: true),
@@ -887,14 +976,6 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
         ),
       ),
     );
-  }
-
-  /// The label's two colors: the cover's own once Now Playing has taken them,
-  /// the song's placeholder colors until then.
-  static List<Color> _labelColors(Song s) {
-    final c = coverColors['${s.image}|${!K.dark}'];
-    if (c != null && c.isNotEmpty) return [Color(c.first.argb), Color(c[min(1, c.length - 1)].argb)];
-    return [s.art.first, s.art.last];
   }
 
   @override
@@ -1060,16 +1141,40 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
   }
 }
 
-/// A record: grooves, a label in two colors with "SIDE A" on it turning at
-/// [angle], a center hole, and a fixed sheen as the light off the grooves.
+/// A record without its label: grooves and the run-out ring under the label,
+/// or with [top] the center hole and a fixed sheen as the light off the grooves,
+/// over it. Nothing here turns, so it paints once.
 class _RecordPainter extends CustomPainter {
-  _RecordPainter(this.angle, this.label, {required super.repaint});
-  final double Function() angle;
-  final List<Color> label;
+  const _RecordPainter({this.top = false});
+  final bool top;
 
   @override
   void paint(Canvas canvas, Size size) {
     final r = size.width / 2, c = size.center(Offset.zero);
+    if (top) {
+      canvas
+        ..drawCircle(c, r * 0.025, Paint()..color = const Color(0xFF0A0E13))
+        ..drawCircle(
+          c,
+          r,
+          Paint()
+            ..shader = SweepGradient(
+              colors: const [
+                Color(0x00FFFFFF),
+                Color(0x00FFFFFF),
+                Color.fromRGBO(255, 255, 255, _vSheen),
+                Color(0x00FFFFFF),
+                Color(0x00FFFFFF),
+                Color.fromRGBO(255, 255, 255, _vSheen * 0.8),
+                Color(0x00FFFFFF),
+                Color(0x00FFFFFF),
+              ],
+              stops: const [0, 0.04, 0.09, 0.16, 0.5, 0.59, 0.66, 1],
+              transform: const GradientRotation(-pi / 2 + 20 * pi / 180),
+            ).createShader(Rect.fromCircle(center: c, radius: r)),
+        );
+      return;
+    }
     canvas.drawCircle(
       c + Offset(0, r * 0.06),
       r,
@@ -1078,7 +1183,6 @@ class _RecordPainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.06),
     );
     canvas.drawCircle(c, r, Paint()..color = const Color(0xFF1B1B1B));
-    // Grooves are rings, so they look the same at any turn.
     final groove = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.3
@@ -1094,55 +1198,10 @@ class _RecordPainter extends CustomPainter {
         ..strokeWidth = r * 0.016
         ..color = const Color(0xFF161616),
     );
-    canvas
-      ..save()
-      ..translate(c.dx, c.dy)
-      ..rotate(angle());
-    final lr = r * 0.34;
-    canvas.drawCircle(
-      Offset.zero,
-      lr,
-      Paint()
-        ..shader = LinearGradient(
-          colors: label,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ).createShader(Rect.fromCircle(center: Offset.zero, radius: lr)),
-    );
-    final side = TextPainter(
-      text: TextSpan(
-        text: 'SIDE A',
-        style: TextStyle(fontSize: r * 0.075, fontWeight: FontWeight.w600, letterSpacing: r * 0.012, color: const Color(0xD9FFFFFF)),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    side.paint(canvas, Offset(-side.width / 2, -r * 0.28));
-    canvas
-      ..drawCircle(Offset.zero, r * 0.025, Paint()..color = const Color(0xFF0A0E13))
-      ..restore();
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = SweepGradient(
-          colors: const [
-            Color(0x00FFFFFF),
-            Color(0x00FFFFFF),
-            Color.fromRGBO(255, 255, 255, _vSheen),
-            Color(0x00FFFFFF),
-            Color(0x00FFFFFF),
-            Color.fromRGBO(255, 255, 255, _vSheen * 0.8),
-            Color(0x00FFFFFF),
-            Color(0x00FFFFFF),
-          ],
-          stops: const [0, 0.04, 0.09, 0.16, 0.5, 0.59, 0.66, 1],
-          transform: const GradientRotation(-pi / 2 + 20 * pi / 180),
-        ).createShader(Rect.fromCircle(center: c, radius: r)),
-    );
   }
 
   @override
-  bool shouldRepaint(_RecordPainter old) => old.label != label;
+  bool shouldRepaint(_RecordPainter old) => old.top != top;
 }
 
 /// A small icon button with a hover wash and a tooltip.

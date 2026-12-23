@@ -16,12 +16,14 @@ import 'package:cascade/core/downloads.dart';
 import 'package:cascade/core/list_cache.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
+import 'package:cascade/core/offline_catchup.dart';
 import 'package:cascade/core/offline_index.dart';
+import 'package:cascade/core/offline_lyrics.dart';
 import 'package:cascade/core/local_library.dart';
 import 'package:cascade/core/local_user_data.dart' show localUserId;
 import 'package:cascade/core/offline_mode.dart';
 import 'package:cascade/core/offline_query.dart';
-import 'package:cascade/core/offline_sync.dart';
+import 'package:cascade/core/offline_video.dart' show isWatchedPosition;
 import 'package:cascade/core/smart_playlist.dart';
 
 class Library extends ChangeNotifier {
@@ -35,9 +37,6 @@ class Library extends ChangeNotifier {
   /// The chosen ones in effect (see [effectiveLibraryIds]).
   List<String> movieIds = [], showIds = [];
 
-  /// Music one library at a time instead of merged (the desktop's
-  /// singleLibraryMode key).
-  bool singleLibrary = false;
 
   /// The user's policy, from /Users/{id}.
   Map? policy;
@@ -74,7 +73,14 @@ class Library extends ChangeNotifier {
   LyricsFetcher? get lyrics {
     final j = jf;
     if (j == null) return null;
-    if (_lyrics?.jf != j) _lyrics = LyricsFetcher(j, spicyKey: () async => accounts?.tokens.read(spicyKeySlot), local: local?.lyricsFor);
+    if (_lyrics?.jf != j) {
+      _lyrics = LyricsFetcher(j, spicyKey: () async => accounts?.tokens.read(spicyKeySlot), local: local?.lyricsFor);
+      if (local == null) {
+        _lyrics!
+          ..saved = ((id) => downloads == null ? null : savedLyrics(downloads!.index, id, DateTime.now()))
+          ..onFound = (id, found) => downloads == null ? null : keepLyrics(downloads!, id, found);
+      }
+    }
     return _lyrics;
   }
 
@@ -273,7 +279,7 @@ class Library extends ChangeNotifier {
     final d = downloads, j = jf;
     if (!offline && j != null && d != null && d.index.tracks.isNotEmpty) {
       _snapshotSoon?.cancel();
-      _snapshotSoon = Timer(const Duration(seconds: 5), () => _snapshot(j).catchError((_) {}));
+      _snapshotSoon = Timer(const Duration(seconds: 5), () => catchUp!.snapshot(j).catchError((_) {}));
       return;
     }
     if (!offline || d == null || j == null || itemId.isEmpty) return;
@@ -281,56 +287,26 @@ class Library extends ChangeNotifier {
     d.save();
   }
 
-  /// The server's play history as it is now, kept for the catch-up check.
-  Future<void> _snapshot(Jellyfin j) async {
-    final d = downloads;
-    if (d == null || d.index.tracks.isEmpty) return;
-    final res = await j.get('/Items', {...historyQuery, 'userId': j.userId});
-    setHistory(d.index, ((res as Map)['Items'] as List).cast<Item>(), DateTime.now());
-    await d.save();
-  }
+  /// Sends what happened offline (core/offline_catchup.dart).
+  OfflineCatchUp? get catchUp => downloads == null ? null : (_catchUp?.downloads == downloads ? _catchUp : _catchUp = OfflineCatchUp(downloads!));
+  OfflineCatchUp? _catchUp;
 
-  /// Back online: send what happened offline, then refresh the catalog's
-  /// user data and the snapshot. Plays replay only when the server's history
-  /// still matches the snapshot; otherwise they wait (held), as the desktop.
-  Future<void> _syncOffline(Jellyfin j) async {
-    final d = downloads;
-    if (d == null) return;
-    final idx = d.index;
-    try {
-      final hist = ((await j.get('/Items', {...historyQuery, 'userId': j.userId}) as Map)['Items'] as List).cast<Item>();
-      switch (playsCatchUp(idx.plays, idx.history, idx.playsHeld, hist)) {
-        case 'replay':
-          for (final p in playsOldestFirst(idx.plays.where((p) => p['userId'] == j.userId).toList())) {
-            await j.post('/UserPlayedItems/${p['itemId']}', null, {'userId': j.userId, 'datePlayed': p['date']});
-          }
-          idx.plays.removeWhere((p) => p['userId'] == j.userId);
-        case 'hold':
-          idx.playsHeld = true;
-      }
-      final updates = coalesceChanges(idx.changes.where((c) => c['userId'] == j.userId).toList());
-      for (var i = 0; i < updates.length; i += 100) {
-        final chunk = updates.skip(i).take(100).toList();
-        final res = await j.get('/Items', {'userId': j.userId, 'Ids': chunk.map((u) => u['itemId']).join(','), 'Fields': 'UserData'});
-        final byId = {for (final it in ((res as Map)['Items'] as List).cast<Item>()) it['Id']: it};
-        for (final u in chunk) {
-          final send = updateToSend(u, byId[u['itemId']]);
-          if (send == null) continue;
-          if (send['favorite'] is bool) await setFavorite('${u['itemId']}', send['favorite'] as bool);
-          if (send['userData'] is Map) await j.post('/UserItems/${u['itemId']}/UserData', send['userData'], {'userId': j.userId});
-        }
-      }
-      idx.changes.removeWhere((c) => c['userId'] == j.userId);
-      final ids = userDataIds(idx);
-      for (var i = 0; i < ids.length; i += 100) {
-        final res = await j.get('/Items', {'userId': j.userId, 'Ids': ids.skip(i).take(100).join(','), 'Fields': 'UserData'});
-        refreshUserData(idx, ((res as Map)['Items'] as List).cast<Item>());
-      }
-      setHistory(idx, hist, DateTime.now());
-      await d.save();
-    } catch (e) {
-      debugPrint('offline sync: $e');
-    }
+  /// A video stopped with no server to tell: watched when it was seen to the
+  /// end, as the server would have marked it, else where it stopped. Sent
+  /// with the rest when the server is back.
+  void offlineVideoStop(Item item, num positionTicks) {
+    final d = downloads, j = jf;
+    final id = item['Id'];
+    if (d == null || j == null || local != null || id is! String || id.isEmpty) return;
+    final watched = isWatchedPosition(positionTicks, item['RunTimeTicks'] as num?);
+    if (!watched && positionTicks <= 0) return;
+    addChange(d.index, {
+      'itemId': id,
+      'userId': j.userId,
+      'at': DateTime.now().toUtc().toIso8601String(),
+      if (watched) ...{'kind': 'played', 'played': true} else ...{'kind': 'position', 'ticks': positionTicks.round()},
+    });
+    d.changed();
   }
 
   /// The libraries, the user's policy and the chosen libraries, then Home.
@@ -352,7 +328,7 @@ class Library extends ChangeNotifier {
       await _loadHome(j);
       _attempt = 0;
       onLoaded?.call();
-      if (!offline) _syncOffline(j);
+      if (!offline) catchUp?.run(j).ignore();
     } catch (e) {
       final status = e is JellyfinError ? e.status : null;
       // No server, but downloads: carry on from them and keep probing.
@@ -408,8 +384,6 @@ class Library extends ChangeNotifier {
               if (placeholders.contains(l['Id'])) l['Id'] as String,
           ]
         : [for (final l in musicLibs) l['Id'] as String];
-    singleLibrary = prefs.getBool(_key('singleLibraryMode')) ?? false;
-    if (singleLibrary) j.libraryIds = singleMusicLibrary(saved, musicLibs);
     movieIds = [
       ...effectiveLibraryIds(movieLibs, prefs.getStringList(_key('movieLibraryIds'))),
       for (final l in movieLibs)
@@ -537,15 +511,6 @@ class Library extends ChangeNotifier {
     await refresh();
   }
 
-  /// Turn single-library mode on (keeping the first library in use) or off
-  /// (keeping that one, so merging starts from it).
-  Future<void> setSingleLibrary(bool on) async {
-    singleLibrary = on;
-    await (await SharedPreferences.getInstance()).setBool(_key('singleLibraryMode'), on);
-    final current = jf?.libraryIds ?? const <String>[];
-    await setLibraries(music: on ? singleMusicLibrary(current, musicLibs) : current);
-  }
-
   /// Ask the server to scan its libraries (admins only).
   Future<void> scanServer() async => jf?.post('/Library/Refresh');
 
@@ -666,6 +631,20 @@ class Library extends ChangeNotifier {
       j.getMerged('/Items', {...query, 'MinDateLastSavedForUser': iso}),
     ]);
     return mergeChanged(a, b).items;
+  }
+
+  /// Counts metadata saves. The open page is keyed by it, so it loads again.
+  int edits = 0;
+
+  /// [after] was edited on the server: lists, pages and the downloads catalog
+  /// take the new values.
+  void itemEdited(Item after) {
+    if (downloads case final d?) {
+      refreshItems(d.index, [after]);
+      d.changed();
+    }
+    edits++;
+    invalidate();
   }
 
   /// Forget a cached list (or all of them), so the next look loads it again.
@@ -1110,6 +1089,16 @@ class Library extends ChangeNotifier {
     if (j == null) return const [];
     final res = await j.get('/Items/$id/InstantMix', {'UserId': j.userId, 'Limit': 50, 'Fields': 'AlbumId,AlbumPrimaryImageTag'});
     return [for (final i in ((res as Map)['Items'] as List).cast<Item>()) j.song(i)];
+  }
+
+  /// The song ids in a playlist, for the Add to playlist check. Jellyfin cannot
+  /// be asked which playlists hold a song, so each one is asked (as the desktop).
+  /// ponytail: one request per playlist per open; cache if huge playlists make it slow.
+  Future<Set<String>> playlistSongIds(String id) async {
+    final j = jf;
+    if (j == null) return const {};
+    final res = await j.get('/Playlists/$id/Items', {'userId': j.userId, 'Fields': '', 'EnableImages': false, 'EnableUserData': false});
+    return {for (final i in ((res as Map)['Items'] as List? ?? const [])) if (i is Map && i['Id'] is String) i['Id'] as String};
   }
 
   /// An album's tracks in disc and track order, or a playlist's in its order.

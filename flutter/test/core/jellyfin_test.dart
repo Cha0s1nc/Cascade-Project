@@ -297,13 +297,6 @@ void main() {
     expect(canDownload({'EnableContentDownloading': true}), isTrue);
   });
 
-  test('single-library mode keeps the first chosen music library, or the first there is', () {
-    final libs = <Item>[{'Id': 'a'}, {'Id': 'b'}];
-    expect(singleMusicLibrary(['b', 'a'], libs), ['b']);
-    expect(singleMusicLibrary([], libs), ['a']);
-    expect(singleMusicLibrary([], []), isEmpty);
-  });
-
   test('password sign-in keeps the token, never the password; a wrong one is a 401', () async {
     SharedPreferences.setMockInitialValues({});
     Map? sent;

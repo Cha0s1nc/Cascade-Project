@@ -347,7 +347,7 @@ class _SignInState extends State<SignIn> {
         SelectableText(_code!.length == 6 ? '${_code!.substring(0, 3)} ${_code!.substring(3)}' : _code!, style: ds(44)),
         const SizedBox(height: 8),
         Text(
-          'Approve this code in Jellyfin on any device you\'re signed in on (Cascade\'s Settings > Account, or Jellyfin\'s user menu > Quick Connect). No password typed here.',
+          'Approve this code in Jellyfin on any device you\'re signed in on (Cascade\'s Settings > Advanced > Account, or Jellyfin\'s user menu > Quick Connect). No password typed here.',
           style: ts(12, c: K.text2, h: 1.35),
         ),
       ],

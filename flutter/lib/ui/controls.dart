@@ -87,7 +87,17 @@ class _ToggleState extends State<Toggle> {
   }
 }
 
-/// A group: a card with a caps title over its rows, divided by hairlines.
+/// Bigger text and more room in the rows below it: the Simple settings.
+class RoomyRows extends InheritedWidget {
+  const RoomyRows({super.key, required super.child});
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<RoomyRows>() != null;
+
+  @override
+  bool updateShouldNotify(RoomyRows old) => false;
+}
+
+/// A group: a card with a caps title over its rows, divided by hairlines. An
+/// empty [title] leaves the heading out.
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup(this.title, this.children, {super.key, this.note});
   final String title;
@@ -106,16 +116,17 @@ class SettingsGroup extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: K.line)),
+        if (title.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: K.line)),
+            ),
+            child: Text(
+              title.toUpperCase(),
+              style: ts(11, w: FontWeight.w600, c: K.text3, ls: 0.66),
+            ),
           ),
-          child: Text(
-            title.toUpperCase(),
-            style: ts(11, w: FontWeight.w600, c: K.text3, ls: 0.66),
-          ),
-        ),
         for (final (i, c) in children.indexed)
           DecoratedBox(
             decoration: BoxDecoration(
@@ -135,9 +146,12 @@ class SettingsGroup extends StatelessWidget {
 
 /// One row: name and description on the left, the control on the right.
 class SettingRow extends StatelessWidget {
-  const SettingRow(this.title, {super.key, this.subtitle, this.trailing, this.indent = 0, this.enabled = true, this.error = false});
+  const SettingRow(this.title, {super.key, this.subtitle, this.trailing, this.indent = 0, this.enabled = true, this.error = false, this.stacked = false});
   final String title;
   final String? subtitle;
+
+  /// [trailing] under the text instead of beside it, for a wide control.
+  final bool stacked;
 
   /// The subtitle is an error message: red, and read out as it appears.
   final bool error;
@@ -146,35 +160,39 @@ class SettingRow extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) => Opacity(
-    opacity: enabled ? 1 : 0.45,
-    child: IgnorePointer(
-      ignoring: !enabled,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(14 + indent, 11, 14, 11),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: ts(13, w: FontWeight.w500)),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Semantics(
-                      liveRegion: error,
-                      child: Text(subtitle!, style: ts(11, c: error ? K.error : K.text3, h: 1.35)),
-                    ),
+  Widget build(BuildContext context) {
+    final roomy = RoomyRows.of(context);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: ts(roomy ? 15 : 13, w: FontWeight.w500)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Semantics(
+            liveRegion: error,
+            child: Text(subtitle!, style: ts(roomy ? 13 : 11, c: error ? K.error : (roomy ? K.text2 : K.text3), h: 1.35)),
+          ),
+        ],
+      ],
+    );
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: IgnorePointer(
+        ignoring: !enabled,
+        child: Padding(
+          padding: roomy ? EdgeInsets.fromLTRB(16 + indent, 15, 16, 15) : EdgeInsets.fromLTRB(14 + indent, 11, 14, 11),
+          child: stacked && trailing != null
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [text, trailing!])
+              : Row(
+                  children: [
+                    Expanded(child: text),
+                    if (trailing != null) ...[const SizedBox(width: 16), trailing!],
                   ],
-                ],
-              ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 16), trailing!],
-          ],
+                ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A row with a toggle.
@@ -376,11 +394,13 @@ class Segmented<T> extends StatelessWidget {
   final ValueChanged<T>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => _track(RoomyRows.of(context));
+
+  Widget _track(bool roomy) => Container(
     padding: const EdgeInsets.all(2),
     decoration: BoxDecoration(
       color: K.surface,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(roomy ? 9 : 7),
       border: Border.all(color: K.line),
     ),
     child: Row(
@@ -388,19 +408,22 @@ class Segmented<T> extends StatelessWidget {
       spacing: 2,
       children: [
         for (final MapEntry(:key, value: label) in items.entries)
-          Hover(
-            onTap: onChanged == null ? null : () => onChanged!(key),
-            builder: (_, on) => AnimatedContainer(
-              duration: Motion.fast,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: key == value ? K.panel : Colors.transparent,
-                borderRadius: BorderRadius.circular(5),
-                boxShadow: key == value ? const [BoxShadow(color: Color(0x33000000), blurRadius: 2, offset: Offset(0, 1))] : null,
-              ),
-              child: Text(
-                label,
-                style: ts(11, w: FontWeight.w500, c: key == value || on ? K.text : K.text2),
+          Semantics(
+            selected: key == value,
+            child: Hover(
+              onTap: onChanged == null ? null : () => onChanged!(key),
+              builder: (_, on) => AnimatedContainer(
+                duration: Motion.fast,
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: roomy ? 7 : 4),
+                decoration: BoxDecoration(
+                  color: key == value ? (roomy ? K.accent : K.panel) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(roomy ? 7 : 5),
+                  boxShadow: key == value ? const [BoxShadow(color: Color(0x33000000), blurRadius: 2, offset: Offset(0, 1))] : null,
+                ),
+                child: Text(
+                  label,
+                  style: ts(roomy ? 13 : 11, w: FontWeight.w500, c: roomy && key == value ? K.ink : (key == value || on ? K.text : K.text2)),
+                ),
               ),
             ),
           ),
@@ -479,25 +502,28 @@ class _PillTabsState extends State<PillTabs> {
           spacing: 2,
           children: [
             for (final (id, label, icon) in widget.tabs)
-              Hover(
+              Semantics(
                 key: _keys.putIfAbsent(id, GlobalKey.new),
-                onTap: () => widget.onChanged(id),
-                builder: (_, on) {
-                  final c = id == widget.value ? K.ink : (on ? K.text : K.text2);
-                  return Padding(
-                    padding: EdgeInsets.symmetric(horizontal: widget.small ? 10 : 14, vertical: 6),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (icon != null && !widget.small) ...[Icon(icon, size: 14, color: c), const SizedBox(width: 6)],
-                        Text(
-                          label,
-                          style: ts(12.5, w: FontWeight.w600, c: c),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                selected: id == widget.value,
+                child: Hover(
+                  onTap: () => widget.onChanged(id),
+                  builder: (_, on) {
+                    final c = id == widget.value ? K.ink : (on ? K.text : K.text2);
+                    return Padding(
+                      padding: EdgeInsets.symmetric(horizontal: widget.small ? 10 : 14, vertical: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (icon != null && !widget.small) ...[Icon(icon, size: 14, color: c), const SizedBox(width: 6)],
+                          Text(
+                            label,
+                            style: ts(12.5, w: FontWeight.w600, c: c),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
           ],
         ),

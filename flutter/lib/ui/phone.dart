@@ -187,7 +187,7 @@ class _PhoneShellState extends State<PhoneShell> {
                                                 child: c,
                                               ),
                                       ),
-                                      child: KeyedSubtree(key: ObjectKey(_nav.top), child: _body()),
+                                      child: KeyedSubtree(key: ValueKey((_nav.top, LibraryScope.of(context).edits)), child: _body()),
                                     ),
                                   ),
                                 ],

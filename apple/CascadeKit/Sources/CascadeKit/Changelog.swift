@@ -16,11 +16,12 @@ import Foundation
 /// fails loudly instead of quietly dropping a version.
 public enum Changelog {
     public enum Platform: String, CaseIterable, Sendable {
-        case desktop, mac, apple, android
+        case desktop, flutter, mac, apple, android
 
         var title: String {
             switch self {
             case .desktop: "Desktop"
+            case .flutter: "Flutter"
             case .mac: "Mac"
             case .apple: "Apple"
             case .android: "Android"
@@ -99,7 +100,7 @@ public enum Changelog {
             try closePlatform()
             if let e = entry {
                 if e.platforms.isEmpty {
-                    throw ParseError(line: entryLine, message: "\(e.version) has no ### Desktop, ### Mac, ### Apple or ### Android section")
+                    throw ParseError(line: entryLine, message: "\(e.version) has no ### Desktop, ### Flutter, ### Mac, ### Apple or ### Android section")
                 }
                 entries.append(e)
             }
@@ -140,7 +141,7 @@ public enum Changelog {
                 if line.hasPrefix("### ") || line == "###" {
                     guard let e = entry else { throw ParseError(line: n, message: "\"\(line)\" comes before any version heading") }
                     guard let key = Platform.allCases.first(where: { line == "### \($0.title)" }) else {
-                        throw ParseError(line: n, message: "expected \"### Desktop\", \"### Mac\", \"### Apple\" or \"### Android\", found \"\(line)\"")
+                        throw ParseError(line: n, message: "expected \"### Desktop\", \"### Flutter\", \"### Mac\", \"### Apple\" or \"### Android\", found \"\(line)\"")
                     }
                     if e.platforms[key] != nil || platform == key {
                         throw ParseError(line: n, message: "\(e.version) has two \(key.title) sections")
@@ -160,7 +161,7 @@ public enum Changelog {
             if platform != nil {
                 body.append(raw)
             } else if let e = entry, !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                throw ParseError(line: n, message: "text in \(e.version) before its first ### Desktop, ### Mac, ### Apple or ### Android heading")
+                throw ParseError(line: n, message: "text in \(e.version) before its first ### Desktop, ### Flutter, ### Mac, ### Apple or ### Android heading")
             }
         }
 

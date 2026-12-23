@@ -126,6 +126,15 @@ class Jellyfin {
     return _read(await _send(() => _http.get(_uri(path, query), headers: headers)));
   }
 
+  /// A file's bytes (a subtitle). [timeout] is long for one the server first
+  /// has to pull out of a film.
+  Future<List<int>> bytes(String path, {Duration timeout = const Duration(minutes: 3)}) async {
+    if (offline != null) throw JellyfinError('Not available offline');
+    final res = await _http.get(_uri(path, const {}), headers: headers).timeout(timeout);
+    if (res.statusCode >= 300) throw JellyfinError(errorMessage(res), res.statusCode);
+    return res.bodyBytes;
+  }
+
   Future<dynamic> post(String path, [Object? body, Map<String, Object?> query = const {}]) async => offline != null
       ? (write ?? (_, _, _, _) => throw JellyfinError('Not available offline'))('POST', path, body, query)
       : _read(
@@ -517,11 +526,6 @@ List<String> effectiveLibraryIds(List<Item> categoryLibs, List<String>? saved) {
   if (saved == null) return categoryLibs.length == 1 ? [categoryLibs.first['Id'] as String] : const [];
   return saved.where((id) => categoryLibs.any((l) => l['Id'] == id)).toList();
 }
-
-/// Music in single-library mode (the desktop's singleLibraryMode): only the
-/// first chosen library, or the server's first when nothing chosen is left.
-List<String> singleMusicLibrary(List<String> chosen, List<Item> musicLibs) =>
-    chosen.isNotEmpty ? [chosen.first] : [if (musicLibs.isNotEmpty) musicLibs.first['Id'] as String];
 
 /// One Continue watching card per series: the first episode seen of each
 /// SeriesId wins, so the caller's order decides. An episode with no SeriesId

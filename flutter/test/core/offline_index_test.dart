@@ -795,4 +795,13 @@ void main() {
     expect(back.background!.single.text, 'oh');
     expect(back.words!.single.end, 5);
   });
+
+  test('a song downloaded by itself is still there after a restart', () {
+    final index = emptyIndex();
+    addCollection(index, {'Id': 's1', 'Name': 'One', 'Type': 'Audio'}, [{'Id': 's1', 'Name': 'One', 'Type': 'Audio'}]);
+    markReady(index, 's1', 'media/s1.flac', 5);
+    final back = parseIndex(jsonDecode(index.json));
+    expect(back.tracks['s1']?.file, 'media/s1.flac');
+    expect(collectionOf(back, 's1'), isNotNull);
+  });
 }

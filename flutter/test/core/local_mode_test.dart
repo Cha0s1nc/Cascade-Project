@@ -16,7 +16,7 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   test('Library runs on a folder with no server', () async {
-    SharedPreferences.setMockInitialValues({'libraryIds': ['server-lib'], 'singleLibraryMode': true});
+    SharedPreferences.setMockInitialValues({'libraryIds': ['server-lib']});
     final music = Directory('${tmp.path}/Music');
     for (final rel in ['A/One/01 First.mp3', 'A/One/02 Second.mp3', 'Films/Film (2020)/Film (2020).mkv']) {
       File('${music.path}/$rel')
@@ -40,7 +40,6 @@ void main() {
 
     expect(lib.error, isNull);
     expect(lib.signedIn, isTrue);
-    expect(lib.singleLibrary, isFalse, reason: "Local mode reads its own keys, not the server's");
     expect(lib.musicLibs.map((l) => l['Name']), ['Music']);
     expect(lib.recentlyAdded.map((a) => a.title), ['One']);
     final songs = await lib.songItems();
@@ -74,9 +73,9 @@ void main() {
     expect(() => lib.jf!.post('/Items/$film/Refresh'), throwsA(anything), reason: 'anything else is refused');
 
     // The library choices are kept under Local mode's keys.
-    await lib.setSingleLibrary(true);
+    await lib.setLibraries(music: [lib.musicLibs.first['Id'] as String]);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('localSingleLibraryMode'), isTrue);
+    expect(prefs.getStringList('localLibraryIds'), [lib.musicLibs.first['Id']]);
     expect(prefs.getStringList('libraryIds'), ['server-lib']);
 
     await lib.leaveLocal();

@@ -239,6 +239,15 @@ function fieldsToArray(str) {
   return str.split(',').map(s => s.trim()).filter(Boolean)
 }
 
+// The server only applies artists from these lists of { Name }; the plain
+// Artists and AlbumArtist fields are ignored on the way back. A field left as
+// it was loaded sends nothing new, so "Tyler, The Creator" is never split by a
+// save about something else.
+function artistEdits(inputId, key, loaded) {
+  const typed = document.getElementById(inputId).value.trim()
+  return typed === loaded.trim() ? {} : { [key]: fieldsToArray(typed).map(Name => ({ Name })) }
+}
+
 function markDirty() {
   if (editorJf && editorJf.isAdmin) document.getElementById('btn-save').disabled = false
 }
@@ -301,8 +310,8 @@ document.getElementById('btn-save').addEventListener('click', async () => {
     ...editorItem,
     Name:              document.getElementById('f-name').value.trim() || editorItem.Name,
     Album:             document.getElementById('f-album').value.trim(),
-    AlbumArtist:       document.getElementById('f-album-artist').value.trim(),
-    Artists:           fieldsToArray(document.getElementById('f-artists').value),
+    ...artistEdits('f-album-artist', 'AlbumArtists', editorItem.AlbumArtist || ''),
+    ...artistEdits('f-artists', 'ArtistItems', (editorItem.Artists || []).join(', ')),
     Genres:            fieldsToArray(document.getElementById('f-genres').value),
     ProductionYear:    document.getElementById('f-year').value  === '' ? null : parseInt(document.getElementById('f-year').value, 10),
     IndexNumber:       document.getElementById('f-track').value === '' ? null : parseInt(document.getElementById('f-track').value, 10),
@@ -317,7 +326,12 @@ document.getElementById('btn-save').addEventListener('click', async () => {
     })
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
 
-    editorItem = updated
+    // What was typed is what is loaded now, for the next save's comparison.
+    editorItem = {
+      ...updated,
+      AlbumArtist: document.getElementById('f-album-artist').value.trim(),
+      Artists: [document.getElementById('f-artists').value.trim()],
+    }
     window.metadataEditor.saved(editorItem.Id)
 
     status.className = 'save-status ok'

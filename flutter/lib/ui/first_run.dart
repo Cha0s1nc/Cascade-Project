@@ -90,7 +90,7 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
 
   List<(String, String, Widget Function())> get _steps => [
     if (widget.lib.musicLibs.length > 1 || widget.lib.movieLibs.isNotEmpty || widget.lib.showLibs.isNotEmpty)
-      ('Your libraries', 'Pick what Cascade shows. You can change this in Settings > Library.', _libraries),
+      ('Your libraries', 'Pick what Cascade shows. You can change this in Settings.', _libraries),
     ('Crossfade', 'Fade each song into the next, or play them back to back.', _crossfade),
     // Local mode plays the files as they are: there is no server to convert them.
     if (widget.lib.local == null) ('Streaming quality', 'Above this, the server converts files down. Original plays them as they are.', _quality),

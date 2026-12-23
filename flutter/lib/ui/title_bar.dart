@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/ui/miniplayer.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,7 @@ Future<void> setUpWindow() async {
 
 /// The narrowest the window may be, as last applied.
 Size _minSize = const Size(420, 520);
+Size get fullMinimumSize => _minSize;
 
 /// The narrowest the window may be for [s]: the compact desktop layout stops
 /// at 640 px of layout (so wider by the interface size), the phone layout at 420.
@@ -283,26 +285,4 @@ class BareTitleBar extends StatelessWidget {
             ],
           ),
         );
-}
-
-/// The miniplayer: the main window shrunk to a small player that stays on
-/// top, and put back where it was on the way out. ponytail: one window, not
-/// a second one beside the main window as on the desktop; a separate window
-/// can come with multi-window support.
-final miniMode = ValueNotifier(false);
-Rect? _before;
-
-Future<void> setMiniMode(bool on) async {
-  if (!inlineTitleBar || on == miniMode.value) return;
-  if (on) {
-    _before = await windowManager.getBounds();
-    await windowManager.setMinimumSize(const Size(320, 104));
-    await windowManager.setSize(const Size(420, 112));
-    await windowManager.setAlwaysOnTop(true);
-  } else {
-    await windowManager.setAlwaysOnTop(false);
-    await windowManager.setMinimumSize(_minSize);
-    if (_before != null) await windowManager.setBounds(_before!);
-  }
-  miniMode.value = on;
 }

@@ -195,7 +195,10 @@ const maxHistoryEntries = 200;
 const spicyLyricsDays = 25;
 
 const _mediaTypes = {'Audio', 'Movie', 'Episode'};
-const _collectionTypes = {'MusicAlbum', 'Playlist', 'Movie', 'Episode', 'Season', 'Series'};
+
+/// Audio is a song downloaded by itself. The desktop app has no such thing and
+/// leaves it out when it reads this, so those do not survive switching back.
+const _collectionTypes = {'MusicAlbum', 'Playlist', 'Movie', 'Episode', 'Season', 'Series', 'Audio'};
 
 bool _isFinite(Object? v) => v is num && v.isFinite;
 bool _isMap(Object? v) => v is Map;

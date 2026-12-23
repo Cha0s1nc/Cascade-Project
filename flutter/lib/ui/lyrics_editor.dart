@@ -26,6 +26,17 @@ import 'package:cascade/ui/scopes.dart';
 final lyricsEdited = ValueNotifier<String?>(null);
 
 /// Whether the editor can open here: a computer, with the plugin's editor.
+/// Why Edit lyrics shows greyed out: the server has Cascade Server, but a build
+/// from before the editor (1.2.0 and older), so the button would otherwise just
+/// be missing. A server without the plugin at all shows nothing.
+String? editLyricsBlocked(BuildContext context) {
+  final lib = LibraryScope.read(context);
+  if (!(Platform.isLinux || Platform.isWindows || Platform.isMacOS) || lib.offline) return null;
+  return lib.cascadeServer && !lib.lyricsEditor ? needsNewerServer : null;
+}
+
+const needsNewerServer = 'Needs a newer Cascade Server on the server';
+
 bool canEditLyrics(BuildContext context) =>
     (Platform.isLinux || Platform.isWindows || Platform.isMacOS) && LibraryScope.read(context).lyricsEditor && !LibraryScope.read(context).offline;
 

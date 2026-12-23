@@ -98,8 +98,13 @@ class Nav extends ChangeNotifier {
     return true;
   }
 
+  /// Settings on a phone has a step of its own, from a page to the list of
+  /// pages (ui/settings_panel.dart): true when it took this Back.
+  bool Function()? settingsBack;
+
   /// One step back in this tab; false at its start.
   bool back() {
+    if (view == 'settings' && (settingsBack?.call() ?? false)) return true;
     final s = stack(view);
     if (s.length < 2) return false;
     _forward.putIfAbsent(view, () => []).add(s.removeLast());

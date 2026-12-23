@@ -21,5 +21,6 @@ void main() {
     expect(a['state'], 'Radiohead');
     expect(a['timestamps'], {'start': 1000, 'end': 1000 + 290 * 1000});
     expect(a['assets'], {'large_text': 'In Rainbows'});
+    expect(presenceActivity(reckoner, 1000, art: 'https://x/600x600bb.jpg')['assets'], {'large_image': 'https://x/600x600bb.jpg', 'large_text': 'In Rainbows'});
   });
 }

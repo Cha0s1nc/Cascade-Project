@@ -29,7 +29,6 @@ const accountKeys = [
   'libraryIds',
   'movieLibraryIds',
   'showLibraryIds',
-  'singleLibraryMode',
   'collapsedLibs',
   'smartPlaylists',
   'recentSearches',

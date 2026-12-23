@@ -206,6 +206,12 @@ Album art is looked up from the iTunes catalog by artist and album, so it works 
 
 ---
 
+## Cha0s Stream
+
+The older app always lets [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Stream) connect. In the new app it is off until you turn it on in **Settings → Integrations → Cha0s Stream**. While it is on, Cascade listens on this computer only (`127.0.0.1`, port 47847) and shares what is playing, play and skip controls, and your Jellyfin address and sign-in, which Cha0s Stream uses for song requests. Any program running as you can read the token file that unlocks it, so leave it off if you don't use it. Turning it off closes the port and deletes the token file.
+
+---
+
 ## Context menu
 
 Right-click the album art in the player bar (or click the **···** button in the full-screen overlay) for:

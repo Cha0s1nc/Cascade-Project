@@ -6,6 +6,7 @@
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/main.dart';
+import 'package:cascade/ui/simple_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,7 +46,7 @@ void main() {
       tester,
     ) async {
       addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'settingsLayout': 'advanced'});
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       final player = Player(audio: false, settings: await Settings.load())..playing = false;
@@ -103,6 +104,18 @@ void main() {
           for (final tab in ['Search', 'Library', 'Settings', 'Home']) {
             await go(tab, last: true);
           }
+        }
+        // Settings' Simple layout, page by page (a phone goes back to the list).
+        await go('Settings', last: !desktop);
+        player.settings.setSimpleLayout(true);
+        await settle(tester);
+        for (final p in simplePages) {
+          if (find.text('All settings').evaluate().isNotEmpty) await go('All settings');
+          final row = find.descendant(of: find.byType(SimpleSettings), matching: find.text(p.name));
+          if (row.evaluate().isEmpty) continue;
+          where = 'Simple ${p.name}';
+          await tester.tap(row.first, warnIfMissed: false);
+          await settle(tester);
         }
       } finally {
         FlutterError.onError = old;

@@ -24,6 +24,17 @@ class MainFlutterWindow: NSWindow {
     self.titlebarAppearsTransparent = true
     self.styleMask.insert(.fullSizeContentView)
 
+    // In full screen macOS keeps a toolbar on screen above the content instead of over it, so
+    // the empty one above showed as a tall blank band at the top. Full screen has no traffic
+    // lights to line up, so the toolbar goes away there and comes back on the way out.
+    let center = NotificationCenter.default
+    center.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: self, queue: .main) { [weak self] _ in
+      self?.toolbar?.isVisible = false
+    }
+    center.addObserver(forName: NSWindow.willExitFullScreenNotification, object: self, queue: .main) { [weak self] _ in
+      self?.toolbar?.isVisible = true
+    }
+
     super.awakeFromNib()
   }
 }

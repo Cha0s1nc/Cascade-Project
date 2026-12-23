@@ -489,6 +489,7 @@ class _DesktopShellState extends State<DesktopShell> {
   List<Widget> _lyricsButtons(BuildContext context) {
     final p = PlayerScope.read(context), song = p.song;
     if (song == null) return const [];
+    final noEditor = song.live ? null : editLyricsBlocked(context);
     return [
       if (p.settings.nowPlayingLayout != 'focus' && canFixMatch(context, song)) ...[
         IconBtn(
@@ -501,6 +502,9 @@ class _DesktopShellState extends State<DesktopShell> {
       ],
       if (!song.live && canEditLyrics(context)) ...[
         IconBtn(Icons.edit_note_rounded, 'Edit lyrics', () => openLyricsEditor(context, song)),
+        const SizedBox(width: 4),
+      ] else if (noEditor != null) ...[
+        IconBtn(Icons.edit_note_rounded, 'Edit lyrics: ${noEditor[0].toLowerCase()}${noEditor.substring(1)}', null),
         const SizedBox(width: 4),
       ],
     ];
@@ -546,7 +550,17 @@ class _DesktopShellState extends State<DesktopShell> {
           when: ready && !_np.open,
           child: child!,
         ),
-        child: SearchField(focus: _search, wide: w >= 200, tucked: tucked, dropdown: _nav.view != 'search', onSearch: () => _go('search')),
+        child: SearchField(
+          focus: _search,
+          wide: w >= 200,
+          tucked: tucked,
+          dropdown: _nav.view != 'search',
+          // The results, not the page an earlier search was left on.
+          onSearch: () {
+            _go('search');
+            _nav.home();
+          },
+        ),
       ),
     );
   }
@@ -1230,7 +1244,7 @@ class _MainPanelState extends State<_MainPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final key = ObjectKey(widget.entry);
+    final key = ValueKey((widget.entry, LibraryScope.of(context).edits));
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: DecoratedBox(
@@ -1516,7 +1530,7 @@ class SeekBar extends StatelessWidget {
         children: [
           SizedBox(
             width: 40,
-            child: Text(
+            child: RollingText(
               fmt(p.position),
               textAlign: TextAlign.right,
               style: ts(11, w: FontWeight.w500, c: K.text3, tab: true),
@@ -1528,7 +1542,7 @@ class SeekBar extends StatelessWidget {
           ),
           SizedBox(
             width: 40,
-            child: Text(
+            child: RollingText(
               fmt(length),
               style: ts(11, w: FontWeight.w500, c: K.text3, tab: true),
             ),

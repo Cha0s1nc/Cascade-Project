@@ -10,8 +10,10 @@ import 'package:cascade/core/browse.dart' show parseCollapsedLibs;
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/rediscover.dart';
+import 'package:cascade/ui/metadata_editor.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/pages/detail.dart';
+import 'package:cascade/ui/pages/downloads.dart' show VideoDownloadButton, FollowShowButton;
 import 'package:cascade/ui/pages/home.dart';
 import 'package:cascade/ui/pages/library.dart';
 import 'package:cascade/ui/controls.dart' show PillTabs;
@@ -310,7 +312,7 @@ Future<void> _playPoster(BuildContext context, Video v, {bool fromStart = false}
 void videoMenu(BuildContext context, Video v, Offset at) {
   final lib = LibraryScope.read(context);
   final fav = lib.isFavorite(v.id, v.favorite);
-  showItemMenu(context, at, [
+  showItemMenu(context, at, disabled: editMetadataOff(lib), [
     (_playLabel(v), Icons.play_arrow_rounded, () => _playPoster(context, v)),
     if (v.type == 'Movie' && v.progress > 0) ('Play from the start', Icons.replay_rounded, () => _playPoster(context, v, fromStart: true)),
     null,
@@ -324,6 +326,7 @@ void videoMenu(BuildContext context, Video v, Offset at) {
     ),
     (fav ? 'Unlike' : 'Like', fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, () => lib.toggleFavorite(v.id, v.favorite)),
     ('Go to details', Icons.info_outline_rounded, () => openVideo(context, v)),
+    editMetadataEntry(context, v.id),
   ]);
 }
 
@@ -517,6 +520,7 @@ class _VideoPageState extends State<VideoPage> {
     builder: (context, d) {
       final (item, episodes) = d;
       final j = LibraryScope.read(context).jf!;
+      final canEdit = editMetadataBlocked(LibraryScope.of(context)) == null;
       final v = poster(j, item);
       final (:bySeason, :seasons, :first) = seasonsOf(episodes);
       final season = bySeason.containsKey(_season) ? _season! : first;
@@ -544,7 +548,13 @@ class _VideoPageState extends State<VideoPage> {
                 if (item['RunTimeTicks'] != null && item['Type'] != 'Series') '${((item['RunTimeTicks'] as num) / 6e8).round()} min',
               ].join(' · '),
               voice: (item['Taglines'] as List?)?.firstOrNull as String?,
-              actions: [playVideoButton(context, item), likeBtn(context, v.id, (item['UserData'] as Map?)?['IsFavorite'] == true)],
+              actions: [
+                playVideoButton(context, item),
+                likeBtn(context, v.id, (item['UserData'] as Map?)?['IsFavorite'] == true),
+                VideoDownloadButton(item),
+                if (item['Type'] == 'Series') FollowShowButton(item['Id'] as String),
+                if (canEdit) GlassBtn(Icons.edit_outlined, editMetadataLabel, () => openMetadataEditor(context, v.id)),
+              ],
             ),
           ),
           if ((item['Overview'] as String? ?? '').isNotEmpty)
@@ -564,14 +574,27 @@ class _VideoPageState extends State<VideoPage> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: PillTabs(
-                      small: true,
-                      tabs: [for (final n in seasons) ('$n', n == 0 ? 'Specials' : 'Season $n', null)],
-                      value: '$season',
-                      onChanged: (n) => setState(() => _season = int.parse(n)),
-                    ),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: PillTabs(
+                            small: true,
+                            tabs: [for (final n in seasons) ('$n', n == 0 ? 'Specials' : 'Season $n', null)],
+                            value: '$season',
+                            onChanged: (n) => setState(() => _season = int.parse(n)),
+                          ),
+                        ),
+                      ),
+                      // The season shown, as one download.
+                      if (seasonItem(item, eps) case final s?) ...[
+                        const SizedBox(width: 8),
+                        VideoDownloadButton(s, small: true),
+                        if (canEdit)
+                          IconBtn(Icons.edit_outlined, 'Edit this season\'s metadata', () => openMetadataEditor(context, s['Id'] as String), size: 16),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -644,6 +667,8 @@ class _VideoPageState extends State<VideoPage> {
                             ),
                           ),
                           if (!_unwatched(e)) Icon(Icons.check_circle_rounded, size: 16, color: K.accent),
+                          VideoDownloadButton(e, small: true),
+                          if (canEdit) IconBtn(Icons.edit_outlined, 'Edit this episode\'s metadata', () => openMetadataEditor(c, e['Id'] as String), size: 16),
                         ],
                       ),
                     ),
@@ -658,6 +683,23 @@ class _VideoPageState extends State<VideoPage> {
 }
 
 bool _unwatched(Item e) => (e['UserData'] as Map?)?['Played'] != true;
+
+/// A season as an item to download, made from its episodes' own fields
+/// (the page lists episodes, not seasons); null without a season id.
+Item? seasonItem(Item series, List<Item> episodes) {
+  final e = episodes.firstOrNull;
+  final id = e?['SeasonId'];
+  if (e == null || id is! String) return null;
+  final n = e['ParentIndexNumber'] as int?;
+  return {
+    'Id': id,
+    'Name': e['SeasonName'] ?? (n == 0 ? 'Specials' : 'Season ${n ?? ''}'),
+    'Type': 'Season',
+    'SeriesId': series['Id'],
+    'SeriesName': series['Name'],
+    'IndexNumber': ?n,
+  };
+}
 
 /// A show's episodes by season, the seasons in order with Specials (0) last,
 /// and the one to open on: the first with an episode left to watch, else the

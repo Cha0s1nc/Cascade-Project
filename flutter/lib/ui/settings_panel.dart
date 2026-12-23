@@ -1,4 +1,8 @@
-// Settings as the Electron app lays it out: six tabs in a pill track whose
+// Settings, in one of two layouts over the same settings, switched at the top
+// of every page: Simple (simple_settings.dart), a few plainly worded pages, and
+// Advanced, all of it. A new setting goes here, in Advanced.
+//
+// Advanced is as the Electron app lays it out: six tabs in a pill track whose
 // accent pill slides to the chosen one, panes that slide sideways as tabs
 // change, and each tab's settings in grouped cards. The look of Now Playing
 // and the lyrics is not here: it is in the Style menu, which the Style
@@ -21,6 +25,7 @@ import 'package:cascade/core/lyric_translation.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
+import 'package:cascade/core/video_stream.dart' show videoQualitySteps;
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/core/switch_back.dart';
@@ -29,6 +34,7 @@ import 'package:cascade/core/updater.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/engine/translator.dart';
 import 'package:cascade/platform/waterfall.dart' show waterfallDefaultRelay;
+import 'package:cascade/platform/stream_control.dart';
 import 'package:cascade/ui/audio_calibration.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/eq_editor.dart';
@@ -36,6 +42,7 @@ import 'package:cascade/ui/local_mode.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/sign_in.dart';
+import 'package:cascade/ui/simple_settings.dart';
 import 'package:cascade/ui/style_menu.dart';
 import 'package:cascade/ui/update_dialog.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -49,28 +56,149 @@ const _tabs = [
   ('about', 'About', Icons.info_outline_rounded),
 ];
 
+/// Set right before showing Settings to land on one of [_tabs]: that visit is
+/// in Advanced, which has every setting, whatever layout is saved.
+final settingsLink = ValueNotifier<String?>(null);
+
 class SettingsPanel extends StatefulWidget {
-  const SettingsPanel({super.key, this.initial = 'library'});
-  final String initial;
+  const SettingsPanel({super.key});
 
   @override
   State<SettingsPanel> createState() => _SettingsPanelState();
 }
 
 class _SettingsPanelState extends State<SettingsPanel> {
-  late String _tab = widget.initial;
+  String _tab = 'library';
+
+  /// Simple's page, and on a phone whether it is open over the list of pages.
+  String _page = simplePages.first.id;
+  bool _inPage = false;
+
+  /// Advanced for this visit only: a link, or Simple's "See them".
+  bool _visit = false;
+
+  /// Simple shows the list or one page, not both (the width it was last given).
+  bool _phone = false;
+  Nav? _nav;
+
+  @override
+  void initState() {
+    super.initState();
+    settingsLink.addListener(_follow);
+    _follow();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _nav = NavScope.maybeRead(context)?..settingsBack = _back;
+  }
+
+  @override
+  void dispose() {
+    settingsLink.removeListener(_follow);
+    if (_nav?.settingsBack == _back) _nav!.settingsBack = null;
+    super.dispose();
+  }
+
+  void _follow() {
+    final tab = settingsLink.value;
+    if (tab == null) return;
+    settingsLink.value = null;
+    _advanced(tab);
+  }
+
+  void _advanced(String tab) => setState(() {
+    _tab = tab;
+    _visit = true;
+  });
+
+  bool get _simple => !_visit && PlayerScope.read(context).settings.simpleLayout;
+
+  /// A phone's Back: from a page to the list, then out of Settings.
+  bool _back() {
+    if (!_phone || !_inPage || !mounted || !_simple) return false;
+    setState(() => _inPage = false);
+    return true;
+  }
+
+  /// To the page nearest the one showing, so nothing jumps to the start.
+  void _switch(Settings s, bool simple) {
+    if (simple == _simple) return s.setSimpleLayout(simple);
+    setState(() {
+      _visit = false;
+      if (simple) {
+        _page = simplePageFor(_tab);
+        _inPage = true;
+      } else {
+        _tab = simplePages.firstWhere((p) => p.id == _page).tab;
+      }
+    });
+    s.setSimpleLayout(simple);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final small = MediaQuery.sizeOf(context).width < 860;
     final s = PlayerScope.of(context).settings;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) {
+        final simple = _simple;
+        return Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(narrow(context) ? 16 : 22, narrow(context) ? 12 : 18, narrow(context) ? 16 : 22, simple ? 12 : 4),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(child: Semantics(header: true, child: Text('Settings', style: ds(22)))),
+                  Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: 'Settings layout',
+                    child: RoomyRows(
+                      child: Segmented<bool>(value: simple, items: const {true: 'Simple', false: 'Advanced'}, onChanged: (v) => _switch(s, v)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: simple
+                  ? LayoutBuilder(
+                      builder: (context, box) {
+                        _phone = box.maxWidth < 560;
+                        return SimpleSettings(
+                          page: _page,
+                          list: _phone,
+                          inPage: _inPage,
+                          roomy: box.maxWidth >= 720,
+                          onPage: (p) => setState(() {
+                            _page = p;
+                            _inPage = true;
+                          }),
+                          onBack: _back,
+                          onAdvanced: _advanced,
+                        );
+                      },
+                    )
+                  : _advancedTabs(context),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _advancedTabs(BuildContext context) {
+    final small = MediaQuery.sizeOf(context).width < 860;
     final index = _tabs.indexWhere((t) => t.$1 == _tab);
     // Captured: the pane sliding out keeps its own tab even if it rebuilds.
     final tab = _tab;
     return Column(
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(16, small ? 12 : 22, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           // A phone scrolls the tabs; a desktop window shrinks them so none hide.
           child: Builder(
             builder: (context) {
@@ -92,7 +220,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             child: SlidingPanes(
               index: index,
               child: ListenableBuilder(
-                listenable: s,
+                listenable: PlayerScope.of(context).settings,
                 builder: (context, _) => ListView(
                   padding: EdgeInsets.fromLTRB(small ? 16 : 22, 6, small ? 16 : 22, 32),
                   children: [
@@ -124,65 +252,18 @@ class _SettingsPanelState extends State<SettingsPanel> {
 
   List<Widget> _library(BuildContext context) {
     final lib = LibraryScope.of(context), s = PlayerScope.read(context).settings;
-    final music = lib.jf?.libraryIds ?? const <String>[];
     return [
       if (lib.demo) const SettingsGroup('Libraries', [SettingRow('Sign in to choose libraries')]),
       if (lib.local case final l?) LocalFoldersGroup(lib: lib, local: l),
       if (lib.musicLibs.isNotEmpty)
         SettingsGroup('Music', [
-          if (lib.musicLibs.length > 1)
-            ToggleRow('One library at a time', lib.singleLibrary, lib.setSingleLibrary, subtitle: 'Instead of merging the libraries you pick into one view'),
-          SettingRow(
-            'Music libraries',
-            subtitle: lib.singleLibrary ? 'Turn one on to switch to it.' : 'Albums, artists and songs come from these. At least one stays on.',
-          ),
-          for (final l in lib.musicLibs)
-            ToggleRow(
-              l['Name'] as String? ?? '',
-              music.contains(l['Id']),
-              // The last one on cannot be turned off; in single-library mode
-              // turning one on switches to it.
-              music.contains(l['Id']) && (music.length == 1 || lib.singleLibrary)
-                  ? null
-                  : (on) {
-                      if (lib.singleLibrary) {
-                        lib.setLibraries(music: [l['Id'] as String]);
-                        return;
-                      }
-                      final ids = {...music};
-                      on ? ids.add(l['Id'] as String) : ids.remove(l['Id']);
-                      lib.setLibraries(music: ids.toList());
-                    },
-              indent: 12,
-            ),
+          const SettingRow('Music libraries', subtitle: 'Albums, artists and songs come from these. At least one stays on.'),
+          ...musicLibraryRows(lib, indent: 12),
         ]),
       if (lib.movieLibs.isNotEmpty || lib.showLibs.isNotEmpty)
         SettingsGroup('Movies and TV', [
           const SettingRow('Video libraries', subtitle: 'Turn them all off to hide Movies and TV Shows'),
-          for (final l in lib.movieLibs)
-            ToggleRow(
-              '${l['Name']}',
-              lib.movieIds.contains(l['Id']),
-              (on) {
-                final ids = {...lib.movieIds};
-                on ? ids.add(l['Id'] as String) : ids.remove(l['Id']);
-                lib.setLibraries(movies: ids.toList());
-              },
-              subtitle: 'Movies',
-              indent: 12,
-            ),
-          for (final l in lib.showLibs)
-            ToggleRow(
-              '${l['Name']}',
-              lib.showIds.contains(l['Id']),
-              (on) {
-                final ids = {...lib.showIds};
-                on ? ids.add(l['Id'] as String) : ids.remove(l['Id']);
-                lib.setLibraries(shows: ids.toList());
-              },
-              subtitle: 'TV Shows',
-              indent: 12,
-            ),
+          ...videoLibraryRows(lib, movies: 'Movies', shows: 'TV Shows', indent: 12),
         ]),
       if (!lib.demo && lib.local == null)
         SettingsGroup('Offline', [
@@ -196,39 +277,48 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
           // The sidebar's Offline Mode row switches it, so the downloads
           // themselves are looked after from here.
-          SettingRow(
-            'Downloads',
-            subtitle: 'Play, check on or remove what is saved on this device',
-            trailing: Pill('Manage', primary: false, onTap: () => NavScope.read(context).open(PageKind.view, ['downloads'])),
-          ),
+          const DownloadsRow('Downloads', 'Play, check on or remove what is saved on this device'),
+          StorageLimitRow('Storage limit', 'Downloads that would go past it wait. Nothing already here is removed.', s),
+          if (lib.movieLibs.isNotEmpty || lib.showLibs.isNotEmpty) ...[
+            ChoiceRow<String>(
+              'Video download quality',
+              subtitle: 'Original keeps the file as it is; a cap has the server make a smaller copy, which takes longer',
+              value: s.videoDownloadQuality,
+              items: videoDownloadChoices,
+              onChanged: s.setVideoDownloadQuality,
+              width: 160,
+            ),
+            RemoveWatchedRow('Remove watched episodes', 'A downloaded episode goes a day after you finish it. Movies stay.', s),
+          ],
         ]),
-      if (lib.local == null) SettingsGroup('Server', [
-        ToggleRow(
-          'Show Live TV as Radio',
-          s.radioEnabled,
-          s.setRadioEnabled,
-          subtitle: lib.hasLiveTv ? 'Your server\'s channels, in a Radio view' : 'Your server has no Live TV channels',
-        ),
-        SettingRow(
-          'Scan library on server',
-          subtitle: lib.isAdmin ? 'Look for new and changed files now' : needsAdmin,
-          trailing: ReasonPill(
-            'Scan',
-            !lib.isAdmin
-                ? null
-                : () async {
-                    try {
-                      await lib.scanServer();
-                      if (context.mounted) toast(context, 'The server is scanning.');
-                    } catch (e) {
-                      if (context.mounted) toast(context, 'Could not start a scan: $e', error: true);
-                    }
-                  },
-            reason: lib.isAdmin ? null : needsAdmin,
+      if (lib.local == null)
+        SettingsGroup('Server', [
+          ToggleRow(
+            'Show Live TV as Radio',
+            s.radioEnabled,
+            s.setRadioEnabled,
+            subtitle: lib.hasLiveTv ? 'Your server\'s channels, in a Radio view' : 'Your server has no Live TV channels',
           ),
-        ),
-        SettingRow('Refresh app', subtitle: 'Load everything from the server again', trailing: ReasonPill('Refresh', lib.refresh)),
-      ]),
+          SettingRow(
+            'Scan library on server',
+            subtitle: lib.isAdmin ? 'Look for new and changed files now' : needsAdmin,
+            trailing: ReasonPill(
+              'Scan',
+              !lib.isAdmin
+                  ? null
+                  : () async {
+                      try {
+                        await lib.scanServer();
+                        if (context.mounted) toast(context, 'The server is scanning.');
+                      } catch (e) {
+                        if (context.mounted) toast(context, 'Could not start a scan: $e', error: true);
+                      }
+                    },
+              reason: lib.isAdmin ? null : needsAdmin,
+            ),
+          ),
+          SettingRow('Refresh app', subtitle: 'Load everything from the server again', trailing: ReasonPill('Refresh', lib.refresh)),
+        ]),
       if (!lib.demo && lib.local == null && localModeAvailable) UseFoldersGroup(lib: lib),
     ];
   }
@@ -241,13 +331,21 @@ class _SettingsPanelState extends State<SettingsPanel> {
       SettingsGroup('Sound', [
         SliderRow(
           'Streaming quality',
-          subtitle: 'Above this, the server converts the file down',
+          subtitle: 'Songs above this are converted down by the server',
           value: (q < 0 ? 0 : q).toDouble(),
           min: 0,
           max: (steps.length - 1).toDouble(),
           step: 1,
           label: steps[q < 0 ? 0 : q].label,
           onChanged: (v) => s.setMaxBitrate(steps[v.round()].bitrate),
+        ),
+        ChoiceRow<int>(
+          'Video streaming quality',
+          subtitle: 'Movies and episodes above this are converted down by the server, from the next one you play',
+          value: s.maxVideoBitrate,
+          items: {...videoQualitySteps, if (!videoQualitySteps.containsKey(s.maxVideoBitrate)) s.maxVideoBitrate: '${s.maxVideoBitrate ~/ 1000} kbps'},
+          onChanged: s.setMaxVideoBitrate,
+          width: 160,
         ),
         ToggleRow(
           'Volume normalization',
@@ -263,16 +361,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
             items: const {'track': 'Track', 'album': 'Album'},
             onChanged: (v) => s.setNormalization(source: v),
           ),
-        ChoiceRow<String>(
-          'Output device',
-          value: p.devices.any((d) => d.name == s.outputDeviceId) ? s.outputDeviceId : 'auto',
-          items: {
-            'auto': 'System default',
-            for (final d in p.devices)
-              if (d.name != 'auto') d.name: d.description.isEmpty ? d.name : d.description,
-          },
-          onChanged: s.setOutputDevice,
-        ),
+        OutputDeviceRow('Output device', null, p),
         SettingRow(
           'Audio delay',
           subtitle: s.audioDelay == 0
@@ -334,7 +423,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ToggleRow(
           'Only from your server',
           s.serverOnlyLyrics,
-          (on) => _setServerOnly(context, s, on),
+          (on) => setServerOnly(context, s, on),
           subtitle: 'Ask only the Cascade Server plugin, so no lyrics site hears what you play',
         ),
         ChoiceRow<String>(
@@ -350,17 +439,6 @@ class _SettingsPanelState extends State<SettingsPanel> {
       const _StyleGroup(lyrics: true),
       if (lyricTranslator case final t?) _TranslationGroup(t),
     ];
-  }
-
-  /// Turning server-only on needs the plugin, as on the desktop: without it
-  /// there would be no lyrics at all, so say so instead.
-  Future<void> _setServerOnly(BuildContext context, Settings s, bool on) async {
-    final f = LibraryScope.read(context).lyrics;
-    if (on && f != null && !(await f.plugin()).present) {
-      if (context.mounted) toast(context, 'The Cascade Server plugin is not on this server, so lyrics can only come from elsewhere.', error: true);
-      return;
-    }
-    s.setServerOnlyLyrics(on);
   }
 
   /// Everything that reaches outside Cascade and Jellyfin: Discord, Spicy
@@ -382,53 +460,32 @@ class _SettingsPanelState extends State<SettingsPanel> {
     };
     return [
       SettingsGroup('Discord', [ToggleRow('Discord Rich Presence', s.discordRpc, s.setDiscordRpc, subtitle: 'Show what you are listening to on Discord')]),
+      if (streamControl case final c?)
+        SettingsGroup('Cha0s Stream', [
+          ListenableBuilder(
+            listenable: c,
+            builder: (_, _) => ToggleRow(
+              'Let Cha0s Stream connect',
+              s.streamControl,
+              s.setStreamControl,
+              subtitle: switch (c.state) {
+                StreamControlState.off =>
+                  'Shows what is playing on your stream, controls it, and takes song requests. While on, programs you run on this computer can use your Jellyfin sign-in.',
+                StreamControlState.on => 'Running. Programs you run on this computer can use your Jellyfin sign-in while this is on.',
+                StreamControlState.failed => 'Not running. ${c.problem}',
+              },
+            ),
+          ),
+        ]),
       if (!lib.demo) SettingsGroup('Spicy Lyrics', [SettingRow(spicyTitle, subtitle: spicyNote), _SpicyKey(lib)]),
       const SettingsGroup('Waterfall', [_WaterfallRelay()]),
     ];
   }
 
   List<Widget> _account(BuildContext context) {
-    final lib = LibraryScope.of(context), p = PlayerScope.read(context);
-    final accounts = lib.accounts;
+    final lib = LibraryScope.of(context);
     return [
-      if (lib.demo || accounts == null)
-        SettingsGroup('Account', [
-          SettingRow(
-            lib.demo ? 'You are looking at the demo' : 'Signed in as ${lib.jf?.userName ?? '?'}',
-            subtitle: lib.demo ? null : lib.jf?.server,
-            trailing: Pill(
-              lib.demo ? 'Leave the demo' : 'Sign out',
-              primary: false,
-              danger: !lib.demo,
-              onTap: () async {
-                await p.stop();
-                await lib.signOut();
-              },
-            ),
-          ),
-        ])
-      else
-        // Every saved account (core/accounts.dart): the active one signs out,
-        // the others switch in one click; Add signs in someone else.
-        SettingsGroup('Accounts', [
-          ListenableBuilder(
-            listenable: accounts,
-            builder: (context, _) => Column(
-              children: [
-                for (final a in accounts.list) _AccountRow(account: a, active: a.id == accounts.activeId, lib: lib),
-                SettingRow(
-                  'Add an account',
-                  subtitle: 'Someone else, or another server. Each keeps its own downloads, queue and library choices.',
-                  trailing: Pill(
-                    'Add',
-                    primary: false,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SignIn(adding: true))),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ]),
+      const AccountsGroup(),
       if (!lib.demo && lib.local == null) SettingsGroup('Quick Connect', [QuickConnectApprove(lib: lib)]),
       // Only when signed in with headers: then a rotated token can be put in
       // without signing out. Adding a proxy later means signing in again.
@@ -463,12 +520,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
           ),
       ]),
     SettingsGroup('Tips', [
-      ToggleRow(
-        'Show tips',
-        !s.tipsOff,
-        (on) => s.setTipsOff(!on),
-        subtitle: 'A short pointer the first time a feature comes up, like right-clicking a song',
-      ),
+      ToggleRow('Show tips', !s.tipsOff, (on) => s.setTipsOff(!on), subtitle: 'A short pointer the first time a feature comes up, like right-clicking a song'),
       SettingRow(
         'Show tips again',
         subtitle: 'Brings back every tip, including ones you already saw',
@@ -541,6 +593,168 @@ class _SettingsPanelState extends State<SettingsPanel> {
         ),
     ]),
   ];
+}
+
+// What both layouts show, so a setting does the same in either. -----------------
+
+/// Turning server-only on needs the plugin, as on the desktop: without it
+/// there would be no lyrics at all, so say so instead.
+Future<void> setServerOnly(BuildContext context, Settings s, bool on) async {
+  final f = LibraryScope.read(context).lyrics;
+  if (on && f != null && !(await f.plugin()).present) {
+    if (context.mounted) toast(context, 'The Cascade Server plugin is not on this server, so lyrics can only come from elsewhere.', error: true);
+    return;
+  }
+  s.setServerOnlyLyrics(on);
+}
+
+const videoDownloadChoices = {'original': 'Original', '1080p': '1080p', '720p': '720p'};
+
+List<Widget> _libraryRows(List<Map> libs, List<String> on, void Function(List<String>) save, {String? subtitle, double indent = 0, bool keepOne = false}) => [
+  for (final l in libs)
+    ToggleRow(
+      '${l['Name'] ?? ''}',
+      on.contains(l['Id']),
+      // The last one on cannot be turned off.
+      keepOne && on.contains(l['Id']) && on.length == 1
+          ? null
+          : (v) {
+              final ids = {...on};
+              v ? ids.add(l['Id'] as String) : ids.remove(l['Id']);
+              save(ids.toList());
+            },
+      subtitle: subtitle,
+      indent: indent,
+    ),
+];
+
+List<Widget> musicLibraryRows(Library lib, {String? subtitle, double indent = 0}) => _libraryRows(
+  lib.musicLibs,
+  lib.jf?.libraryIds ?? const [],
+  (ids) => lib.setLibraries(music: ids),
+  subtitle: subtitle,
+  indent: indent,
+  keepOne: true,
+);
+
+List<Widget> videoLibraryRows(Library lib, {required String movies, required String shows, double indent = 0}) => [
+  ..._libraryRows(lib.movieLibs, lib.movieIds, (ids) => lib.setLibraries(movies: ids), subtitle: movies, indent: indent),
+  ..._libraryRows(lib.showLibs, lib.showIds, (ids) => lib.setLibraries(shows: ids), subtitle: shows, indent: indent),
+];
+
+class DownloadsRow extends StatelessWidget {
+  const DownloadsRow(this.title, this.subtitle, {super.key});
+  final String title, subtitle;
+
+  @override
+  Widget build(BuildContext context) => SettingRow(
+    title,
+    subtitle: DownloadsScope.of(context).index.playsHeld ? 'Plays from while you were offline are waiting for you to decide' : subtitle,
+    trailing: Pill('Manage', primary: false, onTap: () => NavScope.read(context).open(PageKind.view, ['downloads'])),
+  );
+}
+
+class StorageLimitRow extends StatelessWidget {
+  const StorageLimitRow(this.title, this.subtitle, this.s, {super.key});
+  final String title, subtitle;
+  final Settings s;
+
+  @override
+  Widget build(BuildContext context) => ChoiceRow<int>(
+    title,
+    subtitle: subtitle,
+    value: s.downloadLimitGB,
+    items: {
+      for (final gb in {...Settings.downloadLimits, s.downloadLimitGB}) gb: gb == 0 ? 'No limit' : '$gb GB',
+    },
+    onChanged: (gb) {
+      s.setDownloadLimitGB(gb);
+      DownloadsScope.read(context).limitChanged();
+    },
+    width: 160,
+  );
+}
+
+class RemoveWatchedRow extends StatelessWidget {
+  const RemoveWatchedRow(this.title, this.subtitle, this.s, {super.key});
+  final String title, subtitle;
+  final Settings s;
+
+  @override
+  Widget build(BuildContext context) => ToggleRow(title, s.removeWatchedEpisodes, (on) {
+    s.setRemoveWatchedEpisodes(on);
+    if (on) DownloadsScope.read(context).sweepWatched();
+  }, subtitle: subtitle);
+}
+
+class OutputDeviceRow extends StatelessWidget {
+  const OutputDeviceRow(this.title, this.subtitle, this.p, {super.key, this.width = 260});
+  final String title;
+  final String? subtitle;
+  final Player p;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => ChoiceRow<String>(
+    title,
+    subtitle: subtitle,
+    value: p.devices.any((d) => d.name == p.settings.outputDeviceId) ? p.settings.outputDeviceId : 'auto',
+    items: {
+      'auto': 'System default',
+      for (final d in p.devices)
+        if (d.name != 'auto') d.name: d.description.isEmpty ? d.name : d.description,
+    },
+    onChanged: p.settings.setOutputDevice,
+    width: width,
+  );
+}
+
+/// Who is signed in: every saved account (core/accounts.dart), where the active
+/// one signs out, the others switch in one click, and Add signs in someone
+/// else. [plain] words it for Simple, with [more] rows under it.
+class AccountsGroup extends StatelessWidget {
+  const AccountsGroup({super.key, this.plain = false, this.more = const []});
+  final bool plain;
+  final List<Widget> more;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = LibraryScope.of(context), p = PlayerScope.read(context), accounts = lib.accounts;
+    if (lib.demo || accounts == null) {
+      return SettingsGroup(plain ? '' : 'Account', [
+        SettingRow(
+          lib.demo ? 'You are looking at the demo' : 'Signed in as ${lib.jf?.userName ?? '?'}',
+          subtitle: lib.demo ? null : lib.jf?.server,
+          trailing: Pill(
+            lib.demo ? 'Leave the demo' : 'Sign out',
+            primary: false,
+            danger: !lib.demo,
+            onTap: () async {
+              await p.stop();
+              await lib.signOut();
+            },
+          ),
+        ),
+        ...more,
+      ]);
+    }
+    return ListenableBuilder(
+      listenable: accounts,
+      builder: (context, _) => SettingsGroup(plain ? '' : 'Accounts', [
+        for (final a in accounts.list) _AccountRow(account: a, active: a.id == accounts.activeId, lib: lib),
+        SettingRow(
+          plain ? 'Add someone' : 'Add an account',
+          subtitle: plain ? 'Another person, or another server' : 'Someone else, or another server. Each keeps its own downloads, queue and library choices.',
+          trailing: Pill(
+            'Add',
+            primary: false,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SignIn(adding: true))),
+          ),
+        ),
+        ...more,
+      ]),
+    );
+  }
 }
 
 /// Settings > About > Benchmark: runs it from Home, then shows the result over

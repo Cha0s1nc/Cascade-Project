@@ -84,6 +84,11 @@ class LyricsFetcher {
     return k != null && spicyKeyProblem(k) == null ? k.trim() : null;
   }
 
+  /// With Offline Mode on, the lyrics saved with a download (Local mode still
+  /// asks as usual), and what to do with ones found for a downloaded song.
+  Lyrics? Function(String id)? saved;
+  void Function(String id, Lyrics found)? onFound;
+
   static const _timeout = Duration(seconds: 8);
   static const _agent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz)'};
 
@@ -156,6 +161,8 @@ class LyricsFetcher {
   /// from here (no plugin) waits until it plays, so a song only skipped past
   /// tells no one, and that answer is not kept.
   Future<Lyrics?> fetch(Song s, {String? forced, String? pin, bool lookAhead = false}) async {
+    // Never kept as an answer: back online, a song without any is asked for.
+    if (jf.offline != null && local == null) return _cache[s.id] ?? saved?.call(s.id);
     if (forced == null && _cache.containsKey(s.id)) return _cache[s.id];
     if (!isSpotifyTrackId(pin)) pin = null;
     final meta = _meta(s.title);
@@ -284,7 +291,7 @@ class LyricsFetcher {
     // Local mode has no server to keep to.
     if (_serverOnly && local == null) {
       final found = await safe(cascade);
-      if (forced == null) _cache[s.id] = found;
+      if (forced == null) _keep(s.id, found);
       return found;
     }
 
@@ -305,8 +312,13 @@ class LyricsFetcher {
     final instrumental = r.whereType<Lyrics>().where((l) => l.instrumental).firstOrNull;
     final found = instrumental ?? r.whereType<Lyrics>().firstOrNull;
     final skipped = lookAhead && !(await plugin()).present && await _ownKey() != null;
-    if (!skipped) _cache[s.id] = found;
+    if (!skipped) _keep(s.id, found);
     return found;
+  }
+
+  void _keep(String id, Lyrics? found) {
+    _cache[id] = found;
+    if (found != null && found.lines.isNotEmpty) onFound?.call(id, found);
   }
 
   /// Everything fetched is stale (the person's key changed).

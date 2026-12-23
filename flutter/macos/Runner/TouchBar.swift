@@ -283,6 +283,15 @@ private final class TrackView: NSView {
   private var reported: Double?
   private let labelWidth: CGFloat
 
+  // The label rolls its changed characters as the app's RollingText does: up
+  // and out going up, down going down, matched from the right, for 0.26 s.
+  private var shown = ""
+  private var old = ""
+  private var rollStart = 0.0
+  private var rollUp = true
+  private var rollTimer: Timer?
+  private static let rollTime = 0.26
+
   private static let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
 
   /// [sample] is the widest label it will show, so the track does not jump as the text changes.
@@ -346,8 +355,59 @@ private final class TrackView: NSView {
     NSBezierPath(roundedRect: done, xRadius: 2, yRadius: 2).fill()
     let knob: CGFloat = dragging == nil ? 12 : 16
     NSBezierPath(ovalIn: NSRect(x: done.maxX - knob / 2, y: bounds.midY - knob / 2, width: knob, height: knob)).fill()
-    let size = text.size(withAttributes: attrs)
-    text.draw(at: NSPoint(x: r.maxX + 12, y: bounds.midY - size.height / 2), withAttributes: attrs)
+    drawRolling(text as String, at: NSPoint(x: r.maxX + 12, y: bounds.midY), attrs: attrs)
+  }
+
+  private func drawRolling(_ text: String, at origin: NSPoint, attrs: [NSAttributedString.Key: Any]) {
+    let now = CACurrentMediaTime()
+    if text != shown {
+      let digits = { (t: String) in Int(t.filter(\.isNumber)) }
+      if let a = digits(shown), let b = digits(text), a != b { rollUp = b > a }
+      old = shown.isEmpty || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? text : shown
+      shown = text
+      rollStart = now
+      if old != text && rollTimer == nil {
+        rollTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+          guard let self else { return t.invalidate() }
+          self.needsDisplay = true
+          if CACurrentMediaTime() - self.rollStart > Self.rollTime {
+            t.invalidate()
+            self.rollTimer = nil
+          }
+        }
+      }
+    }
+    let lin = min(1, (now - rollStart) / Self.rollTime)
+    let p = 1 - pow(1 - lin, 3) // ease out
+    let new = Array(text), was = Array(old)
+    let h = (text as NSString).size(withAttributes: attrs).height
+    let box = NSRect(x: origin.x, y: origin.y - h / 2, width: labelWidth + 4, height: h)
+    NSGraphicsContext.saveGraphicsState()
+    NSBezierPath(rect: box).addClip()
+    // Characters laid out left to right as the whole string would be; each
+    // place's old character draws in the same slot, counted from the right.
+    var x = origin.x
+    for (i, ch) in new.enumerated() {
+      let s = String(ch) as NSString
+      let w = s.size(withAttributes: attrs).width
+      let j = was.count - (new.count - i)
+      let prev: Character? = j >= 0 && j < was.count ? was[j] : nil
+      if p >= 1 || prev == ch {
+        s.draw(at: NSPoint(x: x, y: box.minY), withAttributes: attrs)
+      } else {
+        let dir: CGFloat = rollUp ? 1 : -1 // Touch Bar y grows upward
+        if let prev {
+          var a = attrs
+          a[.foregroundColor] = NSColor.white.withAlphaComponent(1 - p)
+          (String(prev) as NSString).draw(at: NSPoint(x: x, y: box.minY + dir * p * h * 0.7), withAttributes: a)
+        }
+        var a = attrs
+        a[.foregroundColor] = NSColor.white.withAlphaComponent(p)
+        s.draw(at: NSPoint(x: x, y: box.minY - dir * (1 - p) * h * 0.7), withAttributes: a)
+      }
+      x += w
+    }
+    NSGraphicsContext.restoreGraphicsState()
   }
 }
 

@@ -21,10 +21,10 @@ bool electronWizardSeen(Map config) {
   return (n != null && n > 0) || config['firstRunWizardSeen'] == true || config['firstRunWizardSeen'] == 'true';
 }
 
-const _bools = ['crossfadeEnabled', 'normalizationEnabled', 'eqEnabled', 'shuffle', 'autoMixEnabled', 'radioEnabled', 'discordRpcEnabled', 'autoSkipSegments', 'localSingleLibraryMode', 'lyricsTranslationEnabled', 'lyricsTranslateOn', 'appleTranslationEnabled'];
-const _ints = ['crossfadeSeconds', 'maxStreamingBitrate'];
+const _bools = ['crossfadeEnabled', 'normalizationEnabled', 'eqEnabled', 'shuffle', 'autoMixEnabled', 'radioEnabled', 'discordRpcEnabled', 'autoSkipSegments', 'localSingleLibraryMode', 'lyricsTranslationEnabled', 'lyricsTranslateOn', 'appleTranslationEnabled', 'removeWatchedEpisodes'];
+const _ints = ['crossfadeSeconds', 'maxStreamingBitrate', 'downloadLimitGB'];
 const _doubles = ['volume'];
-const _strings = ['normalizationSource', 'outputDeviceId', 'repeatMode', 'browseMode', 'lyricsForcedSource', 'songsSortField', 'songsSortDir', 'libraryMode'];
+const _strings = ['normalizationSource', 'outputDeviceId', 'repeatMode', 'browseMode', 'lyricsForcedSource', 'songsSortField', 'songsSortDir', 'libraryMode', 'videoDownloadQuality'];
 const _lists = ['libraryIds', 'movieLibraryIds', 'showLibraryIds', 'announcementsDismissed', 'announcementsSeen', 'localLibraryRoots', 'localLibraryIds', 'appleTranslationMozillaChosen'];
 
 /// Kept as JSON text on both sides.

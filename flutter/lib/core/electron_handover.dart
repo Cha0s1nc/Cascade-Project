@@ -87,7 +87,7 @@ Future<void> runElectronHandover() async {
 
 /// Where the classic app is when the handover stops short of removing it.
 String classicAppNote(Map marker) =>
-    marker['kind'] == 'mac' ? 'The classic app was replaced; you can switch back in Settings, About.' : 'The classic app is still installed.';
+    marker['kind'] == 'mac' ? 'The classic app was replaced; you can switch back in Settings.' : 'The classic app is still installed.';
 
 /// Removes the Electron app as the marker says it is installed; says how it went.
 Future<String> _removeElectron(Map marker) async {

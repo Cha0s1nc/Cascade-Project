@@ -1,6 +1,7 @@
 // Cascade in Flutter: the redesigned Home for Windows, Linux and Android.
 // One codebase; the window width picks the layout. Signed in, Home is the
 // server's and songs really play; signed out, there is a demo.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:cascade/ui/miniplayer.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/desktop.dart';
 import 'package:cascade/ui/first_run.dart';
@@ -18,6 +20,7 @@ import 'package:cascade/core/benchmark.dart';
 import 'package:cascade/core/connection_headers.dart';
 import 'package:cascade/core/data_move.dart';
 import 'package:cascade/core/electron_handover.dart';
+import 'package:cascade/core/offline_lyrics.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/core/font.dart';
 import 'package:cascade/core/lyric_style.dart';
@@ -35,6 +38,7 @@ import 'package:cascade/core/translation_cache.dart';
 import 'package:cascade/core/translation_models.dart';
 import 'package:cascade/core/updater.dart';
 import 'package:cascade/platform/discord.dart';
+import 'package:cascade/platform/stream_control.dart';
 import 'package:cascade/platform/media_controls.dart';
 import 'package:cascade/platform/remote.dart';
 import 'package:cascade/platform/waterfall.dart';
@@ -154,6 +158,35 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   final _navigator = GlobalKey<NavigatorState>();
   RemoteSocket? _remote;
+  Timer? _hourly;
+
+  /// Downloads left from last time or from before the server went away go on,
+  /// then new episodes of followed shows (both online only), and watched ones
+  /// removed.
+  late final _lyricsFill = OfflineLyricsFill(_downloads);
+
+  /// Lyrics for downloaded songs without any, once the songs are in.
+  void _fillLyrics() {
+    final j = _library.jf, f = _library.lyrics, s = widget.player.settings;
+    if (j == null || f == null || _library.offline || _library.local != null || _library.demo) return;
+    f.serverOnly = s.serverOnlyLyrics;
+    _lyricsFill
+        .run(
+          (song) => f.fetch(song, pin: s.spicyOverrides[song.id]?.spicyId),
+          song: j.song,
+          offline: () => j.offline != null || _library.jf != j,
+        )
+        .ignore();
+  }
+
+  void _videoChores() {
+    final j = _library.jf;
+    if (j != null && !_library.offline && _library.local == null && !_library.demo) {
+      _downloads.resume(j);
+      _downloads.syncFollowed(j).ignore();
+    }
+    _downloads.sweepWatched().ignore();
+  }
 
   /// Other apps can control this one while signed in.
   void _remoteFollows() {
@@ -235,15 +268,28 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
       ..switchTo = _switchTo
       ..signOutActive = _signOutActive;
     if (widget.cacheDir != null) _library.disk = ListCache(widget.cacheDir!);
+    // With the cache folder: only the real app, never a test.
+    if (widget.cacheDir != null && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      streamControl = StreamControl(widget.player, widget.player.settings, session: () => _library.demo || _library.local != null ? null : _library.jf);
+    }
     final artId = RegExp(r'/Items/([A-Za-z0-9]+)/Images/Primary');
     localArt = (url) {
       final id = artId.firstMatch(url)?.group(1) ?? '';
       return _library.local?.artOf(id) ?? _downloads.artOf(id);
     };
     widget.player.localFile = (s) => _library.local?.fileOf(s.id) ?? _downloads.fileOf(s.id);
+    _downloads
+      ..videoQuality = (() => widget.player.settings.videoDownloadQuality)
+      ..onIdle = _fillLyrics
+      ..removeWatched = (() => widget.player.settings.removeWatchedEpisodes)
+      ..limitBytes = (() => widget.player.settings.downloadLimitGB > 0 ? widget.player.settings.downloadLimitGB * (1 << 30) : null);
+    // Followed shows' new episodes and the watched-episode sweep: once the
+    // library loads (below) and hourly.
+    _hourly = Timer.periodic(const Duration(hours: 1), (_) => _videoChores());
     widget.player.onStart = (s) => _library.offlinePlay(s.id);
     _library.onLoaded = () {
       widget.player.restore();
+      _videoChores();
       final c = _navigator.currentContext;
       if (c != null && handoverResult != null) {
         toast(c, handoverResult!, always: true);
@@ -374,6 +420,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     widget.player.settings.removeListener(_applyTheme);
     widget.player.settings.removeListener(_applyWindow);
     WidgetsBinding.instance.removeObserver(this);
+    _hourly?.cancel();
     _remote?.close();
     widget.player.dispose();
     _library.dispose();
@@ -457,29 +504,30 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
         decoration: BoxDecoration(color: K.surface2, borderRadius: BorderRadius.all(Radius.circular(6))),
       ),
     ),
-    home: ListenableBuilder(
-      listenable: Listenable.merge([_library, miniMode, widget.player.settings]),
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, c) {
-          if (miniMode.value) return const MiniplayerView();
-          // Below 900 px a computer keeps the desktop layout, compact,
-          // unless the Style menu picks the phone layout; Android goes
-          // by width.
-          final computer = !(Platform.isAndroid || Platform.isIOS);
-          final desktop = _library.signedIn && (c.maxWidth >= 900 || (computer && widget.player.settings.narrowLayout == 'compact'));
-          final page = !_library.signedIn ? const SignIn() : (desktop ? const DesktopShell() : const PhoneShell());
-          return desktop
-              ? page
-              : ColoredBox(
-                  color: K.root,
-                  child: Column(
-                    children: [
-                      const BareTitleBar(),
-                      Expanded(child: page),
-                    ],
-                  ),
-                );
-        },
+    home: MiniplayerHost(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_library, widget.player.settings]),
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, c) {
+            // Below 900 px a computer keeps the desktop layout, compact,
+            // unless the Style menu picks the phone layout; Android goes
+            // by width.
+            final computer = !(Platform.isAndroid || Platform.isIOS);
+            final desktop = _library.signedIn && (c.maxWidth >= 900 || (computer && widget.player.settings.narrowLayout == 'compact'));
+            final page = !_library.signedIn ? const SignIn() : (desktop ? const DesktopShell() : const PhoneShell());
+            return desktop
+                ? page
+                : ColoredBox(
+                    color: K.root,
+                    child: Column(
+                      children: [
+                        const BareTitleBar(),
+                        Expanded(child: page),
+                      ],
+                    ),
+                  );
+          },
+        ),
       ),
     ),
   );

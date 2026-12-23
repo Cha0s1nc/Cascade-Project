@@ -1,0 +1,261 @@
+<!doctype html>
+<!-- Prototype for specs/007-settings-simple-advanced. Standalone: open it in a
+     browser. Both layouts draw from the same values below, so a change in one
+     shows in the other. Nothing here is real: no account, no server. -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cascade settings: Simple and Advanced</title>
+<style>
+:root {
+  --bg: #0a0e13; --panel: #111821; --card: #18222e; --hover: #223041; --line: rgba(255,255,255,.08);
+  --text: #eef3f8; --text2: #a7b4c4; --text3: #8a99ab; --accent: #7cc4ff; --tint: rgba(124,196,255,.14); --ink: #06121f; --bad: #ff7a70;
+  --font: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+html[data-theme=light] {
+  --bg: #f2f2f7; --panel: #fff; --card: #fff; --hover: #e8e8ed; --line: rgba(0,0,0,.1);
+  --text: #1c1c1e; --text2: #48484a; --text3: #636366; --accent: #2b6cb0; --tint: rgba(43,108,176,.14); --ink: #fff; --bad: #d70015;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 16px; border-bottom: 1px dashed var(--line); color: var(--text3); font-size: 12px; }
+.bar label { display: flex; gap: 6px; align-items: center; }
+.app { max-width: 980px; margin: 20px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; min-height: 640px; display: flex; flex-direction: column; overflow: hidden; }
+.app.phone { max-width: 390px; }
+.head { display: flex; gap: 12px; align-items: center; padding: 16px 20px 12px; }
+.head h1 { font-size: 21px; font-weight: 600; flex: 1; }
+.seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 3px; }
+.seg button { padding: 5px 14px; border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--text2); }
+.seg button[aria-checked=true] { background: var(--accent); color: var(--ink); }
+/* Advanced: tabs across the top, as now. */
+.tabs { display: flex; gap: 2px; margin: 0 16px 8px; padding: 3px; background: var(--card); border-radius: 99px; overflow-x: auto; align-self: center; max-width: calc(100% - 32px); }
+.tabs button { padding: 6px 14px; border-radius: 99px; color: var(--text2); white-space: nowrap; font-size: 13px; font-weight: 500; }
+.tabs button[aria-selected=true] { background: var(--accent); color: var(--ink); }
+/* Simple: pages down the side. */
+.simple { display: flex; flex: 1; min-height: 0; }
+.side { width: 210px; padding: 4px 10px 16px 16px; }
+.side button { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; border-radius: 10px; text-align: left; color: var(--text2); font-weight: 500; }
+.side button:hover { background: var(--hover); }
+.side button[aria-current=page] { background: var(--tint); color: var(--accent); }
+.side i { font-style: normal; width: 20px; text-align: center; }
+.page { flex: 1; padding: 6px 20px 28px; overflow-y: auto; }
+.page > div { max-width: 680px; margin: 0 auto; }
+.page h2 { font-size: 24px; font-weight: 600; margin: 4px 0 2px; }
+.page h2 + p { color: var(--text2); margin-bottom: 16px; }
+.group { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text3); margin: 20px 4px 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.row { display: flex; gap: 16px; align-items: center; padding: 12px 16px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row > div:first-child { flex: 1; min-width: 0; }
+.row b { font-weight: 500; }
+.row p { font-size: 12px; color: var(--text3); }
+.row.off { opacity: .5; }
+.simple .row { padding: 16px; } .simple .row b { font-size: 15px; } .simple .row p { font-size: 13px; color: var(--text2); }
+.sw { width: 42px; height: 24px; border-radius: 99px; background: var(--hover); border: 1px solid var(--line); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--text2); transition: transform .15s; }
+.sw[aria-checked=true] { background: var(--accent); } .sw[aria-checked=true]::after { transform: translateX(18px); background: var(--ink); }
+.pill { background: var(--hover); padding: 7px 14px; border-radius: 99px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.pill:hover { background: var(--tint); } .pill.bad { color: var(--bad); }
+select { background: var(--hover); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; max-width: 220px; }
+select option { background: var(--panel); }
+.three { display: flex; background: var(--hover); border-radius: 10px; padding: 3px; }
+.three button { padding: 6px 12px; border-radius: 8px; font-size: 13px; color: var(--text2); white-space: nowrap; }
+.three button[aria-checked=true] { background: var(--accent); color: var(--ink); font-weight: 500; }
+input[type=range] { accent-color: var(--accent); width: 170px; } input[type=text] { background: var(--hover); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; width: 220px; }
+.val { font-size: 12px; color: var(--text2); min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.note { display: flex; gap: 12px; align-items: center; background: var(--tint); border-radius: 12px; padding: 12px 16px; margin-top: 16px; font-size: 13px; } .note span { flex: 1; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.on { opacity: 1; }
+.back { display: none; }
+.phone .side { width: 100%; } .phone .page { padding: 4px 14px 24px; }
+.phone .simple.in .side, .phone .simple:not(.in) .page { display: none; }
+.phone .back { display: inline-block; color: var(--accent); padding: 6px 0; }
+.phone .head { flex-wrap: wrap; padding: 14px 14px 10px; } .phone .tabs { align-self: stretch; margin: 0 14px 8px; max-width: none; }
+.phone .row { flex-wrap: wrap; } .phone .row > div:first-child { flex: 1 1 200px; }
+@media (max-width: 700px) { .app { margin: 0; border-radius: 0; border: 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>Prototype controls</strong>
+  <label><input type="checkbox" id="phone"> Phone width</label>
+  <label><input type="checkbox" id="light"> Light</label>
+  <label><input type="checkbox" id="novideo"> No movie library</label>
+  <label><input type="checkbox" id="local"> Local mode</label>
+  <button class="pill" id="newbie">Start as a new install</button>
+  <button class="pill" id="old">Start as someone who already uses Cascade</button>
+</div>
+<div class="app" id="app"></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+// Every setting once. t: toggle, choice, slider, button, text, info. `d` is the
+// value a new install has; `v` is the value now.
+const lyricSources = ['Best available', 'SpicyLyrics', 'Kugou', 'LRCLIB', 'Jellyfin']
+const music = ['Original', '320 kbps', '192 kbps', '128 kbps', '96 kbps'], video = ['Original', '20 Mbps', '10 Mbps', '4 Mbps', '1.5 Mbps']
+const S = {
+  libMusic: { n: 'Music', s: 'Music library', t: 'toggle', d: true }, libLive: { n: 'Live recordings', s: 'Music library', t: 'toggle', d: true },
+  libMovies: { n: 'Movies', s: 'Video library', t: 'toggle', d: true, video: 1 }, libShows: { n: 'TV Shows', s: 'Video library', t: 'toggle', d: true, video: 1 },
+  offline: { n: 'Offline Mode', s: 'Only your downloads, and nothing goes to the server until you turn it off (plays and likes wait until then).', t: 'toggle', d: false, server: 1 },
+  downloads: { n: 'Downloads', s: 'Play, check on or remove what is saved on this device', t: 'button', b: 'Manage', server: 1 },
+  limit: { n: 'Storage limit', s: 'Downloads that would go past it wait. Nothing already here is removed.', t: 'choice', o: ['No limit', '5 GB', '10 GB', '25 GB', '50 GB', '100 GB', '250 GB', '500 GB'], d: 'No limit', server: 1 },
+  vdq: { n: 'Video download quality', s: 'Original keeps the file as it is; a cap has the server make a smaller copy, which takes longer', t: 'choice', o: ['Original', '1080p', '720p'], d: 'Original', video: 1, server: 1 },
+  watched: { n: 'Remove watched episodes', s: 'A downloaded episode goes a day after you finish it. Movies stay.', t: 'toggle', d: false, video: 1, server: 1 },
+  radio: { n: 'Show Live TV as Radio', s: 'Your server\'s channels, in a Radio view', t: 'toggle', d: false, server: 1 },
+  scan: { n: 'Scan library on server', s: 'Look for new and changed files now', t: 'button', b: 'Scan', server: 1 },
+  refresh: { n: 'Refresh app', s: 'Load everything from the server again', t: 'button', b: 'Refresh', server: 1 },
+  folders: { n: 'Folders on this computer', s: 'Play music from your own folders, without a server', t: 'button', b: 'Choose folders' },
+  quality: { n: 'Streaming quality', s: 'Songs above this are converted down by the server', t: 'choice', o: music, d: 'Original', server: 1 },
+  vquality: { n: 'Video streaming quality', s: 'Movies and episodes above this are converted down by the server, from the next one you play', t: 'choice', o: video, d: 'Original', video: 1, server: 1 },
+  norm: { n: 'Volume normalization', s: 'Evens out loudness with the server\'s measurements', t: 'toggle', d: false },
+  normBy: { n: 'Normalize by', s: 'Album keeps the loudness differences within an album', t: 'choice', o: ['Track', 'Album'], d: 'Track', when: () => S.norm.v },
+  output: { n: 'Output device', s: '', t: 'choice', o: ['System default', 'Headphones', 'HDMI'], d: 'System default' },
+  delay: { n: 'Audio delay', s: 'If lyrics run early or late, tap along to measure this device', t: 'button', b: 'Calibrate' },
+  automix: { n: 'Auto-mix', s: 'When the queue runs out, keep going with similar songs', t: 'toggle', d: false },
+  skip: { n: 'Auto-skip intros and credits', s: 'When the server marks them', t: 'toggle', d: false, video: 1 },
+  sleep: { n: 'Sleep timer', s: 'Pause after a while, or at the end of the song', t: 'choice', o: ['Off', '15 minutes', '30 minutes', '1 hour', 'End of the song'], d: 'Off' },
+  fade: { n: 'Crossfade', s: 'Fade each song into the next', t: 'toggle', d: false },
+  fadeLen: { n: 'Crossfade length', s: '', t: 'slider', min: 1, max: 15, u: ' s', d: 6, when: () => S.fade.v },
+  eq: { n: 'Equalizer', s: 'Off leaves every band at 0 dB, so turning it back on never clicks', t: 'toggle', d: false },
+  eqBands: { n: 'Bands and presets', s: 'The ten sliders and saved presets, as they are now', t: 'button', b: 'Edit' },
+  noReport: { n: 'Do not report playback', s: 'The server is never told what plays, so history and resume points stay untouched', t: 'toggle', d: false, server: 1 },
+  styleNp: { n: 'Layout, background and lyrics', s: 'How Now Playing looks is in the Style menu.', t: 'button', b: 'Style' },
+  serverOnly: { n: 'Only from your server', s: 'Ask only the Cascade Server plugin, so no lyrics site hears what you play', t: 'toggle', d: false, server: 1 },
+  source: { n: 'Lyrics source', s: 'Best available tries SpicyLyrics first, then Kugou, LRCLIB and your server', t: 'choice', o: lyricSources, d: 'Best available' },
+  styleLy: { n: 'Size and motion', s: 'How lyrics look and move is in the Style menu.', t: 'button', b: 'Style' },
+  translate: { n: 'Lyric translation', s: 'Translates Japanese, Korean, Chinese and Spanish lyrics into English on this computer. Your lyrics never leave it.', t: 'toggle', d: false },
+  apple: { n: 'Use Apple Translation', s: 'Recommended on this Mac: more accurate, and nothing downloads through Cascade', t: 'toggle', d: true, when: () => S.translate.v },
+  models: { n: 'Translation models', s: 'Japanese, Korean, Chinese, Spanish: each with its own Download and Remove', t: 'button', b: 'Download', when: () => S.translate.v },
+  discord: { n: 'Discord Rich Presence', s: 'Show what you are listening to on Discord', t: 'toggle', d: false },
+  stream: { n: 'Let Cha0s Stream connect', s: 'Shows what is playing on your stream, controls it, and takes song requests. While on, programs you run on this computer can use your Jellyfin sign-in.', t: 'toggle', d: false },
+  spicy: { n: 'Spicy Lyrics key', s: 'Needed only when your server has no Cascade Server plugin', t: 'text', d: '' },
+  relay: { n: 'Relay server', s: 'Waterfall: hands out room codes and keeps listeners in sync. Leave it empty for Cascade\'s own.', t: 'text', d: '' },
+  who: { n: 'Signed in as Sam', s: 'music.example.com', t: 'button', b: 'Sign out', bad: 1, server: 1 },
+  add: { n: 'Add an account', s: 'Someone else, or another server. Each keeps its own downloads, queue and library choices.', t: 'button', b: 'Add' },
+  qc: { n: 'Approve a device', s: 'Type the Quick Connect code another device shows', t: 'text', d: '', server: 1 },
+  proxy: { n: 'Proxy headers', s: 'Only shown when you signed in with some', t: 'button', b: 'Edit', server: 1 },
+  version: { n: 'Cascade', s: 'Version 2.5.0. Website: cascade.chaosinc.xyz. Fonts: Hanken Grotesk and Inter, under the SIL Open Font License.', t: 'info' },
+  update: { n: 'Check for updates', s: 'Cascade also looks once a day on its own', t: 'button', b: 'Check now' },
+  beta: { n: 'Beta updates', s: 'Offer test versions before they are released', t: 'toggle', d: false },
+  classic: { n: 'Switch back to the classic app', s: 'Your settings and sign-in go with you. Until Cascade 3.0.', t: 'button', b: 'Switch back' },
+  tips: { n: 'Show tips', s: 'A short pointer the first time a feature comes up', t: 'toggle', d: true },
+  tipsAgain: { n: 'Show tips again', s: 'Brings back every tip, including ones you already saw', t: 'button', b: 'Reset tips' },
+  messages: { n: 'Show messages', s: 'A short note at the bottom when you do something. Errors and Undo always show.', t: 'toggle', d: true },
+  bench: { n: 'Benchmark', s: 'About a minute: idle on Home, then one silent song, kept out of your history.', t: 'button', b: 'Run' },
+  keys: { n: 'Keyboard shortcuts', s: 'Or press ? anywhere', t: 'button', b: 'Show' },
+  log: { n: 'Log', s: 'What playback and the server have been doing, for reporting a problem', t: 'button', b: 'Show' },
+  import: { n: 'Import from the desktop app', s: 'Bring over the older app\'s settings (not its sign-in)', t: 'button', b: 'Import' },
+  // Kept in the Style menu today; Simple only borrows them.
+  theme: { n: 'Mode', s: '', t: 'choice', o: ['System', 'Light', 'Dark'], d: 'System', style: 1 },
+  scale: { n: 'Interface size', s: '', t: 'slider', min: 80, max: 150, step: 10, u: '%', d: 100, style: 1 },
+  lyricSize: { n: 'Text size', s: '', t: 'slider', min: 60, max: 160, step: 10, u: '%', d: 100, style: 1 },
+  motion: { n: 'Reduce motion', s: '', t: 'choice', o: ['System', 'On', 'Off'], d: 'System', style: 1 },
+}
+const ADV = {
+  Library: { Music: ['libMusic', 'libLive'], 'Movies and TV': ['libMovies', 'libShows'], Offline: ['offline', 'downloads', 'limit', 'vdq', 'watched'], Server: ['radio', 'scan', 'refresh'], 'On this computer': ['folders'] },
+  Playback: { Sound: ['quality', 'vquality', 'norm', 'normBy', 'output', 'delay'], Queue: ['automix', 'skip', 'sleep'], Crossfade: ['fade', 'fadeLen'], Equalizer: ['eq', 'eqBands'], 'Now Playing': ['styleNp'], Testing: ['noReport'] },
+  Lyrics: { Source: ['serverOnly', 'source'], Lyrics: ['styleLy'], Translation: ['translate', 'apple', 'models'] },
+  Integrations: { Discord: ['discord'], 'Cha0s Stream': ['stream'], 'Spicy Lyrics': ['spicy'], Waterfall: ['relay'] },
+  Account: { Accounts: ['who', 'add'], 'Quick Connect': ['qc'], 'Reverse proxy': ['proxy'] },
+  About: { About: ['version'], Updates: ['update', 'beta', 'classic'], Tips: ['tips', 'tipsAgain'], Messages: ['messages'], Help: ['bench', 'keys', 'log', 'import'] },
+}
+// Plain choices over one or more settings. What fits none of them is Custom.
+const PLAIN = {
+  streaming: { n: 'Streaming quality', s: 'Lower uses less data. Songs and videos you play from your server.', server: 1, o: {
+    Best: { quality: 'Original', vquality: 'Original' }, Balanced: { quality: '192 kbps', vquality: '10 Mbps' }, 'Save data': { quality: '128 kbps', vquality: '1.5 Mbps' } } },
+  look: { n: 'Colors', s: 'Light, dark, or the same as your computer', o: { Light: { theme: 'Light' }, Dark: { theme: 'Dark' }, Auto: { theme: 'System' } } },
+  size: { n: 'Size of everything', s: 'Text, buttons and pictures together', o: { Small: { scale: 90 }, Normal: { scale: 100 }, Large: { scale: 120 } } },
+  words: { n: 'Lyrics text size', s: 'How big the words are while you listen', o: { Small: { lyricSize: 80 }, Normal: { lyricSize: 100 }, Large: { lyricSize: 130 } } },
+  calm: { n: 'Less movement', s: 'Turn off sliding and fading', o: { Auto: { motion: 'System' }, On: { motion: 'On' }, Off: { motion: 'Off' } } },
+}
+// [setting, plain name, plain sentence]
+const SIMPLE = {
+  'Your music': { i: '♪', p: 'What shows up in Cascade.', from: 'Library', r: [['libMusic', 'Music', 'Show this library'], ['libLive', 'Live recordings', 'Show this library'], ['libMovies', 'Movies', 'Show this library'], ['libShows', 'TV Shows', 'Show this library'], ['refresh', 'Something missing?', 'Look at your server again'], ['folders', 'Music on this computer', 'Play your own folders, without a server']] },
+  Sound: { i: '◉', p: 'How things sound and how much data they use.', from: 'Playback', r: ['streaming', ['norm', 'Even out the volume', 'Quiet and loud songs play about as loud as each other'], ['fade', 'Blend songs together', 'Each song fades into the next'], ['output', 'Play through', 'Your speakers, headphones or TV'], ['sleep', 'Sleep timer', 'Stop the music after a while']] },
+  Look: { i: '◐', p: 'Colors, sizes and movement.', from: 'Playback', r: ['look', 'size', 'words', 'calm'], more: 'Everything else about how Cascade looks is in Style, the paintbrush at the top.' },
+  Lyrics: { i: '❝', p: 'The words to your songs.', from: 'Lyrics', r: [['translate', 'Translate to English', 'Adds English under Japanese, Korean, Chinese and Spanish lyrics'], ['serverOnly', 'Keep lyrics private', 'Only ask your own server, never a lyrics website']] },
+  Downloads: { i: '↓', p: 'Listening without internet.', from: 'Library', r: [['offline', 'Offline Mode', 'Use only what is downloaded'], ['downloads', 'Your downloads', 'See or remove what is saved here'], ['limit', 'Space for downloads', 'New downloads wait when this is full'], ['vdq', 'Movie and episode size', 'Smaller takes less space but looks less sharp'], ['watched', 'Tidy up watched episodes', 'Remove a downloaded episode the day after you finish it']] },
+  Account: { i: '☺', p: 'Who is using Cascade.', from: 'Account', r: [['who', null, null], ['add', 'Add someone', 'Another person, or another server'], ['discord', 'Show on Discord', 'Friends see what you are listening to']] },
+  Help: { i: '?', p: 'Updates and finding your way.', from: 'About', r: [['update', 'Updates', 'Cascade checks once a day by itself'], ['keys', 'Keyboard shortcuts', 'Do things faster from the keyboard'], ['tips', 'Tips', 'A short pointer the first time you meet something new'], ['classic', 'Go back to the older Cascade', 'Your settings and sign-in go with you']] },
+}
+const TO_SIMPLE = { Library: 'Your music', Playback: 'Sound', Lyrics: 'Lyrics', Integrations: 'Account', Account: 'Account', About: 'Help' }
+
+let mode = 'simple', tab = 'Library', page = 'Your music', inside = false, flags = {}
+for (const k in S) S[k].v = S[k].d
+const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const shown = x => !(flags.novideo && x.video) && !(flags.local && x.server) && (!x.when || x.when())
+const say = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 1800) }
+
+function control(k, x, label) {
+  const a = `data-k="${k}" aria-label="${esc(label)}"`
+  if (x.t === 'toggle') return `<button class="sw" role="switch" aria-checked="${x.v}" ${a}></button>`
+  if (x.t === 'choice') return `<select ${a}>${x.o.map(o => `<option${o === x.v ? ' selected' : ''}>${o}</option>`).join('')}</select>`
+  if (x.t === 'slider') return `<input type="range" min="${x.min}" max="${x.max}" step="${x.step || 1}" value="${x.v}" ${a}><span class="val">${x.v}${x.u}</span>`
+  if (x.t === 'text') return `<input type="text" value="${esc(x.v)}" ${a}>`
+  return x.t === 'button' ? `<button class="pill${x.bad ? ' bad' : ''}" ${a}>${x.b}</button>` : ''
+}
+const row = (name, sub, c) => `<div class="row"><div><b>${esc(name)}</b>${sub ? `<p>${esc(sub)}</p>` : ''}</div>${c}</div>`
+const picked = p => Object.keys(p.o).find(n => Object.entries(p.o[n]).every(([k, v]) => S[k].v === v))
+function plainRow(id) {
+  const p = PLAIN[id], now = picked(p)
+  return row(p.n, p.s, `<div class="three" role="radiogroup" aria-label="${p.n}">${Object.keys(p.o).map(n => `<button role="radio" aria-checked="${n === now}" data-p="${id}" data-o="${n}">${n}</button>`).join('')}${now ? '' : '<button role="radio" aria-checked="true" disabled>Custom</button>'}</div>`)
+}
+// Set in Advanced, and Simple has no place for it.
+function hiddenChanges() {
+  const inSimple = new Set(Object.values(SIMPLE).flatMap(p => p.r.flatMap(r => typeof r === 'string' ? Object.values(PLAIN[r].o).flatMap(Object.keys) : [r[0]])))
+  return Object.keys(S).filter(k => 'd' in S[k] && !S[k].style && !inSimple.has(k) && S[k].v !== S[k].d)
+}
+function draw() {
+  const app = $('#app'), focus = document.activeElement?.dataset, at = $('.page')?.scrollTop
+  const head = `<div class="head"><h1>Settings</h1><div class="seg" role="radiogroup" aria-label="Settings layout">${['simple', 'advanced'].map(m => `<button role="radio" aria-checked="${m === mode}" data-m="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div></div>`
+  if (mode === 'advanced') {
+    app.innerHTML = head + `<div class="tabs" role="tablist">${Object.keys(ADV).map(t => `<button role="tab" aria-selected="${t === tab}" data-t="${t}">${t}</button>`).join('')}</div><div class="page"><div>` +
+      Object.entries(ADV[tab]).map(([g, ks]) => { const r = ks.filter(k => shown(S[k])); return r.length ? `<div class="group">${g}</div><div class="card">${r.map(k => row(S[k].n, S[k].s, control(k, S[k], S[k].n))).join('')}</div>` : '' }).join('') + '</div></div>'
+  } else {
+    const p = SIMPLE[page], hid = hiddenChanges()
+    const rows = p.r.map(r => typeof r === 'string' ? (shown(PLAIN[r]) ? plainRow(r) : '') : (shown(S[r[0]]) ? row(r[1] ?? S[r[0]].n, r[2] ?? S[r[0]].s, control(r[0], S[r[0]], r[1] ?? S[r[0]].n)) : '')).join('')
+    app.innerHTML = head + `<div class="simple${inside ? ' in' : ''}"><nav class="side" aria-label="Settings pages">${Object.entries(SIMPLE).map(([n, x]) => `<button data-g="${n}"${n === page ? ' aria-current="page"' : ''}><i aria-hidden="true">${x.i}</i>${n}</button>`).join('')}</nav>
+      <div class="page"><div><button class="back" data-back>‹ All settings</button><h2>${page}</h2><p>${p.p}</p><div class="card">${rows}</div>${p.more ? `<div class="note"><span>${p.more}</span></div>` : ''}
+      ${hid.length ? `<div class="note"><span>Some advanced settings are changed: ${hid.slice(0, 3).map(k => S[k].n).join(', ')}${hid.length > 3 ? ` and ${hid.length - 3} more` : ''}.</span><button class="pill" data-hid="${hid[0]}">See them</button></div>` : ''}</div></div></div>`
+  }
+  if ($('.page') && at) $('.page').scrollTop = at
+  if (focus && Object.keys(focus).length) app.querySelector(Object.entries(focus).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join(''))?.focus()
+}
+const top_ = () => { const p = $('.page'); if (p) p.scrollTop = 0 }
+$('#app').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return
+  const d = b.dataset
+  if (d.m && d.m !== mode) {
+    if (d.m === 'advanced') tab = SIMPLE[page].from; else { page = TO_SIMPLE[tab]; inside = true }
+    mode = d.m; draw(); return top_()
+  }
+  if (d.t) { tab = d.t; draw(); return top_() }
+  if (d.g) { page = d.g; inside = true; draw(); return top_() }
+  if ('back' in d) { inside = false; return draw() }
+  if (d.hid) { mode = 'advanced'; tab = Object.keys(ADV).find(t => Object.values(ADV[t]).flat().includes(d.hid)); return draw() }
+  if (d.p) { for (const [k, v] of Object.entries(PLAIN[d.p].o[d.o])) S[k].v = v; return draw() }
+  if (d.k && S[d.k].t === 'toggle') { S[d.k].v = !S[d.k].v; return draw() }
+  if (d.k) say(`"${S[d.k].b}" does what it does today`)
+})
+$('#app').addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; S[k].v = S[k].t === 'slider' ? +e.target.value : e.target.value; draw() })
+$('#app').addEventListener('input', e => { const x = S[e.target.dataset.k]; if (x?.t === 'slider') e.target.nextSibling.textContent = e.target.value + x.u })
+$('#phone').onchange = e => { $('#app').classList.toggle('phone', e.target.checked); inside = false; draw() }
+$('#light').onchange = e => document.documentElement.dataset.theme = e.target.checked ? 'light' : 'dark'
+for (const f of ['novideo', 'local']) $('#' + f).onchange = e => { flags[f] = e.target.checked; draw() }
+const restart = m => { for (const k in S) S[k].v = S[k].d; mode = m; tab = 'Library'; page = 'Your music'; inside = false; draw() }
+$('#newbie').onclick = () => restart('simple')
+$('#old').onclick = () => { restart('advanced'); S.eq.v = true; S.automix.v = true; S.quality.v = '320 kbps'; draw() }
+
+// The spec's own rules, checked every time it opens.
+const adv = new Set(Object.values(ADV).flatMap(Object.values).flat())
+console.assert(Object.keys(S).every(k => S[k].style || adv.has(k)), 'every setting is in Advanced')
+console.assert(Object.keys(SIMPLE).length <= 7 && Object.values(SIMPLE).every(p => p.r.length <= 6), 'at most 7 pages of 6')
+console.assert(Object.values(SIMPLE).flatMap(p => p.r).every(r => typeof r === 'string' ? PLAIN[r] : S[r[0]]), 'Simple only uses real settings')
+draw()
+</script>
+</body>
+</html>

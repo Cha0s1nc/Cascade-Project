@@ -3,14 +3,16 @@
 // (the plain, Flatpak and Snap places). Frames are an op and a length, both
 // little-endian 32-bit, then JSON. "Listening to Cascade" with the song,
 // artist and album and Discord's own progress bar; pausing clears it.
-// ponytail: no cover art (the desktop looks it up on iTunes) and no reading
-// of Discord's replies; reconnecting is trying again on the next update.
+// The cover is the album's iTunes art (core/itunes_art.dart), as the desktop's.
+// ponytail: no reading of Discord's replies; reconnecting is trying again on
+// the next update.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cascade/core/data.dart';
+import 'package:cascade/core/itunes_art.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
@@ -32,14 +34,18 @@ Uint8List discordFrame(int op, Map<String, Object?> body) {
   return b.toBytes();
 }
 
-/// The SET_ACTIVITY arguments for [s], started at [startMs].
-Map<String, Object?> presenceActivity(Song s, int startMs) => {
+/// The SET_ACTIVITY arguments for [s], started at [startMs], with [art] as the cover.
+Map<String, Object?> presenceActivity(Song s, int startMs, {String? art}) => {
   'type': 2, // Listening
   'status_display_type': 1,
   'details': (s.title.isEmpty ? 'Unknown Track' : s.title).substring(0, s.title.length.clamp(0, 128)),
   'state': (s.artist.isEmpty ? 'Unknown Artist' : s.artist).substring(0, s.artist.length.clamp(0, 128)),
   'timestamps': {'start': startMs, if (s.seconds > 0) 'end': startMs + s.seconds * 1000},
-  if (s.album.isNotEmpty) 'assets': {'large_text': s.album.substring(0, s.album.length.clamp(0, 128))},
+  if (s.album.isNotEmpty || art != null)
+    'assets': {
+      'large_image': ?art,
+      if (s.album.isNotEmpty) 'large_text': s.album.substring(0, s.album.length.clamp(0, 128)),
+    },
 };
 
 class DiscordPresence {
@@ -105,7 +111,21 @@ class DiscordPresence {
   Future<void> _send() async {
     final s = player.song;
     final on = settings.discordRpc && s != null && player.playing;
-    final key = on ? '${s.id}|${s.title}|${(player.position / 30).floor()}' : null;
+    // A cover not back within 800 ms goes out without it; the answer comes
+    // back here through _changed and is sent then (the cache answers at once).
+    String? art;
+    if (on && (s.searchArtist.isNotEmpty || s.album.isNotEmpty)) {
+      final look = itunesArt(s.searchArtist, s.album);
+      art = await look.timeout(
+        const Duration(milliseconds: 800),
+        onTimeout: () {
+          look.then((_) => _changed());
+          return null;
+        },
+      );
+      if (player.song != s) return;
+    }
+    final key = on ? '${s.id}|${s.title}|${(player.position / 30).floor()}|$art' : null;
     if (key == _shown) return;
     if (!on && _write == null) return;
     if (!await _connect()) return;
@@ -114,7 +134,7 @@ class DiscordPresence {
       _write!(
         discordFrame(1, {
           'cmd': 'SET_ACTIVITY',
-          'args': {'pid': pid, if (on) 'activity': presenceActivity(s, start)},
+          'args': {'pid': pid, if (on) 'activity': presenceActivity(s, start, art: art)},
           'nonce': '${++_nonce}',
         }),
       );

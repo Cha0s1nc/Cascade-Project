@@ -10,7 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   testWidgets('swipes skip, a drag down closes, Settings swipes', (tester) async {
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    // Advanced has the tabs; a new install starts in Simple.
+    SharedPreferences.setMockInitialValues({'settingsLayout': 'advanced'});
     tester.view.physicalSize = const Size(412, 880);
     tester.view.devicePixelRatio = 1;
     final player = Player(audio: false, settings: await Settings.load())..playing = false;

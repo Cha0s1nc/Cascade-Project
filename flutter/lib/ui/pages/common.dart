@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/nav.dart';
+import 'package:cascade/ui/metadata_editor.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/pages/downloads.dart';
 import 'package:cascade/ui/scopes.dart';
@@ -515,95 +516,95 @@ class TrackRow extends StatelessWidget {
         text: 'Right-click any song for more, like Play next, Add to playlist and Download.',
         onHover: true,
         child: GestureDetector(
-        onSecondaryTapUp: (d) => menu(d.globalPosition),
-        onLongPressStart: (d) => menu(d.globalPosition),
-        child: Hover(
-          onTap: () => current ? p.toggle() : p.play(song, queue, source),
-          builder: (_, on) => Container(
-            height: showArt ? 56 : 46,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: current
-                  ? K.surface
-                  : on
-                  ? K.line
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 30,
-                  child: current && p.playing
-                      ? Icon(Icons.equalizer_rounded, size: 16, color: K.accent)
-                      : on
-                      ? Icon(Icons.play_arrow_rounded, size: 18, color: K.text)
-                      : Text('$index', style: ts(12, c: K.text3)),
-                ),
-                if (showArt) ...[Cover(song.art, image: song.image, size: 40, radius: 6), const SizedBox(width: 12)] else const SizedBox(width: 8),
-                Expanded(
-                  flex: 3,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      FullText(
-                        song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ts(13, w: FontWeight.w500, c: current ? K.accent : K.text),
-                      ),
-                      if (second.isNotEmpty && cols != TrackCols.artist)
-                        Text(
-                          second,
+          onSecondaryTapUp: (d) => menu(d.globalPosition),
+          onLongPressStart: (d) => menu(d.globalPosition),
+          child: Hover(
+            onTap: () => current ? p.toggle() : p.play(song, queue, source),
+            builder: (_, on) => Container(
+              height: showArt ? 56 : 46,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: current
+                    ? K.surface
+                    : on
+                    ? K.line
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 30,
+                    child: current && p.playing
+                        ? Icon(Icons.equalizer_rounded, size: 16, color: K.accent)
+                        : on
+                        ? Icon(Icons.play_arrow_rounded, size: 18, color: K.text)
+                        : Text('$index', style: ts(12, c: K.text3)),
+                  ),
+                  if (showArt) ...[Cover(song.art, image: song.image, size: 40, radius: 6), const SizedBox(width: 12)] else const SizedBox(width: 8),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FullText(
+                          song.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: ts(12, c: K.text3),
+                          style: ts(13, w: FontWeight.w500, c: current ? K.accent : K.text),
                         ),
-                    ],
-                  ),
-                ),
-                if (cols == TrackCols.artist)
-                  Expanded(
-                    flex: 2,
-                    child: Text(
-                      second,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ts(12, c: K.text3),
+                        if (second.isNotEmpty && cols != TrackCols.artist)
+                          Text(
+                            second,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ts(12, c: K.text3),
+                          ),
+                      ],
                     ),
                   ),
-                if (on || fav)
-                  IconBtn(
-                    fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                    fav ? 'Unlike' : 'Like',
-                    () => lib.toggleFavorite(song.id, song.favorite),
-                    color: fav ? K.like : K.text3,
-                    size: 15,
-                  ),
-                if (song.playCount > 0 && !narrow(context))
+                  if (cols == TrackCols.artist)
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        second,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ts(12, c: K.text3),
+                      ),
+                    ),
+                  if (on || fav)
+                    IconBtn(
+                      fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                      fav ? 'Unlike' : 'Like',
+                      () => lib.toggleFavorite(song.id, song.favorite),
+                      color: fav ? K.like : K.text3,
+                      size: 15,
+                    ),
+                  if (song.playCount > 0 && !narrow(context))
+                    SizedBox(
+                      width: 72,
+                      child: Text(
+                        '${song.playCount} ${song.playCount == 1 ? 'play' : 'plays'}',
+                        textAlign: TextAlign.right,
+                        style: ts(12, c: K.text3),
+                      ),
+                    ),
                   SizedBox(
-                    width: 72,
+                    width: 52,
                     child: Text(
-                      '${song.playCount} ${song.playCount == 1 ? 'play' : 'plays'}',
+                      song.seconds > 0 ? fmt(song.seconds) : '',
                       textAlign: TextAlign.right,
-                      style: ts(12, c: K.text3),
+                      style: ts(12, c: K.text3, tab: true),
                     ),
                   ),
-                SizedBox(
-                  width: 52,
-                  child: Text(
-                    song.seconds > 0 ? fmt(song.seconds) : '',
-                    textAlign: TextAlign.right,
-                    style: ts(12, c: K.text3, tab: true),
-                  ),
-                ),
-                moreButton(context, on, menu),
-              ],
+                  moreButton(context, on, menu),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -618,8 +619,17 @@ void openPage(BuildContext context, PageKind kind, List<Object?> args) {
 /// Pick a playlist (or make one) and put [songs] in it.
 Future<void> addToPlaylistDialog(BuildContext context, List<Song> songs) async {
   final lib = LibraryScope.read(context);
-  final playlists = [for (final pl in await lib.playlistItems()) if (lib.canEditPlaylist(pl['Id'] as String)) pl];
+  final playlists = [
+    for (final pl in await lib.playlistItems())
+      if (lib.canEditPlaylist(pl['Id'] as String)) pl,
+  ];
   if (!context.mounted) return;
+  // Whether each playlist already holds every song being added; filled in as
+  // each answer lands, nothing shown on a failure.
+  final ids = {for (final s in songs) s.id};
+  final holds = {
+    for (final pl in playlists) pl['Id'] as String: lib.playlistSongIds(pl['Id'] as String).then((got) => got.containsAll(ids), onError: (_) => false),
+  };
   final name = TextEditingController();
   final picked = await showDialog<String>(
     context: context,
@@ -662,9 +672,26 @@ Future<void> addToPlaylistDialog(BuildContext context, List<Song> songs) async {
                         decoration: BoxDecoration(color: on ? K.surface : Colors.transparent, borderRadius: BorderRadius.circular(8)),
                         child: Row(
                           children: [
-                            Icon(Icons.queue_music_rounded, size: 18, color: K.text2),
+                            Cover(
+                              artFor(pl['Id'] as String),
+                              image: lib.jf?.image(pl['Id'] as String?, (pl['ImageTags'] as Map?)?['Primary'] as String?, width: 96),
+                              size: 36,
+                              radius: 6,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(child: Text(pl['Name'] as String? ?? '', style: ts(13))),
+                            FutureBuilder<bool>(
+                              future: holds[pl['Id']],
+                              builder: (_, held) => held.data == true
+                                  ? Tooltip(
+                                      message: songs.length > 1 ? 'Already holds these songs' : 'Already in this playlist',
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(right: 8),
+                                        child: Icon(Icons.check_rounded, size: 16, color: K.accent, semanticLabel: 'Already added'),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
                             Text('${pl['ChildCount'] ?? ''}', style: ts(12, c: K.text3)),
                           ],
                         ),
@@ -680,13 +707,13 @@ Future<void> addToPlaylistDialog(BuildContext context, List<Song> songs) async {
   );
   name.dispose();
   if (picked == null || !context.mounted) return;
-  final ids = [for (final s in songs) s.id];
+  final add = [for (final s in songs) s.id];
   try {
     if (picked.startsWith('new:')) {
-      await lib.createPlaylist(picked.substring(4), ids);
+      await lib.createPlaylist(picked.substring(4), add);
       if (context.mounted) toast(context, 'Made the playlist ${picked.substring(4)}');
     } else {
-      await lib.addToPlaylist(picked, ids);
+      await lib.addToPlaylist(picked, add);
       if (context.mounted) toast(context, 'Added ${songs.length == 1 ? songs.first.title : '${songs.length} songs'}');
     }
   } catch (e) {
@@ -898,6 +925,8 @@ Future<void> showItemMenu(BuildContext context, Offset at, List<(String, IconDat
   final pick = await showMenu<VoidCallback>(
     context: context,
     position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
+    // Material's 280 cut the longer reasons off.
+    constraints: const BoxConstraints(minWidth: 112, maxWidth: 380),
     items: [
       for (final e in entries)
         if (e == null)
@@ -912,7 +941,12 @@ Future<void> showItemMenu(BuildContext context, Offset at, List<(String, IconDat
                 Icon(e.$2, size: 16, color: disabled.containsKey(e.$1) ? K.text3 : K.text2),
                 const SizedBox(width: 10),
                 Text(e.$1, style: ts(13, c: disabled.containsKey(e.$1) ? K.text3 : null)),
-                if (disabled[e.$1] case final why?) ...[const SizedBox(width: 12), Text(why, style: ts(11, c: K.text3))],
+                if (disabled[e.$1] case final why?) ...[
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(why, style: ts(11, c: K.text3)),
+                  ),
+                ],
               ],
             ),
           ),
@@ -935,43 +969,53 @@ void songMenu(
   final lib = LibraryScope.read(context);
   final fav = lib.isFavorite(song.id, song.favorite);
   p.settings.markTipSeen('track-menu');
-  showItemMenu(context, at, disabled: {if (!lib.canDelete) 'Delete from server': needsDeleteRight}, [
-    ('Play', Icons.play_arrow_rounded, () => p.play(song, queue ?? [song])),
-    ('Play next', Icons.playlist_play_rounded, () => p.playNext([song])),
-    ('Add to queue', Icons.queue_music_rounded, () => p.addToQueue([song])),
-    if (!lib.demo) ('Add to playlist', Icons.playlist_add_rounded, () => addToPlaylistDialog(context, [song])),
-    if (extra.isNotEmpty) ...[null, ...extra],
-    null,
-    if (song.albumId != null) ('Go to album', Icons.album_outlined, () => openPage(context, PageKind.album, [song.albumId])),
-    if (song.artistId != null) ('Go to artist', Icons.person_outline_rounded, () => openPage(context, PageKind.artist, [song.artistId])),
-    if (!lib.demo) ...[
-      (fav ? 'Unlike' : 'Like', fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, () => lib.toggleFavorite(song.id, song.favorite)),
-      if (!lib.offline) ('Instant mix', Icons.auto_awesome_outlined, () async => p.play(song, [song, ...await lib.instantMix(song.id)], 'Instant mix')),
-      if (!song.live && canEditLyrics(context)) ('Edit lyrics', Icons.edit_note_rounded, () => openLyricsEditor(context, song)),
-      if (DownloadsScope.read(context).has(song.id))
-        ('Remove download', Icons.download_done_rounded, () => DownloadsScope.read(context).remove([song.id]))
-      else if (DownloadsScope.read(context).waiting(song.id))
-        ('Cancel download', Icons.close_rounded, () => DownloadsScope.read(context).remove([song.id]))
-      else if (lib.mayDownload)
-        ('Download', Icons.download_outlined, () => download(context, [song])),
-    ],
-    if (playlistId != null && song.playlistItemId != null) ...[null, ('Remove from playlist', Icons.remove_circle_outline_rounded, () => onRemoved?.call())],
-    // Local mode: no server, and Cascade never deletes from the folders.
-    if (!lib.demo && lib.local == null) ...[
+  final noEditor = song.live ? null : editLyricsBlocked(context);
+  showItemMenu(
+    context,
+    at,
+    disabled: {if (!lib.canDelete) 'Delete from server': needsDeleteRight, 'Edit lyrics': ?noEditor, ...editMetadataOff(lib)},
+    [
+      ('Play', Icons.play_arrow_rounded, () => p.play(song, queue ?? [song])),
+      ('Play next', Icons.playlist_play_rounded, () => p.playNext([song])),
+      ('Add to queue', Icons.queue_music_rounded, () => p.addToQueue([song])),
+      if (!lib.demo) ('Add to playlist', Icons.playlist_add_rounded, () => addToPlaylistDialog(context, [song])),
+      if (extra.isNotEmpty) ...[null, ...extra],
       null,
-      (
-        'Delete from server',
-        Icons.delete_outline_rounded,
-        () async {
-          if (await confirm(context, 'Delete ${song.title}?', 'This deletes the file from the server for everyone.', 'Delete') &&
-              await lib.deleteItem(song.id) &&
-              context.mounted) {
-            toast(context, 'Deleted ${song.title}');
-          }
-        },
-      ),
+      if (song.albumId != null) ('Go to album', Icons.album_outlined, () => openPage(context, PageKind.album, [song.albumId])),
+      if (song.artistId != null) ('Go to artist', Icons.person_outline_rounded, () => openPage(context, PageKind.artist, [song.artistId])),
+      if (!lib.demo) ...[
+        (fav ? 'Unlike' : 'Like', fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, () => lib.toggleFavorite(song.id, song.favorite)),
+        if (!lib.offline) ('Instant mix', Icons.auto_awesome_outlined, () async => p.play(song, [song, ...await lib.instantMix(song.id)], 'Instant mix')),
+        if (!song.live && canEditLyrics(context))
+          ('Edit lyrics', Icons.edit_note_rounded, () => openLyricsEditor(context, song))
+        else if (noEditor != null)
+          ('Edit lyrics', Icons.edit_note_rounded, () {}),
+        if (!song.live) editMetadataEntry(context, song.id),
+        if (DownloadsScope.read(context).has(song.id))
+          ('Remove download', Icons.download_done_rounded, () => DownloadsScope.read(context).remove([song.id]))
+        else if (DownloadsScope.read(context).waiting(song.id))
+          ('Cancel download', Icons.close_rounded, () => DownloadsScope.read(context).remove([song.id]))
+        else if (lib.mayDownload)
+          ('Download', Icons.download_outlined, () => download(context, [song])),
+      ],
+      if (playlistId != null && song.playlistItemId != null) ...[null, ('Remove from playlist', Icons.remove_circle_outline_rounded, () => onRemoved?.call())],
+      // Local mode: no server, and Cascade never deletes from the folders.
+      if (!lib.demo && lib.local == null) ...[
+        null,
+        (
+          'Delete from server',
+          Icons.delete_outline_rounded,
+          () async {
+            if (await confirm(context, 'Delete ${song.title}?', 'This deletes the file from the server for everyone.', 'Delete') &&
+                await lib.deleteItem(song.id) &&
+                context.mounted) {
+              toast(context, 'Deleted ${song.title}');
+            }
+          },
+        ),
+      ],
     ],
-  ]);
+  );
 }
 
 /// An album's or playlist's menu.
@@ -980,72 +1024,79 @@ void albumMenu(BuildContext context, Album a, Offset at) {
   final lib = LibraryScope.read(context);
   final fav = lib.isFavorite(a.id, a.favorite);
   Future<List<Song>> tracks() => lib.tracksOf(a);
-  showItemMenu(context, at, disabled: {if (!a.playlist && !lib.canDelete) 'Delete from server': needsDeleteRight}, [
-    ('Play', Icons.play_arrow_rounded, () async => playAll(p, await tracks(), a.title)),
-    ('Shuffle', Icons.shuffle_rounded, () async => playAll(p, await tracks(), a.title, shuffle: true)),
-    ('Play next', Icons.playlist_play_rounded, () async => p.playNext(await tracks())),
-    ('Add to queue', Icons.queue_music_rounded, () async => p.addToQueue(await tracks())),
-    if (!lib.demo && !a.playlist)
-      (
-        'Add to playlist',
-        Icons.playlist_add_rounded,
-        () async {
-          final t = await tracks();
-          if (context.mounted) await addToPlaylistDialog(context, t);
-        },
-      ),
-    null,
-    if (a.artistId != null) ('Go to artist', Icons.person_outline_rounded, () => openPage(context, PageKind.artist, [a.artistId])),
-    if (!lib.demo) ...[
-      (fav ? 'Unlike' : 'Like', fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, () => lib.toggleFavorite(a.id, a.favorite)),
-      if (!a.playlist && !lib.offline) ('Instant mix', Icons.auto_awesome_outlined, () async => playAll(p, await lib.instantMix(a.id), 'Instant mix')),
-      if (DownloadsScope.read(context).downloadOf(a.id) case final mine?)
-        mine.done < mine.total
-            ? ('Cancel download', Icons.close_rounded, () => DownloadsScope.read(context).removeCollections([a.id]))
-            : ('Remove download', Icons.download_done_rounded, () => DownloadsScope.read(context).removeCollections([a.id]))
-      else if (lib.mayDownload)
+  showItemMenu(
+    context,
+    at,
+    disabled: {if (!a.playlist && !lib.canDelete) 'Delete from server': needsDeleteRight, ...editMetadataOff(lib)},
+    [
+      ('Play', Icons.play_arrow_rounded, () async => playAll(p, await tracks(), a.title)),
+      ('Shuffle', Icons.shuffle_rounded, () async => playAll(p, await tracks(), a.title, shuffle: true)),
+      ('Play next', Icons.playlist_play_rounded, () async => p.playNext(await tracks())),
+      ('Add to queue', Icons.queue_music_rounded, () async => p.addToQueue(await tracks())),
+      if (!lib.demo && !a.playlist)
         (
-          'Download',
-          Icons.download_outlined,
+          'Add to playlist',
+          Icons.playlist_add_rounded,
           () async {
             final t = await tracks();
-            if (context.mounted) await download(context, t, collectionId: a.id);
+            if (context.mounted) await addToPlaylistDialog(context, t);
           },
         ),
-    ],
-    if (!lib.demo && (a.playlist ? lib.canEditPlaylist(a.id) : lib.local == null)) ...[
       null,
-      (
-        a.playlist ? 'Delete playlist' : 'Delete from server',
-        Icons.delete_outline_rounded,
-        () async {
-          if (await confirm(
-                context,
-                'Delete ${a.title}?',
-                a.playlist ? 'The playlist goes; its songs stay.' : 'This deletes the album from the server for everyone.',
-                'Delete',
-              ) &&
-              await lib.deleteItem(a.id) &&
-              context.mounted) {
-            NavScope.maybeRead(context)?.forget(a.playlist ? PageKind.playlist : PageKind.album, a.id);
-            toast(context, 'Deleted ${a.title}');
-          }
-        },
-      ),
+      if (a.artistId != null) ('Go to artist', Icons.person_outline_rounded, () => openPage(context, PageKind.artist, [a.artistId])),
+      if (!lib.demo) ...[
+        (fav ? 'Unlike' : 'Like', fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, () => lib.toggleFavorite(a.id, a.favorite)),
+        if (!a.playlist && !lib.offline) ('Instant mix', Icons.auto_awesome_outlined, () async => playAll(p, await lib.instantMix(a.id), 'Instant mix')),
+        if (!a.playlist) editMetadataEntry(context, a.id),
+        if (DownloadsScope.read(context).downloadOf(a.id) case final mine?)
+          mine.done < mine.total
+              ? ('Cancel download', Icons.close_rounded, () => DownloadsScope.read(context).removeCollections([a.id]))
+              : ('Remove download', Icons.download_done_rounded, () => DownloadsScope.read(context).removeCollections([a.id]))
+        else if (lib.mayDownload)
+          (
+            'Download',
+            Icons.download_outlined,
+            () async {
+              final t = await tracks();
+              if (context.mounted) await download(context, t, collectionId: a.id);
+            },
+          ),
+      ],
+      if (!lib.demo && (a.playlist ? lib.canEditPlaylist(a.id) : lib.local == null)) ...[
+        null,
+        (
+          a.playlist ? 'Delete playlist' : 'Delete from server',
+          Icons.delete_outline_rounded,
+          () async {
+            if (await confirm(
+                  context,
+                  'Delete ${a.title}?',
+                  a.playlist ? 'The playlist goes; its songs stay.' : 'This deletes the album from the server for everyone.',
+                  'Delete',
+                ) &&
+                await lib.deleteItem(a.id) &&
+                context.mounted) {
+              NavScope.maybeRead(context)?.forget(a.playlist ? PageKind.playlist : PageKind.album, a.id);
+              toast(context, 'Deleted ${a.title}');
+            }
+          },
+        ),
+      ],
     ],
-  ]);
+  );
 }
 
 void artistMenu(BuildContext context, Artist a, Offset at) {
   final p = PlayerScope.read(context);
   final lib = LibraryScope.read(context);
   final fav = lib.isFavorite(a.id, a.favorite);
-  showItemMenu(context, at, [
+  showItemMenu(context, at, disabled: editMetadataOff(lib), [
     ('Play all', Icons.play_arrow_rounded, () async => playAll(p, await lib.artistSongs(a.id), a.name)),
     ('Shuffle all', Icons.shuffle_rounded, () async => playAll(p, await lib.artistSongs(a.id), a.name, shuffle: true)),
     ('Instant mix', Icons.auto_awesome_outlined, () async => playAll(p, await lib.instantMix(a.id), 'Instant mix')),
     null,
     (fav ? 'Unlike' : 'Like', fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, () => lib.toggleFavorite(a.id, a.favorite)),
+    if (!lib.demo) editMetadataEntry(context, a.id),
   ]);
 }
 
