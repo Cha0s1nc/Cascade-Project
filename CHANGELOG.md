@@ -6,13 +6,18 @@ Each version is a heading like `## 2.3.0 (2026-10-05)`, dated the day the releas
 
 ## 2.5.0 (2026-12-09)
 
+Alright guys, big one today. This has been a long time coming. Welcome to the world, Cascade Flutter!
+
 ### Desktop
 
-- TODO(Jon): what changed in the classic app, starting with "Try the new Cascade" swapping the Flutter app in on Apple silicon. The date above is a placeholder: set it to the day the release is published.
+Sadly, it's time to start preparing for the next generation here. This update will most likely be the final major version for Electron. By v3, Electron will be completely unsupported.
+
+- Added migration tools for Electron to Flutter - bringing over your settings basically.
+- Fixed a couple bugs that I most likely forgot about (I'm not very organized with this part anymore if you couldn't tell) 
 
 ### Flutter
 
-- TODO(Jon): what is new in the Flutter app. This section is what the app's What's New shows on the first launch of 2.5.0, so write it for someone who just switched. The list of what shipped is in specs/001-flutter-2-5-release-cut/changelog-2.5.0-picklist.md.
+Flutter is the replacement intended to get rid of both the Mac and Electron ports of Cascade. This is going to be the all in one version from now on for macOS, Windows, and Linux. I don't have many real changelogs to give since this is the first release for Flutter.
 
 ## 2.4.1 (2026-11-02)
 
