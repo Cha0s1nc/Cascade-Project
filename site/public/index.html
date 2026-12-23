@@ -97,9 +97,6 @@
   .shot.phone { width: 230px; border-radius: 30px; margin-inline: auto; }
   .shot.phone .shot-body { aspect-ratio: 9 / 19.5; }
   .shot.real img, .shot.real video { display: block; width: 100%; height: auto; }
-  .shot.real .chrome { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  :root[data-os="windows"] .lights, :root[data-os="linux"] .lights, .caption { display: none; }
-  :root[data-os="windows"] .caption-win, :root[data-os="linux"] .caption-linux { display: block; }
   .ios-only { display: none; }
   .tr-apple, .tr-ios, :root[data-os="mac"] .tr-mozilla, :root[data-os="ios"] .tr-mozilla { display: none; }
   :root[data-os="mac"] .tr-apple, :root[data-os="ios"] .tr-ios { display: block; }
@@ -269,7 +266,7 @@
       <div class="facts"><span><b id="version">Latest release</b></span><span>macOS, Windows, Linux, iPhone, Apple TV</span><span>Free and open source</span></div>
       <div class="os-switch" role="group" aria-label="Show screenshots for"><span>Screenshots</span><button type="button" data-os="mac" aria-pressed="true">macOS</button><button type="button" data-os="windows" aria-pressed="false">Windows</button><button type="button" data-os="linux" aria-pressed="false">Linux</button><button type="button" data-os="ios" aria-pressed="false">iPhone</button></div>
     </div>
-    <div class="slot"><div class="shot real desk"><img data-shot="home" src="assets/mac/home.jpg" alt="Cascade's home screen: recently played songs and recently added albums" width="1440" height="900"><svg class="chrome lights" viewBox="0 0 1440 900" aria-hidden="true"><circle cx="20" cy="19" r="6" fill="#ff5f57"/><circle cx="40" cy="19" r="6" fill="#febc2e"/><circle cx="60" cy="19" r="6" fill="#28c840"/></svg><svg class="chrome caption caption-win" viewBox="0 0 1440 900" aria-hidden="true" fill="none" stroke="#e8e8ee" stroke-width="1.1"><path d="M1321 19.5h10"/><rect x="1366.5" y="14.5" width="9" height="9"/><path d="M1412 14l10 10M1422 14l-10 10"/></svg><svg class="chrome caption caption-linux" viewBox="0 0 1440 900" aria-hidden="true"><g fill="#ffffff16"><circle cx="1344" cy="19" r="12"/><circle cx="1381" cy="19" r="12"/><circle cx="1418" cy="19" r="12"/></g><g fill="none" stroke="#f2f2f5" stroke-width="1.5" stroke-linecap="round"><path d="M1340 21.5h8"/><rect x="1377.5" y="15.5" width="7" height="7"/><path d="M1414.5 15.5l7 7M1421.5 15.5l-7 7"/></g></svg></div><div class="phone ios-only"><img src="assets/ios/nowplaying.jpg" alt="Cascade on iPhone: the Now Playing screen" width="598" height="1300" loading="lazy"></div></div>
+    <div class="slot"><div class="shot real desk"><img data-shot="home" src="assets/mac/home.jpg" alt="Cascade's home screen: recently played songs and recently added albums" width="1440" height="900"></div><div class="phone ios-only"><img src="assets/ios/nowplaying.jpg" alt="Cascade on iPhone: the Now Playing screen" width="598" height="1300" loading="lazy"></div></div>
   </div>
 </header>
 
@@ -316,7 +313,7 @@
           <h3 class="ios-only">Tap the mini player and Now Playing fills the screen</h3>
           <p class="ios-only">Big album art, the queue a tap away, and lyrics that scroll in time with the song, word by word where the lyrics have it. A song in another language can be translated right on the iPhone, with Apple's own Translation.</p>
         </div>
-        <div class="slot"><div class="shot real desk"><video data-vid="desk" data-shot-poster="player" poster="assets/mac/player.jpg" muted loop playsinline preload="none" width="1440" height="900" aria-label="The full-screen player: lyrics highlighting word by word as the song plays"></video><svg class="chrome lights" viewBox="0 0 1440 900" aria-hidden="true"><circle cx="20" cy="19" r="6" fill="#ff5f57"/><circle cx="40" cy="19" r="6" fill="#febc2e"/><circle cx="60" cy="19" r="6" fill="#28c840"/></svg><svg class="chrome caption caption-win" viewBox="0 0 1440 900" aria-hidden="true" fill="none" stroke="#e8e8ee" stroke-width="1.1"><path d="M1321 19.5h10"/><rect x="1366.5" y="14.5" width="9" height="9"/><path d="M1412 14l10 10M1422 14l-10 10"/></svg><svg class="chrome caption caption-linux" viewBox="0 0 1440 900" aria-hidden="true"><g fill="#ffffff16"><circle cx="1344" cy="19" r="12"/><circle cx="1381" cy="19" r="12"/><circle cx="1418" cy="19" r="12"/></g><g fill="none" stroke="#f2f2f5" stroke-width="1.5" stroke-linecap="round"><path d="M1340 21.5h8"/><rect x="1377.5" y="15.5" width="7" height="7"/><path d="M1414.5 15.5l7 7M1421.5 15.5l-7 7"/></g></svg></div><div class="phone ios-only"><video data-vid="ios" poster="assets/ios/lyrics.jpg" muted loop playsinline preload="none" width="598" height="1300" aria-label="Lyrics on iPhone, highlighting word by word"></video></div></div>
+        <div class="slot"><div class="shot real desk"><img data-shot="player" src="assets/mac/player.jpg" alt="Now Playing: album art beside lyrics that scroll in time with the song" width="1440" height="900" loading="lazy"></div><div class="phone ios-only"><video data-vid="ios" poster="assets/ios/lyrics.jpg" muted loop playsinline preload="none" width="598" height="1300" aria-label="Lyrics on iPhone, highlighting word by word"></video></div></div>
       </div>
 
       <div class="feature flip">
@@ -380,7 +377,7 @@
           <h3>Movies and TV in the same app</h3>
           <p>Seasons and episodes, resume where you stopped, and subtitle and audio track pickers. It stays off until you turn it on, library by library.</p>
         </div>
-        <div class="shot real"><img data-shot="tv" src="assets/mac/tv.jpg" alt="A TV show's page with its poster, seasons and episode list" width="1440" height="900" loading="lazy"><svg class="chrome lights" viewBox="0 0 1440 900" aria-hidden="true"><circle cx="20" cy="19" r="6" fill="#ff5f57"/><circle cx="40" cy="19" r="6" fill="#febc2e"/><circle cx="60" cy="19" r="6" fill="#28c840"/></svg><svg class="chrome caption caption-win" viewBox="0 0 1440 900" aria-hidden="true" fill="none" stroke="#e8e8ee" stroke-width="1.1"><path d="M1321 19.5h10"/><rect x="1366.5" y="14.5" width="9" height="9"/><path d="M1412 14l10 10M1422 14l-10 10"/></svg><svg class="chrome caption caption-linux" viewBox="0 0 1440 900" aria-hidden="true"><g fill="#ffffff16"><circle cx="1344" cy="19" r="12"/><circle cx="1381" cy="19" r="12"/><circle cx="1418" cy="19" r="12"/></g><g fill="none" stroke="#f2f2f5" stroke-width="1.5" stroke-linecap="round"><path d="M1340 21.5h8"/><rect x="1377.5" y="15.5" width="7" height="7"/><path d="M1414.5 15.5l7 7M1421.5 15.5l-7 7"/></g></svg></div>
+        <div class="shot real"><img data-shot="tv" src="assets/mac/tv.jpg" alt="A TV show's page with its poster, seasons and episode list" width="1440" height="900" loading="lazy"></div>
       </div>
 
       <div class="rest">
@@ -494,21 +491,15 @@
     return 'mac'
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)')
-  // Platforms with the click-to-full-screen clip recorded so far.
-  const FS_CLIPS = ['mac', 'windows', 'linux']
   function setOS(os) {
     document.documentElement.dataset.os = os
     const desk = SHOTS.includes(os) ? os : 'mac'
     document.querySelectorAll('img[data-shot]').forEach(img => { img.src = `assets/${desk}/${img.dataset.shot}.jpg` })
-    document.querySelectorAll('video[data-vid]').forEach(v => {
-      // The click-to-full-screen clip where that platform has one, otherwise
-      // its lyrics loop. Reduced motion keeps the still lyrics screen.
-      const clip = v.dataset.vid === 'desk' && FS_CLIPS.includes(desk)
-      const name = v.dataset.vid === 'ios' ? 'ios' : clip ? `fs-${desk}` : desk
-      if (v.dataset.vid === 'desk') v.poster = clip && !still.matches ? `assets/${desk}/fs-poster.jpg` : `assets/${desk}/player.jpg`
-      const showing = v.dataset.vid === 'ios' ? os === 'ios' : os !== 'ios'
-      if (!showing || still.matches) { v.pause(); return }
-      const src = `assets/video/${name}.mp4`
+    // The desktop shots are stills; only the iPhone keeps its lyrics loop.
+    // Reduced motion keeps the still lyrics screen.
+    document.querySelectorAll('video[data-vid="ios"]').forEach(v => {
+      if (os !== 'ios' || still.matches) { v.pause(); return }
+      const src = 'assets/video/ios.mp4'
       if (!v.src.endsWith(src)) { v.src = src; v.load() }
       v.play().catch(() => {})
     })
