@@ -6,18 +6,73 @@ Each version is a heading like `## 2.3.0 (2026-10-05)`, dated the day the releas
 
 ## 2.5.0 (2026-12-09)
 
-Alright guys, big one today. This has been a long time coming. Welcome to the world, Cascade Flutter!
-
 ### Desktop
 
 Sadly, it's time to start preparing for the next generation here. This update will most likely be the final major version for Electron. By v3, Electron will be completely unsupported.
 
+#### Major changes
 - Added migration tools for Electron to Flutter - bringing over your settings basically.
-- Fixed a couple bugs that I most likely forgot about (I'm not very organized with this part anymore if you couldn't tell) 
+	- "Try the new Cascade" in Settings, About swaps the new app in place, still signed in, on Windows, Linux and now macOS (Apple silicon)
+	- Your account, settings, lyric look, translation switches, Spicy Lyrics key, Local mode folders and tips all come along, and the setup wizard doesn't show up again
+	- Changed your mind? Switch back is in the new app's Settings, About until 3.0
+- "Try the native Mac app" is gone, since the Swift Mac app got scrapped. Flutter is the Mac app now
+
+#### Minor changes
+- Spicy Lyrics and Waterfall's relay server moved to their own place in Settings, Integrations. A public Spicy Lyrics key (sl_pk_) is refused now, since the API turns those down anyway
+- Artists and albums with no picture can borrow one through [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install)
+- A hand link made in another Cascade app (ISRC or Apple Music id) reads back properly instead of erroring
+- Artist tags written as "A; B" show as A, B, and songs show their own artists instead of the album artist
+- New benchmark mode in Settings, About (or `--benchmark`) to compare the classic and new app on the same machine
+- electron-builder 26
+
+#### Bugfixes
+- Fixed a couple bugs that I most likely forgot about (I'm not very organized with this part anymore if you couldn't tell)
+- The metadata editor saves artists again
+- Mac updates now delete the downloaded DMG and their install script afterwards instead of leaving them in your temp folder
 
 ### Flutter
 
-Flutter is the replacement intended to get rid of both the Mac and Electron ports of Cascade. This is going to be the all in one version from now on for macOS, Windows, and Linux. I don't have many real changelogs to give since this is the first release for Flutter.
+Alright guys, big one today. This has been a long time coming. Welcome to the world, Cascade Flutter!
+
+Flutter is the replacement intended to get rid of both the Mac and Electron ports of Cascade. This is going to be the all in one version from now on for macOS, Windows, and Linux. It's also way lighter: around 5% CPU while playing, against 26 to 30% for the classic app on the same machine.
+
+#### Getting here
+- Windows installer, macOS DMG (Apple silicon) and Linux tarball or Flatpak file. Updates install themselves (not in the Flatpak)
+- Coming from the classic app? Everything comes with you, no setup wizard again
+- What's New (this) shows on the first launch of each version
+
+#### Sign in
+- New sign-in screen: the address gets checked as you type, and Quick Connect's code shows up by itself
+- Finds servers for you: your saved ones, Jellyfin servers on your network and Tailscale or NetBird peers
+- Or skip the server and use a folder on your computer (Local mode, music and movies)
+
+#### Now Playing
+- Soft color blobs from the cover for the background, and the accent follows the album
+- Vinyl cover style: sleeves and records through the crossfade, spinning at the song's tempo with [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install)
+- Fix the match: search Spicy Lyrics for the right lyrics, pin them and nudge the timing
+- Lyrics and Queue switch over their own panel
+
+#### Lyrics
+- Translation of Japanese, Korean, Chinese and Spanish lyrics on your device: Apple Translation on the Mac, Cascade's own models everywhere else
+- Your own Spicy Lyrics key in Settings, Integrations
+
+#### Video
+- Video downloads, and videos the app can't play directly get converted by the server instead of failing
+- Subtitle files beside the video show in the picker, defaulting to your system's language, and the seek bar has thumbnails
+- Series pages with episode stills, a tab per season and a grid view
+- Videos take over your system's media controls, so AirPods out or a media key pauses the movie
+
+#### Everything else
+- Offline catch-up: plays and likes made offline go to the server once you're back, saved lyrics work offline, and downloads can have a storage limit
+- Metadata editor for songs, episodes, series and movies (admins only)
+- Miniplayer in three sizes that stays where you put it
+- Simple and Advanced settings. Simple breaks everything down for people who just want it to work
+- Style menu presets (same format as the classic app), a font for the whole app, and server style from an admin
+- Search shows top matches as you type
+- Discord shows the album cover
+- [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Stream) control, off until you turn it on in Settings, Integrations
+- Non-admins see what they can't do greyed out with the reason
+- The Mac's Touch Bar gets a song card you swipe to skip
 
 ## 2.4.1 (2026-11-02)
 
