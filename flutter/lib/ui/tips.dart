@@ -6,6 +6,13 @@
 // stores them (`tips`, core/settings.dart), so a switch keeps what was seen.
 //
 // One at a time, and none within 90 s of the last, so tips never pile up.
+//
+// The bubble is a plain OverlayEntry in the root Overlay, not an OverlayPortal.
+// A portal grafts its child's semantics onto the control as a "traversal
+// child", and a control inside a button merges that parent away: the macOS
+// and Windows engines then reject every update with "will not be in the tree
+// and is not the new root", twice a second while the bubble follows its
+// control. As an entry the bubble is an ordinary node of the Overlay.
 import 'dart:async';
 import 'dart:io';
 
@@ -57,11 +64,11 @@ class TipTarget extends StatefulWidget {
 }
 
 class _TipTargetState extends State<TipTarget> {
-  final _portal = OverlayPortalController();
+  OverlayEntry? _entry;
   final _anchor = GlobalKey();
   Timer? _wait, _follow;
   Settings? _settings;
-  bool get _mine => _portal.isShowing;
+  bool get _mine => _entry != null;
 
   @override
   void didChangeDependencies() {
@@ -99,10 +106,11 @@ class _TipTargetState extends State<TipTarget> {
     if (_rect() == null) return;
     _shown = widget.tip;
     _quietUntil = DateTime.now().add(tipQuiet);
-    _portal.show();
+    final entry = _entry = OverlayEntry(builder: _bubble);
+    Overlay.of(context, rootOverlay: true).insert(entry);
     // Polled, as the desktop's: follows a control that moved, and lets go of
     // one that went away.
-    _follow = Timer.periodic(const Duration(milliseconds: 500), (_) => _rect() == null ? _hide() : setState(() {}));
+    _follow = Timer.periodic(const Duration(milliseconds: 500), (_) => _rect() == null ? _hide() : entry.markNeedsBuild());
     setState(() {});
   }
 
@@ -122,7 +130,9 @@ class _TipTargetState extends State<TipTarget> {
   void _hide() {
     _follow?.cancel();
     if (_mine) {
-      _portal.hide();
+      _entry!.remove();
+      _entry!.dispose();
+      _entry = null;
       _shown = null;
     }
     if (mounted) setState(() {});
@@ -132,23 +142,27 @@ class _TipTargetState extends State<TipTarget> {
   void dispose() {
     _wait?.cancel();
     _follow?.cancel();
-    if (_mine) _shown = null;
+    if (_mine) {
+      _entry!.remove();
+      _entry!.dispose();
+      _entry = null;
+      _shown = null;
+    }
     _settings?.removeListener(_changed);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => OverlayPortal(
-    controller: _portal,
-    overlayLocation: OverlayChildLocation.rootOverlay,
-    overlayChildBuilder: _bubble,
-    child: KeyedSubtree(
+  Widget build(BuildContext context) {
+    // The bubble reads this widget's text and the control's place: rebuild it with this.
+    if (_entry case final e?) WidgetsBinding.instance.addPostFrameCallback((_) => e.mounted ? e.markNeedsBuild() : null);
+    return KeyedSubtree(
       key: _anchor,
       child: widget.onHover
           ? MouseRegion(onEnter: (_) => _soon(const Duration(milliseconds: 700)), onExit: (_) => _wait?.cancel(), child: widget.child)
           : widget.child,
-    ),
-  );
+    );
+  }
 
   Widget _bubble(BuildContext context) {
     final r = _rect();

@@ -6,6 +6,8 @@
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/main.dart';
+import 'package:cascade/ui/scopes.dart';
+import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -96,5 +98,37 @@ void main() {
     expect(graftedNodes(), isEmpty, reason: 'Style menu');
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a tip on a button grafts nothing, and its text still reads', (tester) async {
+    resetTipsForTest();
+    final semantics = tester.ensureSemantics();
+    final p = Player(audio: false);
+    await tester.pumpWidget(
+      PlayerScope(
+        player: p,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: TipTarget(
+                tip: 'sem',
+                text: 'Right-click a song for more',
+                child: TextButton(onPressed: () {}, child: const Text('Song')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Right-click a song for more'), findsOneWidget);
+    // The bubble follows its control twice a second: every rebuild must place.
+    await tester.pump(const Duration(seconds: 1));
+    expect(lostNodes(), isEmpty);
+    expect(graftedNodes(), isEmpty);
+    expect(find.semantics.byLabel('Right-click a song for more'), findsOne);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+    p.dispose();
   });
 }
