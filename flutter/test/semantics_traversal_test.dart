@@ -129,5 +129,6 @@ void main() {
     expect(find.semantics.byLabel('Right-click a song for more'), findsOne);
     semantics.dispose();
     await tester.pumpWidget(const SizedBox());
+    p.dispose();
   });
 }
