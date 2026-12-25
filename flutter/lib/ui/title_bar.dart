@@ -9,7 +9,7 @@ import 'dart:io';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/window_place.dart';
-import 'package:cascade/ui/miniplayer.dart';
+import 'package:cascade/ui/compact_mode.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
@@ -97,8 +97,15 @@ Future<void> _placeWindow() async {
   await windowManager.setBounds(_normalBounds);
 }
 
+/// Where the full window opens next time.
+Future<void> keepWindowPlace(Rect normal, bool maximized) async {
+  _normalBounds = normal;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(_windowStateKey, jsonEncode(windowStateJson(normal, maximized)));
+}
+
 /// Saves the full window's place as it moves, half a second after it stops,
-/// never the miniplayer's (which keeps its own, see miniplayer.dart).
+/// never Compact mode's (which keeps its own, see compact_mode.dart).
 class _WindowKeeper with WindowListener {
   Timer? _later;
 
@@ -109,17 +116,16 @@ class _WindowKeeper with WindowListener {
 
   Future<void> _save() async {
     try {
-      if (miniMode.value || await windowManager.isFullScreen() || await windowManager.isMinimized()) return;
+      if (compactShowing || await windowManager.isFullScreen() || await windowManager.isMinimized()) return;
       final maximized = await windowManager.isMaximized();
       if (!maximized) {
         final b = await windowManager.getBounds();
-        if (b.width <= miniWidth + 40) return; // on its way into or out of the miniplayer
+        if (compactShowing) return; // it opened while we asked
         _normalBounds = b;
       }
       final normal = _normalBounds;
       if (normal == null) return;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_windowStateKey, jsonEncode(windowStateJson(normal, maximized)));
+      await keepWindowPlace(normal, maximized);
     } catch (e) {
       log('window: saving its place failed: $e');
     }
@@ -152,7 +158,7 @@ Future<void> applyMinimumSize(Settings s) async {
   final min = minimumWindowSize(s);
   if (min == _minSize) return;
   _minSize = min;
-  if (!inlineTitleBar || miniMode.value) return;
+  if (!inlineTitleBar || compactMode.value) return;
   await windowManager.setMinimumSize(min);
   final size = await windowManager.getSize();
   if (size.width < min.width) await windowManager.setSize(Size(min.width, size.height));

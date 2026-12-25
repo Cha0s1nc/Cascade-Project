@@ -410,8 +410,15 @@ class _StyleMenuState extends State<StyleMenu> {
       if (!(Platform.isAndroid || Platform.isIOS))
         _row(
           'Narrow windows',
-          Segmented<String>(value: s.narrowLayout, items: const {'compact': 'Compact', 'phone': 'Phone layout'}, onChanged: s.setNarrowLayout),
+          Segmented<String>(value: s.narrowLayout, items: const {'compact': 'Desktop', 'phone': 'Phone'}, onChanged: s.setNarrowLayout),
           subtitle: 'Below 900 px wide: the desktop layout, slimmed (the window stops at 640 px), or the phone layout',
+          visual: false,
+        ),
+      if (!(Platform.isAndroid || Platform.isIOS))
+        _row(
+          'Offer Compact mode',
+          Toggle(value: s.compactPrompt, onChanged: s.setCompactPrompt),
+          subtitle: 'Asks when you make the window small. The player bar has a button for it too.',
           visual: false,
         ),
       _row(

@@ -10,7 +10,7 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:cascade/ui/miniplayer.dart';
+import 'package:cascade/ui/compact_mode.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/desktop.dart';
 import 'package:cascade/ui/first_run.dart';
@@ -434,9 +434,9 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     navigatorKey: _navigator,
     debugShowCheckedModeBanner: false,
     // The interface size (the Style menu, or Ctrl/Cmd +, - and 0) scales the
-    // whole app, dialogs and menus too; not the fixed-size miniplayer.
+    // whole app, dialogs and menus too; not Compact mode, whose sizes are its own.
     builder: (context, child) => ListenableBuilder(
-      listenable: Listenable.merge([widget.player.settings, miniMode]),
+      listenable: Listenable.merge([widget.player.settings, compactMode]),
       builder: (context, _) {
         final s = widget.player.settings;
         void by(double d) => s.setUiScale((s.uiScale + d).clamp(0.8, 1.5));
@@ -459,7 +459,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
           },
           child: RoundedWindow(
             child: UiScale(
-              scale: miniMode.value ? 1 : s.uiScale,
+              scale: compactMode.value ? 1 : s.uiScale,
               // Over the navigator, not inside the home page: dialogs and
               // pushed pages (audio calibration, Add an account) sit above
               // the home page and could not reach these, which was a red
@@ -504,7 +504,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
         decoration: BoxDecoration(color: K.surface2, borderRadius: BorderRadius.all(Radius.circular(6))),
       ),
     ),
-    home: MiniplayerHost(
+    home: CompactHost(
       child: ListenableBuilder(
         listenable: Listenable.merge([_library, widget.player.settings]),
         builder: (context, _) => LayoutBuilder(

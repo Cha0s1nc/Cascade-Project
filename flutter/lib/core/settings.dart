@@ -446,6 +446,19 @@ class Settings extends ChangeNotifier {
   late String narrowLayout = _p?.getString('narrowLayout') == 'phone' ? 'phone' : 'compact';
   void setNarrowLayout(String v) => _changed(_p?.setString('narrowLayout', narrowLayout = v));
 
+  /// Compact mode: the open card ('lyrics', 'queue' or 'library'), whether it
+  /// stays above other windows, and whether making the window small offers it.
+  late String compactCard = switch (_p?.getString('compactCard')) {
+    'queue' => 'queue',
+    'library' => 'library',
+    _ => 'lyrics',
+  };
+  void setCompactCard(String v) => _changed(_p?.setString('compactCard', compactCard = v));
+  late bool compactPinned = _p?.getBool('compactPinned') ?? false;
+  void setCompactPinned(bool on) => _changed(_p?.setBool('compactPinned', compactPinned = on));
+  late bool compactPrompt = _p?.getBool('compactPrompt') ?? true;
+  void setCompactPrompt(bool on) => _changed(_p?.setBool('compactPrompt', compactPrompt = on));
+
   /// Personality v1: the queue's next songs stepped behind the art.
   late bool showArtStack = _p?.getBool('showArtStack') ?? true;
   void setShowArtStack(bool on) => _changed(_p?.setBool('showArtStack', showArtStack = on));

@@ -5,6 +5,7 @@ import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/lyrics_view.dart';
+import 'package:cascade/ui/now_playing.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,18 @@ Future<void> frames(WidgetTester tester, [int n = 60]) async {
 }
 
 void main() {
+  test('who the lyrics are from is named under them', () {
+    final lines = [LyricLine(0, null, 'Line', null)];
+    expect(lyricsCredit(Lyrics(lines, 'LRCLIB (plain)')), 'LRCLIB');
+    expect(lyricsCredit(Lyrics(lines, 'Kugou')), 'Kugou');
+    expect(lyricsCredit(Lyrics(lines, 'Jellyfin')), isNull);
+    expect(lyricsCredit(const Lyrics([], 'LRCLIB', instrumental: true)), isNull);
+    expect(
+      lyricsCredit(Lyrics(lines, 'SpicyLyrics', credit: (provider: 'SpicyLyrics', uploader: (name: 'A', url: null), maker: (name: 'B', url: null)))),
+      'SpicyLyrics · Uploaded by A · Synced by B',
+    );
+  });
+
   testWidgets('follows, fills, swells and browses', (tester) async {
     SharedPreferences.setMockInitialValues({});
     addTearDown(tester.view.reset);

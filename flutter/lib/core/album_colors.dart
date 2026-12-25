@@ -269,12 +269,43 @@ int _lch(double L, double c, double h) {
 
 /// The accent gradient (0xFFRRGGBB stops) for a cover's blobs, or null when the cover has no color to take one from.
 ({int start, int end})? artAccent(List<BlobColor> colors) {
-  double raw(BlobColor? c) => c?.chroma ?? 0;
-  final pick = colors.where((c) => raw(c) >= _accentColorful).firstOrNull ?? (raw(colors.firstOrNull) >= _accentFaint ? colors.first : null);
+  final pick = _accentPick(colors);
   if (pick == null) return null;
   final h = pick.hue * pi / 180;
-  final c = (raw(pick) * _accentChromaScale).clamp(_accentMinChroma, _accentMaxChroma).toDouble();
+  final c = ((pick.chroma ?? 0) * _accentChromaScale).clamp(_accentMinChroma, _accentMaxChroma).toDouble();
   return (start: _lch(_accentStartL, c, h), end: _lch(_accentEndL, c * 1.05, h));
+}
+
+BlobColor? _accentPick(List<BlobColor> colors) {
+  double raw(BlobColor? c) => c?.chroma ?? 0;
+  return colors.where((c) => raw(c) >= _accentColorful).firstOrNull ?? (raw(colors.firstOrNull) >= _accentFaint ? colors.first : null);
+}
+
+/// Compact mode's four backgrounds from a cover, the player's first and then
+/// each card's, or null when the cover has no color. Darkest first on dark and
+/// lightest first on light, kept near the ends so every text color in the
+/// theme still reads at 4.5:1 on all four.
+List<int>? compactShades(List<BlobColor> colors, {required bool light}) {
+  final pick = _accentPick(colors);
+  if (pick == null) return null;
+  final h = pick.hue * pi / 180;
+  final c = (pick.chroma ?? 0).clamp(light ? 0.012 : 0.03, light ? 0.03 : 0.06).toDouble();
+  return [
+    for (final l in light ? const [0.985, 0.97, 0.955, 0.945] : const [0.165, 0.195, 0.225, 0.254]) _lch(l, c, h),
+  ];
+}
+
+/// [argb] darkened until it reads at 4.5:1 on [on] (an accent on the darkest
+/// of a light theme's shades).
+int readableOn(int argb, int on) {
+  var c = argb;
+  var lab = srgbToOklab(c >> 16 & 255, c >> 8 & 255, c & 255);
+  while (contrast(c, on) < 4.5 && lab.L > 0) {
+    lab = (L: lab.L - 0.01, a: lab.a, b: lab.b);
+    final rgb = oklabToSrgb(lab);
+    c = 0xFF000000 | rgb.r << 16 | rgb.g << 8 | rgb.b;
+  }
+  return c;
 }
 
 // Drift ---------------------------------------------------------------------------

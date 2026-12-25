@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Built 2026-12-21, seen on Linux. Not yet seen on Windows or macOS.
+**Status**: Replaced by Compact mode (specs/009-compact-mode) on 2026-12-25. Was built 2026-12-21 and seen on Linux.
 
 **Target release**: proposed: after 2.5, required before 3.0
 

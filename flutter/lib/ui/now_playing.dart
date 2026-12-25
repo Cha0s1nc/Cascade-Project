@@ -17,6 +17,7 @@ import 'package:cascade/core/data.dart';
 import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/lyric_translation.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
+import 'package:cascade/core/offline_index.dart' show lyricsSourceKey;
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/queue.dart' show SkipDirection;
@@ -357,6 +358,10 @@ class NowPlayingView extends StatefulWidget {
   State<NowPlayingView> createState() => _NowPlayingViewState();
 }
 
+/// How long until Focus and Compact mode hide their controls (the Style menu's
+/// Hide after).
+Duration controlsIdle(Settings s) => Duration(milliseconds: (({...styleDesktop, ...s.shownLyricStyle}['controlsIdleSeconds'] ?? 3) * 1000).round());
+
 class _NowPlayingViewState extends State<NowPlayingView> {
   bool _idle = false;
   Timer? _idleTimer;
@@ -387,7 +392,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     if (_idle) setState(() => _idle = false);
     _idleTimer?.cancel();
     _idleTimer = Timer(
-      Duration(milliseconds: (({...styleDesktop, ...PlayerScope.read(context).settings.shownLyricStyle}['controlsIdleSeconds'] ?? 3) * 1000).round()),
+      controlsIdle(PlayerScope.read(context).settings),
       () {
         if (mounted) setState(() => _idle = true);
       },
@@ -904,6 +909,22 @@ class LyricsPanel extends StatefulWidget {
   State<LyricsPanel> createState() => _LyricsPanelState();
 }
 
+/// Who the lyrics are from, under them. SpicyLyrics' terms want the provider,
+/// and a community sync's uploader and maker, on screen wherever its lyrics
+/// show, so this stays when the controls hide.
+// ponytail: names only; links when the app gets a URL opener.
+String? lyricsCredit(Lyrics? l) {
+  if (l?.credit case final c?) {
+    return [c.provider, if (c.uploader case final u?) 'Uploaded by ${u.name}', if (c.maker case final m?) 'Synced by ${m.name}'].join(' · ');
+  }
+  if (l == null || l.lines.isEmpty) return null;
+  return switch (lyricsSourceKey(l.source, false)) {
+    'lrclib' => 'LRCLIB',
+    'kugou' => 'Kugou',
+    _ => null,
+  };
+}
+
 class _LyricsPanelState extends State<LyricsPanel> {
   Future<Lyrics?>? _lyrics;
   String? _forced;
@@ -1045,15 +1066,11 @@ class _LyricsPanelState extends State<LyricsPanel> {
           if (widget.phone && NowPlayingScope.of(context).fixing)
             _FixMatch(key: ValueKey(widget.song.id), song: widget.song, settings: _settings!, onClose: () => NowPlayingScope.read(context).setFixing(false)),
           Expanded(child: body),
-          if (l?.credit case final c?)
+          if (lyricsCredit(l) case final credit?)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                // SpicyLyrics' terms: the provider, and a community sync's
-                // uploader and maker, on screen wherever its lyrics show, not
-                // only on hover as the source pill is.
-                // ponytail: names only; links when the app gets a URL opener.
-                [c.provider, if (c.uploader case final u?) 'Uploaded by ${u.name}', if (c.maker case final m?) 'Synced by ${m.name}'].join(' · '),
+                credit,
                 textAlign: widget.center ? TextAlign.center : TextAlign.start,
                 style: ts(11, c: K.text3),
               ),
@@ -1088,11 +1105,11 @@ class _LyricsPanelState extends State<LyricsPanel> {
                 child: Text(
                   l == null || l.lines.isEmpty
                       ? 'Lyrics: ${_forced ?? 'none found'}'
-                      : '${l.karaoke
-                            ? 'Word by word'
-                            : l.synced
-                            ? 'Synced'
-                            : 'Plain'} · ${l.source}',
+                      : l.karaoke
+                      ? 'Karaoke'
+                      : l.synced
+                      ? 'Synced'
+                      : 'Plain',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: ts(12, c: on ? K.text : K.text2),
@@ -1529,8 +1546,11 @@ final _demo = Lyrics([
 /// The queue: what plays now, then up next, which can be reordered,
 /// trimmed, cleared, or saved as a playlist.
 class QueuePanel extends StatelessWidget {
-  const QueuePanel({super.key, this.phone = false});
+  const QueuePanel({super.key, this.phone = false, this.heading = true});
   final bool phone;
+
+  /// Its own "Up next" and the song playing, which Compact mode already shows.
+  final bool heading;
 
   @override
   Widget build(BuildContext context) {
@@ -1542,7 +1562,7 @@ class QueuePanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text('Up next', style: Txt.section())),
+            Expanded(child: heading ? Text('Up next', style: Txt.section()) : const SizedBox.shrink()),
             if (!LibraryScope.read(context).demo && song != null)
               TextButton(
                 onPressed: () => addToPlaylistDialog(context, [song, ...next]),
@@ -1555,7 +1575,7 @@ class QueuePanel extends StatelessWidget {
               ),
           ],
         ),
-        if (song != null) ...[
+        if (heading && song != null) ...[
           const SizedBox(height: 6),
           Text('NOW PLAYING${p.source == null ? '' : ' FROM ${p.source!.toUpperCase()}'}', style: Txt.caps()),
           const SizedBox(height: 6),

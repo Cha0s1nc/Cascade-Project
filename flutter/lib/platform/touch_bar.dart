@@ -1,5 +1,5 @@
 // The Mac's Touch Bar, drawn natively by macos/Runner/TouchBar.swift: browsing
-// controls, and playback controls while Now Playing is open. This side tells
+// controls, and playback controls in Now Playing and Compact mode. This side tells
 // it what to show and runs its taps through the same actions as the app's own
 // buttons. Only the desktop layout has it; the phone layout on a Mac does not.
 import 'dart:convert';
@@ -23,6 +23,7 @@ Map<String, Object?> touchBarState({
   required bool liked,
   required double volume,
   required bool nowPlaying,
+  bool compact = false,
   required bool lyrics,
   required bool canBack,
   required bool calm,
@@ -41,7 +42,10 @@ Map<String, Object?> touchBarState({
   'length': length,
   'liked': song != null && liked,
   'volume': volume,
-  'nowPlaying': nowPlaying,
+  // Compact mode is a player and nothing else, so it always has the Now
+  // Playing set; its down arrow opens the full window.
+  'nowPlaying': nowPlaying || compact,
+  'compact': compact,
   'lyrics': lyrics,
   'canBack': canBack,
   'calm': calm,

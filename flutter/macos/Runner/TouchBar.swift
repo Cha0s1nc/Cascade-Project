@@ -1,5 +1,5 @@
 // The Touch Bar: browsing controls, and playback controls while Now Playing is
-// open. The middle is one view of our own rather than two bars the system
+// open or the window is in Compact mode, where the down chevron opens the full window. The middle is one view of our own rather than two bars the system
 // swaps, so the switch moves like the app does: the back arrow turns into
 // Now Playing's down chevron, Search gives way to Lyrics and Like, the
 // playback buttons slide over and the song shrinks into the scrubber.
@@ -38,7 +38,7 @@ private func time(_ seconds: Double) -> String {
 private struct State {
   var songId = "", title = "", artist = "", image: String?, file: String?, headers: [String: String] = [:]
   var back = false // the last song change went back (SkipDirection in queue.dart)
-  var hasSong = false, playing = false, liked = false, nowPlaying = false, lyrics = false, canBack = false, calm = false
+  var hasSong = false, playing = false, liked = false, nowPlaying = false, lyrics = false, compact = false, canBack = false, calm = false
   var position = 0.0, length = 0.0, volume = 0.7
   var accent = NSColor.systemPink
 
@@ -56,6 +56,7 @@ private struct State {
     liked = m["liked"] as? Bool ?? false
     nowPlaying = m["nowPlaying"] as? Bool ?? false
     lyrics = m["lyrics"] as? Bool ?? false
+    compact = m["compact"] as? Bool ?? false
     canBack = m["canBack"] as? Bool ?? false
     calm = m["calm"] as? Bool ?? false
     position = (m["position"] as? NSNumber)?.doubleValue ?? 0
@@ -249,7 +250,7 @@ private final class ChevronButton: NSButton {
   func update(_ s: State, duration: Double) {
     isEnabled = s.nowPlaying || s.canBack
     arrow.alphaValue = isEnabled ? 1 : 0.35
-    setAccessibilityLabel(s.nowPlaying ? "Close Now Playing" : "Back")
+    setAccessibilityLabel(s.compact ? "Open the full window" : s.nowPlaying ? "Close Now Playing" : "Back")
     let angle: CGFloat = s.nowPlaying ? -90 : 0 // clockwise: "<" becomes "v"
     guard arrow.frameCenterRotation != angle else { return }
     if duration == 0 {

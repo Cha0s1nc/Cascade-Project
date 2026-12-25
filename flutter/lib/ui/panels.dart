@@ -1,7 +1,7 @@
 // The player bar's and title bar's panel buttons: Announcements (the
 // project's news from the site, plus the server's through Cascade Server),
 // Devices (send what plays to another Jellyfin client and drive it), and
-// Waterfall and the Miniplayer, which come later.
+// Waterfall and Compact mode, which come later.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -16,7 +16,7 @@ import 'package:cascade/core/library.dart';
 import 'package:cascade/core/session_control.dart';
 import 'package:cascade/platform/media_controls.dart';
 import 'package:cascade/platform/waterfall.dart';
-import 'package:cascade/ui/miniplayer.dart';
+import 'package:cascade/ui/compact_mode.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/title_bar.dart';
@@ -457,8 +457,8 @@ class _WaterfallDialogState extends State<_WaterfallDialog> {
   );
 }
 
-class MiniplayerButton extends StatelessWidget {
-  const MiniplayerButton({super.key});
+class CompactButton extends StatelessWidget {
+  const CompactButton({super.key});
 
   // Not over a video, which has its own corner window.
   @override
@@ -466,8 +466,8 @@ class MiniplayerButton extends StatelessWidget {
     valueListenable: videoSession,
     builder: (context, video, _) => IconBtn(
       Icons.picture_in_picture_alt_outlined,
-      'Miniplayer',
-      inlineTitleBar && video == null && PlayerScope.of(context).song != null ? () => openMiniplayer(context) : null,
+      'Compact mode',
+      inlineTitleBar && video == null ? () => openCompact(context) : null,
     ),
   );
 }

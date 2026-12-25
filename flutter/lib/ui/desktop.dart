@@ -18,6 +18,7 @@ import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/platform/media_controls.dart' show VideoSession, videoSession;
 import 'package:cascade/platform/touch_bar.dart';
+import 'package:cascade/ui/compact_mode.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/now_playing.dart';
 import 'package:cascade/ui/pages/pages.dart';
@@ -118,7 +119,7 @@ class _DesktopShellState extends State<DesktopShell> {
     // media keys are (platform/media_controls.dart).
     VideoSession? video() => videoSession.value;
     _touchBar = TouchBar.attach(_touchBarState, (
-      back: _back,
+      back: () => compactMode.value ? closeCompact(least: const Size(1200, 720)) : _back(),
       search: _search.requestFocus,
       prev: () {
         if (video() case final v?) return v.prev();
@@ -133,7 +134,7 @@ class _DesktopShellState extends State<DesktopShell> {
         p.next();
       },
       open: () => _np.open ? null : _np.toggle(),
-      lyrics: () => _np.setPanel(_np.panel == NpPanel.lyrics ? NpPanel.queue : NpPanel.lyrics),
+      lyrics: () => compactMode.value ? compactLyrics.toggle?.call() : _np.setPanel(_np.panel == NpPanel.lyrics ? NpPanel.queue : NpPanel.lyrics),
       // A video has no like: the heart is not for the paused song behind it.
       like: () => video() == null ? p.toggleLike() : null,
       seek: (sec) => video()?.seek(sec) ?? p.seek(sec),
@@ -142,7 +143,7 @@ class _DesktopShellState extends State<DesktopShell> {
         p.setVolume(v);
       },
     ));
-    _touchBarWatch = Listenable.merge([p, p.settings, _np, _nav]);
+    _touchBarWatch = Listenable.merge([p, p.settings, _np, _nav, compactMode, compactLyrics]);
     if (_touchBar != null) {
       _touchBarWatch!.addListener(_touchBar!.update);
       videoSession.addListener(_videoChanged);
@@ -187,7 +188,8 @@ class _DesktopShellState extends State<DesktopShell> {
       liked: p.isLiked,
       volume: p.volume,
       nowPlaying: _np.open,
-      lyrics: _np.open && _np.panel == NpPanel.lyrics,
+      compact: compactMode.value,
+      lyrics: compactMode.value ? compactLyrics.value : _np.open && _np.panel == NpPanel.lyrics,
       canBack: _nav.canBack,
       calm: calm(context),
       accent: K.accent.toARGB32(),
@@ -1400,14 +1402,7 @@ class PlayerBar extends StatelessWidget {
                       song == null ? null : () => np.show(NpPanel.queue),
                       color: np.open && np.panel == NpPanel.queue ? K.accent : K.text2,
                     ),
-                    if (compact)
-                      const _MoreButtons()
-                    else ...[
-                      const WaterfallButton(),
-                      const MiniplayerButton(),
-                      const DevicesButton(),
-                      const SleepTimerButton(),
-                    ],
+                    if (compact) const _MoreButtons() else ...[const WaterfallButton(), const CompactButton(), const DevicesButton(), const SleepTimerButton()],
                     Container(width: 1, height: 18, margin: const EdgeInsets.symmetric(horizontal: 8), color: K.line),
                     VolumeControl(p: p, width: compact ? 56 : 96),
                   ],
@@ -1553,7 +1548,7 @@ class SeekBar extends StatelessWidget {
   }
 }
 
-/// A compact player bar's More: Waterfall, the miniplayer, the output device
+/// A compact player bar's More: Waterfall, Compact mode, the output device
 /// and the sleep timer, the same buttons in a small panel above the bar.
 class _MoreButtons extends StatelessWidget {
   const _MoreButtons();
@@ -1574,7 +1569,7 @@ class _MoreButtons extends StatelessWidget {
     ),
     menuChildren: const [
       BareIcons(
-        child: Row(mainAxisSize: MainAxisSize.min, children: [WaterfallButton(), MiniplayerButton(), DevicesButton(), SleepTimerButton()]),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [WaterfallButton(), CompactButton(), DevicesButton(), SleepTimerButton()]),
       ),
     ],
     builder: (_, c, _) => IconBtn(Icons.more_horiz_rounded, 'More', () => c.isOpen ? c.close() : c.open()),

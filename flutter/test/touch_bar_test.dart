@@ -5,21 +5,23 @@ import 'package:cascade/platform/touch_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Map<String, Object?> _state({Song? song, String? coverFile, bool playing = true, bool liked = true, double position = 83.7}) => touchBarState(
-  song: song,
-  coverFile: coverFile,
-  headers: const {'Authorization': 'MediaBrowser Token="t"'},
-  playing: playing,
-  position: position,
-  length: 200,
-  liked: liked,
-  volume: 0.5,
-  nowPlaying: false,
-  lyrics: false,
-  canBack: true,
-  calm: false,
-  accent: 0xFFFF2D55,
-);
+Map<String, Object?> _state({Song? song, String? coverFile, bool playing = true, bool liked = true, bool compact = false, double position = 83.7}) =>
+    touchBarState(
+      song: song,
+      coverFile: coverFile,
+      headers: const {'Authorization': 'MediaBrowser Token="t"'},
+      playing: playing,
+      position: position,
+      length: 200,
+      liked: liked,
+      volume: 0.5,
+      nowPlaying: false,
+      compact: compact,
+      lyrics: false,
+      canBack: true,
+      calm: false,
+      accent: 0xFFFF2D55,
+    );
 
 void main() {
   const song = Song('Midnight Drive', 'Cascade', 'Night', 2026, 200, [Colors.red, Colors.blue], id: 's1', image: 'https://jf.example/Items/a1/Images/Primary');
@@ -48,6 +50,13 @@ void main() {
     expect(s['playing'], isFalse);
     expect(s['liked'], isFalse);
     expect(s['title'], '');
+  });
+
+  test('Compact mode always has the Now Playing set', () {
+    final s = _state(song: song, compact: true);
+    expect(s['nowPlaying'], isTrue);
+    expect(s['compact'], isTrue);
+    expect(_state(song: song)['nowPlaying'], isFalse);
   });
 
   test('which way a skip went: back only when the song we left is up next again', () {

@@ -66,7 +66,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 #### Everything else
 - Offline catch-up: plays and likes made offline go to the server once you're back, saved lyrics work offline, and downloads can have a storage limit
 - Metadata editor for songs, episodes, series and movies (admins only)
-- Miniplayer in three sizes that stays where you put it
+- Compact mode instead of a miniplayer: a small player with Lyrics, Up next and Library as cards in the cover's colors, down to a strip. Make the window small and Cascade asks if you want it (there's a don't ask again)
 - Simple and Advanced settings. Simple breaks everything down for people who just want it to work
 - Style menu presets (same format as the classic app), a font for the whole app, and server style from an admin
 - Search shows top matches as you type
