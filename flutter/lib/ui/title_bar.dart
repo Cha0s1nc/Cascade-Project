@@ -2,13 +2,18 @@
 // titleBarOverlay: the OS title bar is hidden (window_manager) and Cascade's
 // top bar is the title bar. Empty space drags the window, a double click
 // maximizes it, and the window buttons are drawn here in the OS's style.
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:cascade/core/log.dart';
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/core/window_place.dart';
 import 'package:cascade/ui/miniplayer.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:cascade/ui/widgets.dart';
@@ -25,6 +30,113 @@ Future<void> setUpWindow() async {
   await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: Platform.isMacOS);
   await windowManager.setMinimumSize(_minSize);
   inlineTitleBar = true;
+  try {
+    await _placeWindow();
+  } catch (e) {
+    log('window: placing it failed: $e');
+  } finally {
+    // The Mac's window starts hidden (MainFlutterWindow.swift) so it is never
+    // seen at the runner's size first; Windows and Linux show on the first frame.
+    if (Platform.isMacOS) await windowManager.show();
+  }
+  windowManager.addListener(_WindowKeeper());
+}
+
+const _windowStateKey = 'windowState';
+
+/// The window's last normal (not maximized or full screen) bounds, kept so a
+/// maximized window still saves where it goes back to.
+Rect? _normalBounds;
+
+/// The free part of each screen, or none when the system will not say.
+Future<List<Rect>> _workAreas() async {
+  final displays = await screenRetriever.getAllDisplays();
+  return [
+    for (final d in displays)
+      if ((d.visibleSize ?? d.size) case final size when size.width > 0 && size.height > 0) (d.visiblePosition ?? Offset.zero) & size,
+  ];
+}
+
+/// Opens the window where it last was ([windowBoundsToRestore]), or at the
+/// default in the middle of the main screen.
+Future<void> _placeWindow() async {
+  final prefs = await SharedPreferences.getInstance();
+  Object? saved;
+  try {
+    saved = jsonDecode(prefs.getString(_windowStateKey) ?? 'null');
+  } catch (_) {}
+  final areas = await _workAreas();
+  final restore = windowBoundsToRestore(saved, areas, _minSize);
+  if (restore != null) {
+    _normalBounds = restore.bounds;
+    await windowManager.setBounds(restore.bounds);
+    if (restore.maximized) {
+      // On Windows maximizing also shows the window, so it waits for the first
+      // frame, or the window would show blank first.
+      if (Platform.isWindows) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => windowManager.maximize().ignore());
+      } else {
+        await windowManager.maximize();
+      }
+    }
+    return;
+  }
+  Rect? home;
+  try {
+    final p = await screenRetriever.getPrimaryDisplay();
+    home = (p.visiblePosition ?? Offset.zero) & (p.visibleSize ?? p.size);
+  } catch (_) {}
+  home ??= areas.isEmpty ? null : areas.first;
+  // No screen to go by (Wayland may not say): the default size wherever the
+  // system puts it.
+  if (home == null || home.isEmpty) {
+    await windowManager.setSize(defaultWindowSize);
+    return;
+  }
+  _normalBounds = defaultWindowBounds(home, _minSize);
+  await windowManager.setBounds(_normalBounds);
+}
+
+/// Saves the full window's place as it moves, half a second after it stops,
+/// never the miniplayer's (which keeps its own, see miniplayer.dart).
+class _WindowKeeper with WindowListener {
+  Timer? _later;
+
+  void _soon() {
+    _later?.cancel();
+    _later = Timer(const Duration(milliseconds: 500), () => _save().ignore());
+  }
+
+  Future<void> _save() async {
+    try {
+      if (miniMode.value || await windowManager.isFullScreen() || await windowManager.isMinimized()) return;
+      final maximized = await windowManager.isMaximized();
+      if (!maximized) {
+        final b = await windowManager.getBounds();
+        if (b.width <= miniWidth + 40) return; // on its way into or out of the miniplayer
+        _normalBounds = b;
+      }
+      final normal = _normalBounds;
+      if (normal == null) return;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_windowStateKey, jsonEncode(windowStateJson(normal, maximized)));
+    } catch (e) {
+      log('window: saving its place failed: $e');
+    }
+  }
+
+  @override
+  void onWindowResize() => _soon();
+  @override
+  void onWindowResized() => _soon();
+  @override
+  void onWindowMove() => _soon();
+  @override
+  void onWindowMoved() => _soon();
+  @override
+  void onWindowMaximize() => _soon();
+  @override
+  void onWindowUnmaximize() => _soon();
 }
 
 /// The narrowest the window may be, as last applied.

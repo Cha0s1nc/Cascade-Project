@@ -44,6 +44,8 @@ dependencies:
   media_kit_libs_video: ^1.0.7
   media_kit_video: ^2.0.1
   path_provider: ^2.1.6
+  # Every screen's free area, so the window opens where it last was if that still fits (core/window_place.dart).
+  screen_retriever: ^0.2.2
   shared_preferences: ^2.5.6
   smtc_windows: ^1.1.0
   window_manager: ^0.5.2
