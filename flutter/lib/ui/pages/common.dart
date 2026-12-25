@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/nav.dart';
+import 'package:cascade/ui/media_info.dart';
 import 'package:cascade/ui/metadata_editor.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/pages/downloads.dart';
@@ -955,7 +956,9 @@ Future<void> showItemMenu(BuildContext context, Offset at, List<(String, IconDat
   pick?.call();
 }
 
-/// A song's menu (context-menu.ts's song entries).
+/// A song's menu (context-menu.ts's song entries). [playing]: Now Playing's
+/// More, for the song already on, so [extra] leads in place of the play rows
+/// (Play would swap the queue for this one song).
 void songMenu(
   BuildContext context,
   Song song,
@@ -964,6 +967,7 @@ void songMenu(
   String? playlistId,
   VoidCallback? onRemoved,
   List<(String, IconData, VoidCallback)?> extra = const [],
+  bool playing = false,
 }) {
   final p = PlayerScope.read(context);
   final lib = LibraryScope.read(context);
@@ -975,11 +979,16 @@ void songMenu(
     at,
     disabled: {if (!lib.canDelete) 'Delete from server': needsDeleteRight, 'Edit lyrics': ?noEditor, ...editMetadataOff(lib)},
     [
-      ('Play', Icons.play_arrow_rounded, () => p.play(song, queue ?? [song])),
-      ('Play next', Icons.playlist_play_rounded, () => p.playNext([song])),
-      ('Add to queue', Icons.queue_music_rounded, () => p.addToQueue([song])),
+      if (playing) ...[
+        ...extra,
+        null,
+      ] else ...[
+        ('Play', Icons.play_arrow_rounded, () => p.play(song, queue ?? [song])),
+        ('Play next', Icons.playlist_play_rounded, () => p.playNext([song])),
+        ('Add to queue', Icons.queue_music_rounded, () => p.addToQueue([song])),
+      ],
       if (!lib.demo) ('Add to playlist', Icons.playlist_add_rounded, () => addToPlaylistDialog(context, [song])),
-      if (extra.isNotEmpty) ...[null, ...extra],
+      if (!playing && extra.isNotEmpty) ...[null, ...extra],
       null,
       if (song.albumId != null) ('Go to album', Icons.album_outlined, () => openPage(context, PageKind.album, [song.albumId])),
       if (song.artistId != null) ('Go to artist', Icons.person_outline_rounded, () => openPage(context, PageKind.artist, [song.artistId])),
@@ -990,7 +999,11 @@ void songMenu(
           ('Edit lyrics', Icons.edit_note_rounded, () => openLyricsEditor(context, song))
         else if (noEditor != null)
           ('Edit lyrics', Icons.edit_note_rounded, () {}),
-        if (!song.live) editMetadataEntry(context, song.id),
+        if (!song.live) ...[
+          editMetadataEntry(context, song.id),
+          (refreshMetadataLabel, Icons.refresh_rounded, () => refreshMetadata(context, song.id)),
+          ('Media info', Icons.info_outline_rounded, () => showMediaInfo(context, song.id)),
+        ],
         if (DownloadsScope.read(context).has(song.id))
           ('Remove download', Icons.download_done_rounded, () => DownloadsScope.read(context).remove([song.id]))
         else if (DownloadsScope.read(context).waiting(song.id))

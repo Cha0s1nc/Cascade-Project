@@ -31,6 +31,7 @@ import 'package:cascade/ui/lyrics_view.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/scopes.dart';
+import 'package:cascade/ui/settings_panel.dart' show sleepMinutes;
 import 'package:cascade/ui/style_menu.dart';
 import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -1549,11 +1550,7 @@ class QueuePanel extends StatelessWidget {
               ),
             if (next.isNotEmpty)
               TextButton(
-                onPressed: () {
-                  final before = p.orderSnapshot;
-                  p.clearUpNext();
-                  toast(context, 'Cleared up next', action: ('Undo', () => p.restoreOrder(before)));
-                },
+                onPressed: () => _clearUpNext(context, p),
                 child: Text('Clear', style: ts(13, c: K.text2)),
               ),
           ],
@@ -1626,6 +1623,12 @@ void _remove(BuildContext context, Player p, int i) {
   final before = p.orderSnapshot, song = p.upNext[i];
   p.removeUpNext(i);
   toast(context, 'Removed ${song.title}', action: ('Undo', () => p.restoreOrder(before)));
+}
+
+void _clearUpNext(BuildContext context, Player p) {
+  final before = p.orderSnapshot;
+  p.clearUpNext();
+  toast(context, 'Cleared up next', action: ('Undo', () => p.restoreOrder(before)));
 }
 
 class _QueueRow extends StatelessWidget {
@@ -1749,7 +1752,7 @@ class _Link extends StatelessWidget {
 }
 
 /// Over the cover on hover, as the desktop's: the art dims and Favorite,
-/// Add to playlist and View album appear.
+/// Add to playlist and More appear.
 class _ArtActions extends StatefulWidget {
   const _ArtActions({required this.song});
   final Song song;
@@ -1760,6 +1763,38 @@ class _ArtActions extends StatefulWidget {
 
 class _ArtActionsState extends State<_ArtActions> {
   bool _on = false;
+
+  /// The desktop's More: what is playing, then the song's own entries.
+  void _more(Offset at) {
+    final p = PlayerScope.read(context);
+    songMenu(
+      context,
+      widget.song,
+      at,
+      playing: true,
+      extra: [
+        (
+          'Stop playback',
+          Icons.stop_rounded,
+          () {
+            NowPlayingScope.read(context).close();
+            p.stop();
+          },
+        ),
+        if (p.upNext.isNotEmpty) ('Clear queue', Icons.clear_all_rounded, () => _clearUpNext(context, p)),
+        ('Sleep timer', Icons.bedtime_outlined, () => _sleep(at)),
+      ],
+    );
+  }
+
+  void _sleep(Offset at) {
+    final p = PlayerScope.read(context);
+    showItemMenu(context, at, [
+      for (final m in sleepMinutes) ('$m minutes', Icons.bedtime_outlined, () => p.setSleepTimer(Duration(minutes: m))),
+      ('End of this track', Icons.music_note_outlined, () => p.setSleepTimer(null, atTrackEnd: true)),
+      if (p.sleepAt != null || p.sleepAtTrackEnd) ('Turn off', Icons.bedtime_off_outlined, () => p.setSleepTimer(null)),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1806,7 +1841,12 @@ class _ArtActionsState extends State<_ArtActions> {
                   color: p.isLiked ? K.like : Colors.white,
                 ),
                 if (!LibraryScope.read(context).demo) btn(Icons.add_rounded, 'Add to playlist', () => addToPlaylistDialog(context, [song])),
-                btn(Icons.album_outlined, 'View album', song.albumId == null ? null : () => openPage(context, PageKind.album, [song.albumId])),
+                Builder(
+                  builder: (b) => btn(Icons.more_horiz_rounded, 'More', () {
+                    final box = b.findRenderObject() as RenderBox;
+                    _more(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+                  }),
+                ),
               ],
             ),
           ),

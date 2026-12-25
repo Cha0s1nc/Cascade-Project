@@ -1290,6 +1290,9 @@ String? sleepLabel(Player p) {
   return 'Pausing in about $left min';
 }
 
+/// The sleep timer's lengths, in minutes.
+const sleepMinutes = [15, 30, 45, 60, 90];
+
 /// The moon: a menu of sleep timer lengths. Lit while one is set.
 class SleepTimerButton extends StatelessWidget {
   const SleepTimerButton({super.key});
@@ -1311,7 +1314,7 @@ class SleepTimerButton extends StatelessWidget {
         _ => p.setSleepTimer(Duration(minutes: m)),
       },
       itemBuilder: (_) => [
-        for (final m in [15, 30, 45, 60, 90]) PopupMenuItem(value: m, child: Text('$m minutes')),
+        for (final m in sleepMinutes) PopupMenuItem(value: m, child: Text('$m minutes')),
         const PopupMenuItem(value: -1, child: Text('End of this track')),
         if (on) const PopupMenuItem(value: 0, child: Text('Turn off')),
       ],

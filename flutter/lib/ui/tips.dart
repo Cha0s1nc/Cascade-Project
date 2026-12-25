@@ -79,7 +79,12 @@ class _TipTargetState extends State<TipTarget> {
   void didUpdateWidget(TipTarget old) {
     super.didUpdateWidget(old);
     if (widget.when && !old.when && !widget.onHover) _soon(const Duration(milliseconds: 300));
-    if (!widget.when && _mine) _hide();
+    // After this frame: an overlay can't be hidden while the tree is building.
+    if (!widget.when && _mine) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !widget.when) _hide();
+      });
+    }
   }
 
   void _soon(Duration d) {

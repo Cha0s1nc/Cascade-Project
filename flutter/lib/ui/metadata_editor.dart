@@ -9,6 +9,7 @@ import 'package:cascade/core/library.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/metadata_edit.dart';
 import 'package:cascade/ui/controls.dart';
+import 'package:cascade/ui/media_info.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -22,10 +23,11 @@ String? editMetadataBlocked(Library lib) => lib.local != null
     ? 'Needs your server'
     : (lib.isAdmin ? null : needsAdmin);
 
-/// The menu entry, and [editMetadataOff] for showItemMenu's greyed ones.
+/// The menu entry, and [editMetadataOff] for showItemMenu's greyed ones
+/// (Refresh metadata has the same limits).
 (String, IconData, VoidCallback) editMetadataEntry(BuildContext context, String id) =>
     (editMetadataLabel, Icons.edit_outlined, () => openMetadataEditor(context, id));
-Map<String, String> editMetadataOff(Library lib) => {editMetadataLabel: ?editMetadataBlocked(lib)};
+Map<String, String> editMetadataOff(Library lib) => {editMetadataLabel: ?editMetadataBlocked(lib), refreshMetadataLabel: ?editMetadataBlocked(lib)};
 
 Future<void> openMetadataEditor(BuildContext context, String id) =>
     showDialog<void>(context: context, barrierDismissible: false, builder: (_) => MetadataEditor(id));
