@@ -19,7 +19,7 @@ import 'package:cascade/core/update_release.dart';
 import 'package:cascade/core/updater.dart';
 
 /// Whether this copy can switch back.
-bool get canSwitchBack => updateKind != null;
+bool get canSwitchBack => installsItself;
 
 /// The desktop app's newest stable release for this computer, as a download.
 Future<AppUpdate?> findClassicApp() async {
