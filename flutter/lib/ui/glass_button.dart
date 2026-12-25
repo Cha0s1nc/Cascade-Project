@@ -103,18 +103,23 @@ class _GlassBtnState extends State<GlassBtn> with SingleTickerProviderStateMixin
                   link: _link,
                   child: OverlayPortal(
                     controller: _portal,
+                    // The open face only draws the button bigger: the base
+                    // below carries its semantics, so the face adds none. A
+                    // portal child with semantics is grafted onto the button,
+                    // whose merged node the macOS and Windows engines then
+                    // reject on every update.
                     overlayChildBuilder: (_) => CompositedTransformFollower(
                       link: _link,
                       targetAnchor: Alignment.centerLeft,
                       followerAnchor: Alignment.centerLeft,
-                      child: Align(
+                      child: ExcludeSemantics(child: Align(
                         alignment: Alignment.topLeft,
                         child: MouseRegion(
                           onEnter: (_) => _hover(face: true),
                           onExit: (_) => _hover(face: false),
                           child: AnimatedBuilder(animation: _c, builder: (_, _) => _face(_width.value, _fade.value)),
                         ),
-                      ),
+                      )),
                     ),
                     child: base,
                   ),
