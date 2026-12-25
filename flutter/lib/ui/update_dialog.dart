@@ -1,7 +1,8 @@
 // "Cascade X is out": the updater's dialog (core/updater.dart). Offered once a
 // day on its own after the library loads, and from Settings > About > Check
 // for updates. Download shows progress; a failure says why and offers the
-// release page instead.
+// release page instead. A copy that cannot install it (the Flatpak, a tarball
+// in a folder this user cannot change) only says that it is out and how to get it.
 import 'package:flutter/material.dart';
 
 import 'package:cascade/core/log.dart';
@@ -33,7 +34,12 @@ Future<void> maybeOfferUpdate(BuildContext context, Settings settings, {bool man
       if (manual) toast(context, 'Cascade is up to date.');
       return;
     }
-    await showDialog<void>(context: context, barrierDismissible: false, builder: (_) => _UpdateDialog(u));
+    final kind = updateKind;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !installsItselfFor(kind),
+      builder: (_) => installsItselfFor(kind) ? _UpdateDialog(u) : _UpdateNotice(u, flatpak: kind == UpdateKind.flatpak),
+    );
   } catch (e) {
     log('updater: $e');
     if (manual && context.mounted) toast(context, 'Could not look for updates: $e', error: true);
@@ -96,6 +102,32 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       ],
     );
   }
+}
+
+/// "Cascade X is out" for a copy that cannot install it: how to get it instead.
+class _UpdateNotice extends StatelessWidget {
+  const _UpdateNotice(this.u, {required this.flatpak});
+  final AppUpdate u;
+  final bool flatpak;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    backgroundColor: K.panel,
+    title: Text('Cascade ${u.version} is out', style: Txt.section()),
+    content: SizedBox(
+      width: 420,
+      child: Text(
+        flatpak
+            ? 'Update it from your software center or with "flatpak update", which can take a little while to see it. Installed from a .flatpak file? Download the new one from the release page.'
+            : 'Cascade cannot change the folder it is installed in, so it cannot update itself. Download the new version from the release page.',
+        style: ts(13, c: K.text2, h: 1.4),
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => openLink(u.releaseUrl), child: const Text('Open release page')),
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+    ],
+  );
 }
 
 /// Settings > About > Switch back: asks first, then downloads and installs the

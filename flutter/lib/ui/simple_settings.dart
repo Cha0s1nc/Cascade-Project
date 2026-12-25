@@ -59,7 +59,7 @@ List<(String tab, String name)> hiddenChanges(Settings s, {bool server = true, b
   if (apple && !s.appleTranslationEnabled) ('lyrics', 'Use Apple Translation'),
   if (streamControl != null && s.streamControl) ('integrations', 'Let Cha0s Stream connect'),
   if (s.ownRelay) ('integrations', 'Relay server'),
-  if (updateKind != null && s.betaUpdates != Settings.memory().betaUpdates) ('about', 'Beta updates'),
+  if (updateKind != null && updateKind != UpdateKind.flatpak && s.betaUpdates != Settings.memory().betaUpdates) ('about', 'Beta updates'),
   if (s.messagesOff) ('about', 'Show messages'),
 ];
 

@@ -511,7 +511,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
           subtitle: 'Cascade also looks once a day on its own',
           trailing: ReasonPill('Check now', () => maybeOfferUpdate(context, s, manual: true)),
         ),
-        ToggleRow('Beta updates', s.betaUpdates, s.setBetaUpdates, subtitle: 'Offer test versions before they are released'),
+        if (updateKind != UpdateKind.flatpak)
+          ToggleRow('Beta updates', s.betaUpdates, s.setBetaUpdates, subtitle: 'Offer test versions before they are released'),
         if (canSwitchBack)
           SettingRow(
             'Switch back to the classic app',

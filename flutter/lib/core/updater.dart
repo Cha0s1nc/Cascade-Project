@@ -2,8 +2,10 @@
 // tarball and the Mac DMG (swapped in place, mac_update.dart). It reads releases the way the desktop app's updater does
 // (update_release.dart): versions.json's `flutter` entry plus this computer's
 // file in the same release. Off where something else updates the app or
-// nothing could be installed: the Flatpak (Flathub's job), Android, a version that is not a release's (a development build), and a Linux folder
-// this user cannot replace.
+// nothing could be installed: Android and a version that is not a release's (a
+// development build). Two copies only hear that a release is out and say how
+// to get it: the Flatpak, which updates from the remote it came from, and a
+// Linux tarball in a folder this user cannot replace (/opt, say).
 //
 // CASCADE_RELEASES_URL, when set, is read instead of GitHub's release list
 // (same JSON shape; its files may be on any http server), so the whole path
@@ -26,19 +28,37 @@ const _ua = {'User-Agent': 'cascade-updater'};
 /// A newer release with this computer's file.
 typedef AppUpdate = ({String version, String releaseUrl, String name, String url, int size, String? digest});
 
-enum UpdateKind { installer, tarball, macBundle }
+/// How this copy gets a new version. The first three install it here;
+/// [flatpak] and [notify] only say that it is out (see [installsItself]).
+enum UpdateKind { installer, tarball, macBundle, flatpak, notify }
 
-/// How this copy updates itself, or null when it does not.
-UpdateKind? get updateKind {
-  if (!isReleaseVersion(appVersion)) return null;
-  if (Platform.isWindows) return UpdateKind.installer;
+/// How a copy on [os] updates, or null when it does not: [release] is whether
+/// its version is a release's, [flatpak] whether it runs in a Flatpak, and
+/// [writable] whether its folder can be swapped (asked only on Linux).
+UpdateKind? updateKindFor({required bool release, required String os, required bool flatpak, required bool Function() writable}) {
+  if (!release) return null;
+  if (os == 'windows') return UpdateKind.installer;
   // An unsafe place to swap from (the DMG, a translocated copy) is found at
   // install time, which then opens the DMG instead.
-  if (Platform.isMacOS) return UpdateKind.macBundle;
-  if (!Platform.isLinux) return null;
-  if (Platform.environment['FLATPAK_ID'] != null || File('/.flatpak-info').existsSync()) return null;
-  return _canReplace(_installDir) ? UpdateKind.tarball : null;
+  if (os == 'macos') return UpdateKind.macBundle;
+  if (os != 'linux') return null;
+  if (flatpak) return UpdateKind.flatpak;
+  return writable() ? UpdateKind.tarball : UpdateKind.notify;
 }
+
+/// How this copy gets a new version, or null when it does not.
+UpdateKind? get updateKind => updateKindFor(
+  release: isReleaseVersion(appVersion),
+  os: Platform.operatingSystem,
+  flatpak: Platform.environment['FLATPAK_ID'] != null || File('/.flatpak-info').existsSync(),
+  writable: () => _canReplace(_installDir),
+);
+
+/// Whether [kind] installs a new version itself, rather than only saying it is out.
+bool installsItselfFor(UpdateKind? kind) => kind == UpdateKind.installer || kind == UpdateKind.tarball || kind == UpdateKind.macBundle;
+
+/// Whether this copy installs a new version itself.
+bool get installsItself => installsItselfFor(updateKind);
 
 /// The release page to send someone to when this copy cannot update itself.
 String get releasesPage => 'https://github.com/$_repo/releases';
