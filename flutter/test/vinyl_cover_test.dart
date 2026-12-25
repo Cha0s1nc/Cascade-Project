@@ -14,6 +14,13 @@ void main() {
   const start = (x: 0.12, scale: 0.9, dim: 0.55, opacity: 1.0);
   const near = 0.005;
 
+  test('Vinyl is the default, and a picked Toss stays', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect((await Settings.load()).coverAnim, 'vinyl');
+    SharedPreferences.setMockInitialValues({'coverAnim': 'swipe'});
+    expect((await Settings.load()).coverAnim, 'swipe');
+  });
+
   test('at the start: playing sleeve in front, record peeking; the next one waiting, record in', () {
     final v = vinylPoses(0, start: start);
     expect(v.gone.x, 0);
@@ -53,6 +60,27 @@ void main() {
     final v = vinylPoses(1, start: start).rising;
     expect([v.x, v.scale, v.turn, v.opacity, v.dim], [0, 1, 0, 1, 1]);
     expect(v.record, closeTo(0.16, 1e-9));
+  });
+
+  test('a skip starts and settles as the crossfade does, so the resting pose never jumps', () {
+    for (final p in [0.0, 1.0]) {
+      final skip = vinylSkipPoses(p, start: start).rising, fade = vinylPoses(p, start: start).rising;
+      expect(skip.x, closeTo(fade.x, 1e-9));
+      expect(skip.scale, closeTo(fade.scale, 1e-9));
+      expect(skip.dim, closeTo(fade.dim, 1e-9));
+      expect(skip.record, closeTo(fade.record, 1e-9));
+    }
+    expect(vinylSkipPoses(0, start: start).gone, vinylPoses(0, start: start).gone);
+  });
+
+  test('mid skip: the old sleeve is gone with its record still peeking, the new one never slides out to the side', () {
+    final v = vinylSkipPoses(0.6, start: start);
+    expect(v.gone.opacity, 0);
+    expect(v.gone.record, closeTo(0.16, 1e-9));
+    expect(v.rising.record, inExclusiveRange(0, 0.16));
+    for (var p = 0.0; p <= 1; p += 0.05) {
+      expect(vinylSkipPoses(p, start: start).rising.x, inInclusiveRange(0, 0.12));
+    }
   });
 
   test('the record turns once a bar, folded into 25 to 45 rpm (T106)', () {
@@ -99,6 +127,23 @@ void main() {
     expect(records(), 2, reason: 'held: both records out');
     await wait(4000);
     expect(records(), 1, reason: 'the crossfade over: one record again');
+
+    // The side by side pose of a crossfade puts the new sleeve far right; a skip never does.
+    final rest = tester.getTopLeft(stack).dx, width = tester.widget<ArtStack>(stack).size;
+    double rightmost() => find
+        .descendant(of: stack, matching: find.byWidgetPredicate((w) => w is Cover && w.size == width))
+        .evaluate()
+        .map((e) => tester.getTopLeft(find.byWidget(e.widget)).dx)
+        .reduce(max);
+    player.debugCrossfade(Duration.zero);
+    await player.next();
+    await tester.pump();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(rightmost() - rest, lessThan(width * 0.6), reason: 'a skip never lays the sleeves side by side');
+    }
+    await wait(500);
+    expect(records(), 1, reason: 'the skip over: one record');
     player.playing = false;
     await tester.pumpWidget(const SizedBox());
   });

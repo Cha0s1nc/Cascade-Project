@@ -12,7 +12,7 @@ void main() {
   for (final reduce in [false, true]) {
     testWidgets(reduce ? 'with Reduce motion on, the cover only crossfades' : 'the cover swipes away on a skip', (tester) async {
       addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'coverAnim': 'swipe'});
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
       final player = Player(audio: false, settings: await Settings.load())..playing = false;
@@ -53,7 +53,7 @@ void main() {
       tester,
     ) async {
       addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'coverAnim': 'swipe'});
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
       final player = Player(audio: false, settings: await Settings.load())..playing = false;

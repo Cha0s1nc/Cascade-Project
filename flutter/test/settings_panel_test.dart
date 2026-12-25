@@ -20,7 +20,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
-    final player = Player(audio: false);
+    final player = Player(audio: false)..playing = false; // a playing record never settles
     await tester.pumpWidget(CascadeApp(player: player, demo: true));
     await tester.pumpAndSettle();
     player.stop();

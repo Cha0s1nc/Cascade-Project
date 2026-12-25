@@ -426,10 +426,10 @@ class Settings extends ChangeNotifier {
   /// long it takes.
   late String coverAnim = switch (_p?.getString('coverAnim')) {
     'fade' => 'fade',
-    'vinyl' => 'vinyl',
+    'swipe' => 'swipe',
     'push' => 'push',
     'none' => 'none',
-    _ => 'swipe',
+    _ => 'vinyl',
   };
   void setCoverAnim(String v) => _changed(_p?.setString('coverAnim', coverAnim = v));
   late double coverAnimSeconds = _num('coverAnimSeconds', 0.46, 0.2, 2);

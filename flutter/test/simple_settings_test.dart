@@ -23,7 +23,7 @@ Future<Settings> open(WidgetTester tester, {Size size = const Size(1440, 900), M
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   final s = await loaded(stored);
-  final player = Player(settings: s, audio: false);
+  final player = Player(settings: s, audio: false)..playing = false; // a playing record never settles
   await tester.pumpWidget(CascadeApp(player: player, demo: true));
   await tester.pumpAndSettle();
   player.stop();

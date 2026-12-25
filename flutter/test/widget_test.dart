@@ -14,7 +14,7 @@ void main() {
 
   testWidgets('desktop and phone layouts build without overflow and play a tapped song', (tester) async {
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'coverAnim': 'swipe'}); // a playing record never settles
     await at(tester, const Size(1440, 900));
     // The phone layout below 900 px, as on Android (a computer is compact unless it is chosen).
     final settings = await Settings.load()

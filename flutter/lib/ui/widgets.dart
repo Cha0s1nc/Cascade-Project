@@ -682,7 +682,8 @@ class ArtStack extends StatefulWidget {
 /// 'swipe' (shown as Toss) tosses the cover off to the left with a slight
 /// tilt while the next one springs up from behind; going back plays it in
 /// reverse. 'push' slides them across, 'fade' crossfades, 'none' cuts.
-/// 'vinyl' shows each cover as a record sleeve (see [vinylPoses]).
+/// 'vinyl' shows each cover as a record sleeve, with one change for a
+/// crossfade ([vinylPoses]) and a quicker one for a skip ([vinylSkipPoses]).
 /// The toss's tilt (5 degrees), travel (0.55 of the cover) and spring
 /// bounce were tuned by eye in a side-by-side mock-up, 2026-11-06.
 const _tossTilt = 5 * pi / 180, _tossTravel = 0.55, _tossBounce = 0.09;
@@ -696,6 +697,10 @@ const _holdShift = 0.12;
 /// on 2026-12-07 (research.md section 17). Lengths are of the cover's size,
 /// [_vEnter] and [_vOut] are shares of a crossfade.
 const _vEnter = 0.28, _vOut = 0.3, _vShift = 0.6, _vLand = 0.72, _vPeek = 0.16, _vOutAmt = 0.42, _vTilt = 31 * pi / 180, _vTravel = 0.7;
+
+/// A skip's toss in the Vinyl style: a lighter tilt than the crossfade's, as
+/// it is over in a moment, and when the new record starts to pop out.
+const _vSkipTilt = 12 * pi / 180, _vSkipPop = 0.4;
 const _vSheen = 0.23, _vShadow = 0.5;
 
 /// How long a held crossfade's end (old record away, sleeve tossed) takes,
@@ -729,7 +734,7 @@ double rpmForTempo(double? bpm) {
 typedef VinylPose = ({double x, double scale, double turn, double opacity, double dim, double record, double spin});
 
 /// Where the leaving and arriving covers are at [p] (0 to 1) of a vinyl
-/// change. The first half slides the playing sleeve over, its record half
+/// crossfade. The first half slides the playing sleeve over, its record half
 /// out and winding down, while the next one comes up from its waiting
 /// [start] beside it and its record slides out spinning; held through a
 /// crossfade it stays like that. The second half puts the old record away,
@@ -763,6 +768,31 @@ typedef VinylPose = ({double x, double scale, double turn, double opacity, doubl
     toss: toss,
   );
 }
+
+/// Where they are at [p] of a vinyl skip: the old sleeve is tossed off to the
+/// left in the first 60%, its record still peeking, while the next one springs
+/// up from its waiting [start] and then its record pops out.
+({VinylPose gone, VinylPose rising, double toss}) vinylSkipPoses(double p, {required ({double x, double scale, double dim, double opacity}) start}) {
+  final k = Curves.easeInCubic.transform((p / 0.6).clamp(0.0, 1.0));
+  final up = _tossSpring(p);
+  final pop = Curves.easeOutCubic.transform(((p - _vSkipPop) / (1 - _vSkipPop)).clamp(0.0, 1.0));
+  return (
+    gone: (x: -_vTravel * k, scale: 1.0, turn: -_vSkipTilt * k, opacity: 1 - k, dim: 1.0, record: _vPeek, spin: 1.0),
+    rising: (
+      x: start.x * (1 - up),
+      scale: start.scale + (1 - start.scale) * up,
+      turn: 0.0,
+      opacity: start.opacity + (1 - start.opacity) * up,
+      dim: start.dim + (1 - start.dim) * up,
+      record: _vPeek * pop,
+      spin: pop,
+    ),
+    toss: Curves.easeOut.transform(p),
+  );
+}
+
+/// The next cover's spring up from behind a tossed one.
+double _tossSpring(double p) => p >= 1 ? 1.0 : 1 - exp(-7 * p) * cos(_tossBounce * 14 * p);
 
 class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
   late final _c = AnimationController(vsync: this, value: 1)..addListener(() => setState(() {}));
@@ -1040,7 +1070,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
       final sc = slotScale(0), dim0 = soft ? 0.4 : 0.55;
       final start = (x: slotLeft(0) / size - (1 - sc) / 2, scale: sc, dim: dim0, opacity: settings.showArtStack ? 1.0 : 0.0);
       final p = from == null ? 1.0 : (_back ? 1 - t : t);
-      final v = vinylPoses(p, start: start);
+      final v = _held || from == null ? vinylPoses(p, start: start) : vinylSkipPoses(p, start: start);
       final (gone, rising) = from == null ? (null, widget.song) : (_back ? (widget.song, from) : (from, widget.song));
       // Going forward the queue moves up as the old sleeve goes; going back,
       // the song left is heading for the first slot.
@@ -1119,7 +1149,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
             break;
           }
           final k = Curves.easeInCubic.transform((p / 0.6).clamp(0.0, 1.0));
-          final up = p >= 1 ? 1.0 : 1 - exp(-7 * p) * cos(_tossBounce * 14 * p);
+          final up = _tossSpring(p);
           children
             ..add(
               card(

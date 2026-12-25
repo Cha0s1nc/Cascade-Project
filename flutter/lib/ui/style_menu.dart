@@ -753,7 +753,7 @@ class _StyleMenuState extends State<StyleMenu> {
         s.setLyricStyle({});
         applyLook(s, {'lyricScale': 1, 'plainLyricScale': 0.55});
       case 'crossfade':
-        applyLook(s, {'coverAnim': 'swipe', 'coverAnimSeconds': 0.46});
+        applyLook(s, {'coverAnim': 'vinyl', 'coverAnimSeconds': 0.46});
     }
   }
 }
