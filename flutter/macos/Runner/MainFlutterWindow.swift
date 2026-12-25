@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import window_manager
 
 class MainFlutterWindow: NSWindow {
   private var cascadeTouchBar: CascadeTouchBar?
@@ -36,5 +37,13 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  // Hidden at launch: Dart puts the window where it last was, or at the default size in the
+  // middle of the screen, then shows it (ui/title_bar.dart setUpWindow), so the nib's
+  // 800 x 600 in the corner is never seen.
+  override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+    super.order(place, relativeTo: otherWin)
+    hiddenWindowAtLaunch()
   }
 }

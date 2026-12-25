@@ -40,6 +40,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 - Windows installer, macOS DMG (Apple silicon) and Linux tarball or Flatpak file. Updates install themselves (not in the Flatpak)
 - Coming from the classic app? Everything comes with you, no setup wizard again
 - What's New (this) shows on the first launch of each version
+- Opens where you left it, and the first time at a size that fits your screen
 
 #### Sign in
 - New sign-in screen: the address gets checked as you type, and Quick Connect's code shows up by itself
