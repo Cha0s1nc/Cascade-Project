@@ -176,6 +176,11 @@ class Player extends ChangeNotifier {
         // volume may go past 100 for a normalization boost (see _applyVolume).
         await native.setProperty('cache-on-disk', 'no');
         await native.setProperty('volume-max', '200');
+        // No files from beside the song: Cascade reads its lyrics and cover
+        // itself, and the Windows and Mac libmpv cannot open an .lrc, an error
+        // that stopped the song.
+        await native.setProperty('sub-auto', 'no');
+        await native.setProperty('cover-art-auto', 'no');
         // How the desktop's volume mixer names this app's sound (mpv otherwise).
         await native.setProperty('audio-client-name', 'Cascade');
       }
