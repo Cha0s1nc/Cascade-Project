@@ -155,7 +155,8 @@ class _TipTargetState extends State<TipTarget> {
   @override
   Widget build(BuildContext context) {
     // The bubble reads this widget's text and the control's place: rebuild it with this.
-    if (_entry case final e?) WidgetsBinding.instance.addPostFrameCallback((_) => e.mounted ? e.markNeedsBuild() : null);
+    // Not if it closed this frame: a disposed entry counts as mounted until the Overlay rebuilds.
+    if (_entry case final e?) WidgetsBinding.instance.addPostFrameCallback((_) => _entry == e ? e.markNeedsBuild() : null);
     return KeyedSubtree(
       key: _anchor,
       child: widget.onHover
