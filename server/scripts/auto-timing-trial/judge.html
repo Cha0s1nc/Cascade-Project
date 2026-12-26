@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto-timing trial</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101014; color: #eee }
+  body { margin: 0; display: grid; grid-template-columns: 19rem 1fr; height: 100vh }
+  nav { overflow: auto; border-right: 1px solid #333; padding: .5rem }
+  nav button { display: block; width: 100%; text-align: left; margin: 0 0 .15rem; background: none }
+  nav button[aria-current] { background: #2b2b38 }
+  button { font: inherit; color: inherit; background: #23232c; border: 0; border-radius: .4rem; padding: .35rem .6rem; cursor: pointer }
+  button.on { background: #6d5bd0 }
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 1rem }
+  audio { width: 100% }
+  #lyrics { flex: 1; overflow: auto; font-size: 1.7rem; font-weight: 600; line-height: 1.7; margin: .5rem 0 }
+  #lyrics p { margin: 0; opacity: .35; cursor: pointer }
+  #lyrics p.now { opacity: 1 }
+  .w { display: inline-block; margin-right: .3em; color: #888; transition: transform .15s }
+  .w.past { color: #fff }
+  .w.now { color: #b9a8ff }
+  .w.now.held { transform: scale(1.15) }
+  #lamp { display: inline-block; width: 9rem; text-align: center; border-radius: .4rem; padding: .2rem; background: #333 }
+  #lamp.on { background: #2f8f5b }
+  .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .4rem }
+  .row b { width: 15rem; font-weight: 500 }
+  input { flex: 1; font: inherit; background: #1b1b22; color: inherit; border: 1px solid #333; border-radius: .4rem; padding: .3rem .5rem }
+  small { color: #aaa }
+</style>
+<nav id="list"></nav>
+<main>
+  <div class="row"><span id="lamp">quiet</span><small id="facts"></small></div>
+  <audio id="audio" controls></audio>
+  <div id="lyrics"></div>
+  <div class="row"><b>Words light up on time</b><span data-ask="starts"></span></div>
+  <div class="row"><b>Held notes held, pauses quiet</b><span data-ask="ends"></span></div>
+  <div class="row"><b>Anything odd</b><input id="note" placeholder="where, and what it did"></div>
+  <div class="row"><button id="copy">Copy the results</button><small id="tally"></small></div>
+</main>
+<script src="songs.js"></script>
+<script>
+const $ = id => document.getElementById(id), audio = $('audio')
+const KEY = 'cascade-auto-timing-trial', marks = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} } })()
+const ANSWERS = ['good', 'mostly', 'bad']
+let song, words = [], rows = []
+const mark = () => marks[song.path] ??= {}
+// Some browsers keep nothing for a page opened from disk: the scores then last until it closes.
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)) } catch {} draw() }
+
+for (const s of SONGS) {
+  const b = document.createElement('button')
+  b.onclick = () => open(s)
+  s.button = b
+  $('list').append(b)
+}
+for (const ask of document.querySelectorAll('[data-ask]')) for (const a of ANSWERS) {
+  const b = document.createElement('button')
+  b.textContent = a
+  b.onclick = () => { mark()[ask.dataset.ask] = a; save() }
+  ask.append(b, ' ')
+}
+$('note').onchange = e => { mark().note = e.target.value; save() }
+$('copy').onclick = async () => {
+  const cell = v => `"${String(v ?? '').replaceAll('"', '""')}"`
+  const csv = [['song', 'starts', 'ends', 'note', 'model score', 'lines not timed', 'held words', 'seconds'],
+    ...SONGS.map(s => { const m = marks[s.path] ?? {}; return [s.name, m.starts, m.ends, m.note, s.score, s.untimed, s.held, s.seconds] })]
+    .map(r => r.map(cell).join(',')).join('\n')
+  try { await navigator.clipboard.writeText(csv); $('copy').textContent = 'Copied' } catch { prompt('Copy this:', csv) }
+}
+
+function open(s) {
+  song = s
+  audio.src = String(s.n).padStart(2, '0') + '.m4a'
+  words = []; rows = []
+  $('lyrics').replaceChildren(...s.lines.map(l => {
+    const p = document.createElement('p')
+    p.onclick = () => { audio.currentTime = Math.max(0, l.start - 1); audio.play() }
+    if (l.words) for (const [text, start, end] of l.words) {
+      const w = document.createElement('span')
+      w.className = 'w'; w.textContent = text
+      words.push({ w, start, end }); p.append(w)
+    } else p.textContent = l.text + ' (line only)'
+    rows.push({ p, ...l })
+    return p
+  }))
+  $('facts').textContent = `${s.held} words held a second or longer, ${s.untimed} lines it could not time, ${s.seconds} s to make`
+  draw()
+}
+
+function draw() {
+  const m = marks[song.path] ?? {}
+  for (const s of SONGS) {
+    const k = marks[s.path] ?? {}
+    s.button.textContent = `${k.starts && k.ends ? '✓' : '·'} ${s.n}. ${s.name}`
+    s.button.toggleAttribute('aria-current', s === song)
+  }
+  for (const ask of document.querySelectorAll('[data-ask]')) for (const b of ask.children) b.classList.toggle('on', m[ask.dataset.ask] === b.textContent)
+  $('note').value = m.note ?? ''
+  const good = k => SONGS.filter(s => marks[s.path]?.[k] === 'good').length
+  $('tally').textContent = `Good so far, of ${SONGS.length}: word starts ${good('starts')}, holds and pauses ${good('ends')}`
+}
+
+let shown
+;(function tick() {
+  const t = audio.currentTime
+  let singing = false
+  for (const { w, start, end } of words) {
+    const now = t >= start && t < end
+    singing ||= now
+    w.className = 'w' + (now ? ' now' + (end - start >= 1 ? ' held' : '') : t >= end ? ' past' : '')
+  }
+  $('lamp').textContent = singing ? 'singing' : 'quiet'
+  $('lamp').className = singing ? 'on' : ''
+  const row = rows.findLast(r => t >= r.start - .1)
+  if (row !== shown) {
+    shown?.p.classList.remove('now'); row?.p.classList.add('now')
+    row?.p.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    shown = row
+  }
+  requestAnimationFrame(tick)
+})()
+if (SONGS.length) open(SONGS[0])
+</script>
+</html>

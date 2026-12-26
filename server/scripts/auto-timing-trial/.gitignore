@@ -1,0 +1,4 @@
+out/
+songs.txt
+venv/
+__pycache__/
