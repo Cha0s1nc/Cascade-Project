@@ -28,6 +28,26 @@ export interface LyricLine {
   Opposite?: boolean
 }
 
+/** The shortest silence between two words of a line that counts as a pause (0.1 s). */
+const PAUSE_TICKS = 1_000_000
+
+/**
+ * Whether a sheet's word ends say when the singing stops, so a long word is a
+ * held note and may swell. In a sheet whose words each run up to the next one,
+ * a word before a pause looks just as long and is not held (what Kugou does),
+ * so held notes there would swell over silence. The sign of real ends is that
+ * some words stop short: at least two pauses inside lines.
+ */
+export function hasRealWordEnds(lines: LyricLine[]): boolean {
+  let pauses = 0
+  for (const { Words: w } of lines) {
+    for (let i = 0; w && i + 1 < w.length; i++) {
+      if (w[i].End != null && w[i + 1].Start - w[i].End! >= PAUSE_TICKS && ++pauses >= 2) return true
+    }
+  }
+  return false
+}
+
 const lastEnd = (words: LyricWord[] | null | undefined): number | null =>
   words?.length ? words[words.length - 1].End : null
 

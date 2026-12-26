@@ -20,6 +20,7 @@ Sadly, it's time to start preparing for the next generation here. This update wi
 #### Minor changes
 - Spicy Lyrics and Waterfall's relay server moved to their own place in Settings, Integrations. A public Spicy Lyrics key (sl_pk_) is refused now, since the API turns those down anyway
 - Artists and albums with no picture can borrow one through [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install)
+- Word by word lyrics on way more songs: [Unison](https://unison.betterlyrics.org) is a new source, LRCLIB's word timing gets used, and Kugou gets asked again when it randomly answers nothing
 - A hand link made in another Cascade app (ISRC or Apple Music id) reads back properly instead of erroring
 - Artist tags written as "A; B" show as A, B, and songs show their own artists instead of the album artist
 - New benchmark mode in Settings, About (or `--benchmark`) to compare the classic and new app on the same machine
@@ -54,6 +55,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 - Lyrics and Queue switch over their own panel
 
 #### Lyrics
+- Word by word lyrics on way more songs, no key needed: [Unison](https://unison.betterlyrics.org) is a new source (made by hand, credited under the lyrics), LRCLIB's word timing gets used, and Kugou gets asked again when it randomly answers nothing
 - Translation of Japanese, Korean, Chinese and Spanish lyrics on your device: Apple Translation on the Mac, Cascade's own models everywhere else
 - Your own Spicy Lyrics key in Settings, Integrations
 

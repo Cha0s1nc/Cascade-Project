@@ -35,7 +35,7 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  const credit = (provider: 'Apple Music via Spicy Lyrics', uploader: null, maker: null);
+  const credit = (provider: 'Apple Music via Spicy Lyrics', url: null, uploader: null, maker: null);
   Lyrics? answer(String id) => switch (id) {
     'word' => Lyrics([
       LyricLine(10, 20, 'Hey you', [LyricWord(10, 15, 'Hey '), LyricWord(15, 20, 'you')]),

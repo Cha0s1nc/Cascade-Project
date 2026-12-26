@@ -1134,11 +1134,12 @@
                 <div class="setting-row" id="lyrics-source-row">
                   <div class="setting-label">
                     <span class="setting-name">Lyrics Source</span>
-                    <span class="setting-desc not-local">Preferred source. Auto tries each in order: Kugou → LRCLIB → Jellyfin.</span>
-                    <span class="setting-desc local-only">Preferred source. Auto tries each in order: Kugou → LRCLIB → your files (an .lrc beside the song, or lyrics in its tags).</span>
+                    <span class="setting-desc not-local">Preferred source. Auto tries each in order: Unison → Kugou → LRCLIB → Jellyfin.</span>
+                    <span class="setting-desc local-only">Preferred source. Auto tries each in order: Unison → Kugou → LRCLIB → your files (an .lrc beside the song, or lyrics in its tags).</span>
                   </div>
                   <select class="setting-input" id="s-lyrics-source">
                     <option value="auto">Auto (waterfall)</option>
+                    <option value="Unison" class="lsd-non-server">Unison</option>
                     <option value="Kugou" class="lsd-non-server">Kugou</option>
                     <option value="LRCLIB" class="lsd-non-server">LRCLIB</option>
                     <option value="Jellyfin" class="lsd-non-server">Jellyfin</option>
@@ -2449,17 +2450,21 @@
 <div id="lyrics-source-dropdown" class="lyrics-source-dropdown">
   <div class="lsd-item" data-source="auto">
     <span class="lsd-icon">⚡</span>Auto
-    <span class="lsd-hint not-local" id="lsd-auto-hint">Kugou → LRCLIB → Jellyfin</span>
-    <span class="lsd-hint local-only">Kugou → LRCLIB → your files</span>
+    <span class="lsd-hint not-local" id="lsd-auto-hint">Unison → Kugou → LRCLIB → Jellyfin</span>
+    <span class="lsd-hint local-only">Unison → Kugou → LRCLIB → your files</span>
   </div>
   <div class="lsd-sep lsd-non-server"></div>
+  <div class="lsd-item lsd-non-server" data-source="Unison">
+    <span class="lsd-icon">✦</span>Unison
+    <span class="lsd-hint">Word-level karaoke · made by hand</span>
+  </div>
   <div class="lsd-item lsd-non-server" data-source="Kugou">
     <span class="lsd-icon">✦</span>Kugou
     <span class="lsd-hint">Word-level karaoke · no token needed</span>
   </div>
   <div class="lsd-item lsd-non-server" data-source="LRCLIB">
     <span class="lsd-icon">◎</span>LRCLIB
-    <span class="lsd-hint">Line-synced</span>
+    <span class="lsd-hint">Word-level or line-synced</span>
   </div>
   <div class="lsd-item lsd-non-server" data-source="Jellyfin">
     <span class="lsd-icon">◎</span><span class="not-local">Jellyfin</span><span class="local-only">Your files</span>

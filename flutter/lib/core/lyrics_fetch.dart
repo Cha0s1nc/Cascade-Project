@@ -1,6 +1,6 @@
 // Where lyrics come from, as renderer.js fetchLyricsFrom does it: SpicyLyrics
 // through the Cascade Server plugin when it has a key, else the first of
-// Kugou (word timed), LRCLIB and Jellyfin's own, all asked at once. A source
+// Unison and Kugou (word timed), LRCLIB and Jellyfin's own, all asked at once. A source
 // can be forced instead. Results, misses included, are kept per song.
 import 'dart:convert';
 import 'dart:io';
@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/core/lyric_formats.dart';
+import 'package:cascade/core/lyric_sources.dart';
 import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/spicy_client.dart';
 import 'package:cascade/core/spicy_lyrics.dart';
@@ -16,13 +18,16 @@ import 'package:cascade/core/spicy_lyrics.dart';
 /// What a fetch found: the lines and where they came from, or that the
 /// song is instrumental.
 class Lyrics {
-  const Lyrics(this.lines, this.source, {this.credit, this.instrumental = false, bool? held}) : held = held ?? credit != null;
+  const Lyrics(this.lines, this.source, {this.credit, this.instrumental = false, this.held = false});
   final List<LyricLine> lines;
   final String source;
   final SpicyCredit? credit;
   final bool instrumental;
 
-  /// Syllable-timed (SpicyLyrics, or Cascade's own TTML): long notes may swell.
+  /// The word ends are where the singing stops, so long notes may swell:
+  /// SpicyLyrics, Cascade's own TTML, and Unison sheets that show pauses
+  /// (lyrics.dart hasRealWordEnds). Never Kugou, whose words run on over a
+  /// pause, so one before a gap would swell with nothing being sung.
   final bool held;
 
   bool get synced => lines.isNotEmpty && lines.first.start != null;
@@ -30,7 +35,7 @@ class Lyrics {
 }
 
 /// The sources a person can force, in the menu's order.
-const lyricSources = ['Kugou', 'LRCLIB', 'Jellyfin'];
+const lyricSources = ['Unison', 'Kugou', 'LRCLIB', 'Jellyfin'];
 
 /// The forced choices in server-only mode: the Cascade Server plugin's own
 /// files of that kind (the desktop's cascade-karaoke and cascade-synced).
@@ -90,6 +95,9 @@ class LyricsFetcher {
   void Function(String id, Lyrics found)? onFound;
 
   static const _timeout = Duration(seconds: 8);
+
+  /// For all of Kugou's searches and downloads together: the others wait on it.
+  static const _kugouTimeout = Duration(seconds: 10);
   static const _agent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz)'};
 
   final _cache = <String, Lyrics?>{};
@@ -168,36 +176,54 @@ class LyricsFetcher {
     final meta = _meta(s.title);
     List<LyricLine> clean(List<LyricLine> l) => l.where((x) => !meta.hasMatch(x.text)).toList();
 
+    final artist = lookupArtist(s.albumArtist, s.artist);
+
+    Future<Lyrics?> unison() async {
+      final res = await _http.get(unisonUrl(s.title, artist, s.album, s.seconds), headers: _agent).timeout(_timeout);
+      final found = res.statusCode == 200 ? parseUnison(jsonDecode(utf8.decode(res.bodyBytes)), s.seconds) : null;
+      return found == null ? null : Lyrics(found.lines, 'Unison', credit: found.credit, held: found.held);
+    }
+
+    // Which searches, and which answers are this song: lyric_sources.dart.
     Future<Lyrics?> kugou() async {
-      final search = Uri.parse(
-        'http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${Uri.encodeComponent('${s.searchArtist} - ${s.title}')}&duration=${s.seconds * 1000}',
-      );
-      final sr = await _http.get(search).timeout(_timeout);
-      if (sr.statusCode != 200) return null;
-      final c = ((jsonDecode(sr.body) as Map)['candidates'] as List?)?.firstOrNull as Map?;
-      if (c == null) return null;
-      final dl = await _http
-          .get(Uri.parse('http://lyrics.kugou.com/download?ver=1&client=pc&id=${c['id']}&accesskey=${c['accesskey']}&fmt=krc&charset=utf8'))
-          .timeout(_timeout);
-      final content = (jsonDecode(dl.body) as Map)['content'] as String?;
-      if (content == null || content.isEmpty) return null;
-      final lines = clean(parseKrc(decryptKrc(content)));
-      // Only word-timed lyrics count; plain lines are LRCLIB's to give.
-      if (lines.isEmpty || !lines.any((l) => (l.words ?? const []).isNotEmpty)) return null;
-      return Lyrics(lines, 'Kugou');
+      final tried = <String>{};
+      String? answered; // a search that had candidates is not repeated
+      for (final keyword in kugouSearches(s.title, artist)) {
+        if (keyword == answered) continue;
+        final sr = await _http.get(
+          Uri.parse('http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${Uri.encodeComponent(keyword)}&duration=${s.seconds * 1000}'),
+        );
+        final candidates = sr.statusCode == 200 ? (jsonDecode(sr.body) as Map)['candidates'] : null;
+        if (candidates is List && candidates.isNotEmpty) answered = keyword;
+        for (final c in kugouMatches(candidates, s.title, artist, s.seconds * 1000)) {
+          if (tried.length >= kugouTries) return null;
+          if (!tried.add(c.id)) continue;
+          final dl = await _http.get(
+            Uri.parse(
+              'http://lyrics.kugou.com/download?ver=1&client=pc&id=${Uri.encodeComponent(c.id)}&accesskey=${Uri.encodeComponent(c.accesskey)}&fmt=krc&charset=utf8',
+            ),
+          );
+          final content = dl.statusCode == 200 ? (jsonDecode(dl.body) as Map)['content'] as String? : null;
+          if (content == null || content.isEmpty) continue;
+          final lines = clean(parseKrc(decryptKrc(content)));
+          // Only word-timed lyrics count; plain lines are LRCLIB's to give.
+          if (lines.any((l) => (l.words ?? const []).isNotEmpty)) return Lyrics(lines, 'Kugou');
+        }
+      }
+      return null;
     }
 
     Future<Lyrics?> lrclib() async {
-      final q = {'artist_name': s.searchArtist, 'track_name': s.title, 'album_name': s.album, 'duration': '${s.seconds}'};
+      final q = {'artist_name': artist, 'track_name': s.title, 'album_name': s.album, 'duration': '${s.seconds}'};
       final res = await _http.get(Uri.https('lrclib.net', '/api/get', q), headers: _agent).timeout(_timeout);
       if (res.statusCode != 200) return null;
       final d = jsonDecode(res.body) as Map;
       if (d['instrumental'] == true) return const Lyrics([], 'LRCLIB', instrumental: true);
       final synced = d['syncedLyrics'] as String?;
-      if (synced != null && synced.isNotEmpty) {
-        final lines = parseLRC(synced);
-        if (lines.isNotEmpty) return Lyrics(lines, 'LRCLIB');
-      }
+      final lines = parseLRC(synced ?? '');
+      final timed = d['lyricsfile'] is String ? parseLyricsfile(d['lyricsfile'] as String, lines) : null;
+      if (timed != null) return Lyrics(timed, 'LRCLIB', held: hasRealWordEnds(timed));
+      if (lines.isNotEmpty) return Lyrics(lines, 'LRCLIB');
       final plain = d['plainLyrics'] as String?;
       if (plain != null && plain.isNotEmpty) return Lyrics(_plain(plain), 'LRCLIB (plain)');
       return null;
@@ -228,7 +254,7 @@ class LyricsFetcher {
         final artist = s.artist.isEmpty ? s.albumArtist : s.artist;
         final raw = await _direct.find(key: key, itemId: s.id, title: s.title, artist: artist, album: s.album, seconds: s.seconds.toDouble(), pin: pin);
         final conv = raw == null ? null : convertSpicyLyrics(raw);
-        return conv == null ? null : Lyrics(conv.lines, conv.credit.provider, credit: conv.credit);
+        return conv == null ? null : Lyrics(conv.lines, conv.credit.provider, credit: conv.credit, held: true);
       }
       final ttml = p.caps.contains('ttml-lyrics');
       if (!p.present || !(p.caps.contains('syllable') || ttml)) return null;
@@ -240,7 +266,7 @@ class LyricsFetcher {
       // A picked match skips the length check: the person chose that release.
       final conv = d['type'] == 'syllable' && (pin != null || spicyFitsTrack(d['spicy'], s.seconds.toDouble())) ? convertSpicyLyrics(d['spicy']) : null;
       if (conv == null) return pin == null ? null : spicy();
-      return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit);
+      return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit, held: true);
     }
 
     Future<Lyrics?> safe(Future<Lyrics?> Function() f) => f().catchError((Object _) => null);
@@ -279,7 +305,7 @@ class LyricsFetcher {
       if (syllable && pin != null && d['type'] != 'syllable') d = await ask(true);
       if (d['type'] == 'syllable') {
         final conv = pin != null || spicyFitsTrack(d['spicy'], s.seconds.toDouble()) ? convertSpicyLyrics(d['spicy']) : null;
-        if (conv != null) return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit);
+        if (conv != null) return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit, held: true);
         d = await ask(false);
       }
       final lrc = d['lrc'] as String?;
@@ -297,7 +323,8 @@ class LyricsFetcher {
 
     if (forced != null) {
       return safe(switch (forced) {
-        'Kugou' => kugou,
+        'Unison' => unison,
+        'Kugou' => () => kugou().timeout(_kugouTimeout),
         'LRCLIB' => lrclib,
         _ => jellyfin,
       });
@@ -308,7 +335,10 @@ class LyricsFetcher {
     if (local != null && pin == null) {
       if (await safe(jellyfin) case final own? when own.synced) return _cache[s.id] = own;
     }
-    final r = await Future.wait([safe(() => spicy(pin)), safe(kugou), safe(lrclib), safe(jellyfin)]);
+    final r = await Future.wait([safe(() => spicy(pin)), safe(unison), safe(() => kugou().timeout(_kugouTimeout)), safe(lrclib), safe(jellyfin)]);
+    // Kugou's search guesses where LRCLIB's lookup is exact: when the two hold
+    // different words, Kugou found another song.
+    if (!lyricsTextMatch(r[2]?.lines, r[3]?.lines)) r[2] = null;
     final instrumental = r.whereType<Lyrics>().where((l) => l.instrumental).firstOrNull;
     final found = instrumental ?? r.whereType<Lyrics>().firstOrNull;
     final skipped = lookAhead && !(await plugin()).present && await _ownKey() != null;

@@ -36,7 +36,11 @@ class OfflineLyrics {
   final String savedAt;
   final String? expiresAt;
   SpicyCredit? credit;
-  OfflineLyrics(this.source, this.synced, this.lines, this.savedAt, this.expiresAt, [this.credit]);
+
+  /// Word ends are where the singing stops, so long notes may swell. Null in
+  /// catalogs from before it was saved: then only SpicyLyrics' are.
+  bool? held;
+  OfflineLyrics(this.source, this.synced, this.lines, this.savedAt, this.expiresAt, [this.credit, this.held]);
 
   Map<String, Object?> toJson() => {
     'source': source,
@@ -45,6 +49,7 @@ class OfflineLyrics {
     'savedAt': savedAt,
     'expiresAt': expiresAt,
     if (credit != null) 'credit': _creditJson(credit!),
+    'held': ?held,
   };
 }
 
@@ -62,10 +67,16 @@ Map<String, Object?> lyricLineToJson(LyricLine l) => {
 
 Map<String, Object?>? _contribJson(SpicyContributor? c) => c == null ? null : {'name': c.name, 'url': c.url};
 
-Map<String, Object?> _creditJson(SpicyCredit c) => {'provider': c.provider, 'uploader': _contribJson(c.uploader), 'maker': _contribJson(c.maker)};
+Map<String, Object?> _creditJson(SpicyCredit c) => {
+  'provider': c.provider,
+  'url': ?c.url,
+  'uploader': _contribJson(c.uploader),
+  'maker': _contribJson(c.maker),
+};
 
-/// The source a lyrics result is stored under, from the waterfall's label. A result carrying a credit is SpicyLyrics, whatever its label.
+/// The source a lyrics result is stored under, from the waterfall's label. Any other result carrying a credit is SpicyLyrics, whatever its label.
 String lyricsSourceKey(String label, bool hasCredit) {
+  if (label == 'Unison') return 'unison';
   if (hasCredit) return 'spicy';
   final l = label.toLowerCase();
   if (l.startsWith('kugou')) return 'kugou';
@@ -76,6 +87,7 @@ String lyricsSourceKey(String label, bool hasCredit) {
 
 /// How a stored source is named in the lyrics UI.
 String lyricsSourceLabel(OfflineLyrics lyrics) {
+  if (lyrics.source == 'unison') return 'Unison';
   if (lyrics.credit != null) return lyrics.credit!.provider;
   return const {'cascade': 'Cascade', 'kugou': 'Kugou', 'lrclib': 'LRCLIB', 'jellyfin': 'Jellyfin'}[lyrics.source] ?? lyrics.source;
 }
@@ -669,14 +681,27 @@ List<String> reconcile(OfflineIndex index, Iterable<String> filesOnDisk) {
   return onDisk.where((f) => !known.contains(f)).toList()..sort();
 }
 
-/// Saves a track's lyrics. [lines] are line Maps or LyricLines; bad ones are dropped. [credit] is a Map or SpicyCredit. SpicyLyrics (source 'spicy') get an expiry [spicyLyricsDays] out.
-void setLyrics(OfflineIndex index, String trackId, DateTime now, {required String source, required bool synced, required List<Object?> lines, Object? credit}) {
+/// Sources whose lyrics may only be kept [spicyLyricsDays]: SpicyLyrics by its
+/// terms, Unison so a sync its maker removes goes here too.
+bool _expires(Object? source) => source == 'spicy' || source == 'unison';
+
+/// Saves a track's lyrics. [lines] are line Maps or LyricLines; bad ones are dropped. [credit] is a Map or SpicyCredit. SpicyLyrics' and Unison's get an expiry [spicyLyricsDays] out.
+void setLyrics(
+  OfflineIndex index,
+  String trackId,
+  DateTime now, {
+  required String source,
+  required bool synced,
+  required List<Object?> lines,
+  Object? credit,
+  bool? held,
+}) {
   final t = index.tracks[trackId];
   if (t == null) return;
   final parsed = _parseLyricLines([for (final l in lines) l is LyricLine ? lyricLineToJson(l) : l]);
   if (parsed.isEmpty || source.isEmpty) return;
-  final expires = source == 'spicy' ? _iso(now.millisecondsSinceEpoch + spicyLyricsDays * 86400000) : null;
-  t.lyrics = OfflineLyrics(source, synced, parsed, _iso(now.millisecondsSinceEpoch), expires);
+  final expires = _expires(source) ? _iso(now.millisecondsSinceEpoch + spicyLyricsDays * 86400000) : null;
+  t.lyrics = OfflineLyrics(source, synced, parsed, _iso(now.millisecondsSinceEpoch), expires, null, held);
   final c = _parseCredit(credit is SpicyCredit ? _creditJson(credit) : credit);
   if (c != null) t.lyrics!.credit = c;
 }
@@ -871,7 +896,12 @@ SpicyContributor? _parseContributor(Object? v) =>
     v is Map && v['name'] is String ? (name: v['name'] as String, url: v['url'] is String ? v['url'] as String : null) : null;
 
 SpicyCredit? _parseCredit(Object? v) => v is Map && v['provider'] is String && (v['provider'] as String).isNotEmpty
-    ? (provider: v['provider'] as String, uploader: _parseContributor(v['uploader']), maker: _parseContributor(v['maker']))
+    ? (
+        provider: v['provider'] as String,
+        url: v['url'] is String ? v['url'] as String : null,
+        uploader: _parseContributor(v['uploader']),
+        maker: _parseContributor(v['maker']),
+      )
     : null;
 
 OfflineLyrics? _parseLyrics(Object? v) {
@@ -879,9 +909,9 @@ OfflineLyrics? _parseLyrics(Object? v) {
   final lines = _parseLyricLines(v['lines']);
   final savedAt = _isoDate(v['savedAt']);
   if (lines.isEmpty || savedAt == null) return null;
-  // SpicyLyrics with no readable expiry are treated as already expired rather than kept for good.
-  final expiresAt = _isoDate(v['expiresAt']) ?? (v['source'] == 'spicy' ? savedAt : null);
-  final out = OfflineLyrics(v['source'] as String, v['synced'] == true, lines, savedAt, expiresAt);
+  // Ones that must expire with no readable expiry are treated as already expired rather than kept for good.
+  final expiresAt = _isoDate(v['expiresAt']) ?? (_expires(v['source']) ? savedAt : null);
+  final out = OfflineLyrics(v['source'] as String, v['synced'] == true, lines, savedAt, expiresAt, null, v['held'] is bool ? v['held'] as bool : null);
   final credit = _parseCredit(v['credit']);
   if (credit != null) out.credit = credit;
   return out;

@@ -73,7 +73,7 @@ Cascade stores only the session token Jellyfin issues, locally using `electron-s
 
 Choose **Use a folder on this computer** on the setup card (or **Settings > Account > Use a folder**) and pick a folder. Add more in **Settings > Library**: each folder is its own library, like a library on a server, so the music library choices below (merged, or one at a time) work on them. Cascade reads tags with [music-metadata](https://github.com/Borewit/music-metadata), takes cover art from `cover.jpg`, `folder.jpg` or the picture in a song, lyrics from an `.lrc` beside a song or its tags, and subtitles from `.srt` or `.vtt` files beside a video. It only ever reads the folder: favorites, play counts and playlists you make are kept in Cascade's own data. **Settings > Library** rescans, adds or removes folders (removing one keeps its favorites and plays for when it comes back), and lists what this computer cannot play without conversion. **Switch to Jellyfin** goes back to your server.
 
-Nothing goes to a Jellyfin server in Local mode. Lyrics and artwork lookups (Kugou, LRCLIB, iTunes) and translation model downloads work as they do with a server.
+Nothing goes to a Jellyfin server in Local mode. Lyrics and artwork lookups (Unison, Kugou, LRCLIB, iTunes) and translation model downloads work as they do with a server.
 
 **Spicy Lyrics without the plugin:** in Local mode, or with a server that does not have Cascade Server, **Settings > Lyrics > Spicy Lyrics key** takes your own Spicy Lyrics key from an app you make in the Spicy Lyrics dashboard: its secret key (`sl_sk_...`), or a public key (`sl_pk_...`) if the app has the no-origin option on. Cascade does not ship a key, and yours stays on your computer. With one set, for the song playing only, its title, artist and album go to ListenBrainz Labs to find its Spotify id, and that id goes to Spicy Lyrics. Answers are kept on your computer for 25 days. **Fix the match** in Now Playing (the Flutter app) searches Spicy Lyrics' track search with the song's title, artist, album and length, or with what you type: straight from your computer with your own key, or through Cascade Server when the server has a key and a plugin new enough to search. With neither, it takes a pasted Spotify link.
 
@@ -83,7 +83,7 @@ The Flutter app, beyond your Jellyfin server. Nothing here gets your Jellyfin ad
 
 | Service | When | What it gets |
 |---------|------|--------------|
-| LRCLIB, Kugou | Looking up lyrics, unless **Only from your server** is on | The song's title, artist, album and length |
+| Unison, LRCLIB, Kugou | Looking up lyrics, unless **Only from your server** is on | The song's title, artist, album and length |
 | ListenBrainz Labs | Only with your own Spicy Lyrics key, for the song playing | Its title, artist and album, to find its Spotify id |
 | Spicy Lyrics | Only with your own Spicy Lyrics key | The Spotify id of the song playing, or a Fix the match search |
 | GitHub releases | Checking for updates, and downloading one | Nothing beyond the download itself |
@@ -141,9 +141,12 @@ In the full-screen overlay, toggle lyrics with the lyrics button in the secondar
 | Source | Needs |
 |--------|-------|
 | Your Jellyfin server | Nothing |
+| [Unison](https://unison.betterlyrics.org) | Nothing |
 | LRCLIB | Nothing |
 | Kugou | Nothing |
 | SpicyLyrics | The [Cascade Server](server/README.md) plugin, with a SpicyLyrics key set on the server |
+
+Unison is word-synced lyrics that people make by hand; Cascade shows who made them under the lyrics, with a link. Where a sheet marks the pauses between words, held notes swell too. LRCLIB and Kugou have word timing for many songs as well, shown as a word-by-word fill.
 
 SpicyLyrics adds word-synced lyrics with background vocals, held notes and duets (the second singer's lines sit on the right). A song SpicyLyrics can't match on its own can be linked to its Spotify track by hand.
 

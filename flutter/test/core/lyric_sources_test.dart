@@ -1,0 +1,191 @@
+// Unison, LRCLIB's word timing and the Kugou search, against the answers in
+// shared/fixtures/lyric-sources.json (desktop/test/lyric-sources.test.ts reads
+// the same file). The words in it are made up.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:cascade/core/data.dart';
+import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/core/lyric_formats.dart';
+import 'package:cascade/core/lyric_sources.dart';
+import 'package:cascade/core/lyrics.dart';
+import 'package:cascade/core/lyrics_fetch.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+List<Object?>? _words(List<LyricWord>? w) => w?.map((x) => [x.start, x.end, x.text]).toList();
+Object? _shape(List<LyricLine>? lines) => lines
+    ?.map((l) => {'start': l.start, 'end': l.end, 'text': l.text, 'words': _words(l.words), 'background': _words(l.background), 'opposite': l.opposite})
+    .toList();
+
+/// A Kugou download of [krc], encrypted as Kugou does.
+String _krc(String krc) {
+  const key = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105];
+  final z = zlib.encode(utf8.encode(krc));
+  return base64Encode([...utf8.encode('krc1'), for (final (i, b) in z.indexed) b ^ key[i % 16]]);
+}
+
+void main() {
+  final fx = jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map<String, dynamic>;
+  List<Map> cases(String k) => (fx[k] as List).cast<Map>();
+
+  for (final c in cases('ttml')) {
+    test('TTML: ${c['name']}', () {
+      final lines = parseTtmlLyrics(c['input'] as String);
+      expect(_shape(lines), c['lines']);
+      if (lines != null) expect(hasRealWordEnds(lines), c['held']);
+    });
+  }
+
+  test('TTML times', () {
+    expect(ttmlTicks('1:02.5'), 625000000);
+    expect(ttmlTicks('01:00:01'), 36010000000);
+    expect(ttmlTicks('250ms'), 2500000);
+    for (final bad in ['', null, 'abc', '-1', '1:2:3:4', '10f']) {
+      expect(ttmlTicks(bad), isNull);
+    }
+  });
+
+  for (final c in cases('lyricsfile')) {
+    test('Lyricsfile: ${c['name']}', () {
+      final lines = parseLyricsfile(c['input'] as String, parseLRC(c['synced'] as String));
+      expect(_shape(lines), c['lines']);
+      if (lines != null) expect(hasRealWordEnds(lines), c['held']);
+    });
+  }
+
+  test('search titles, artists, Kugou searches and matches', () {
+    for (final [title, want] in (fx['searchTitle'] as List).cast<List>()) {
+      expect(searchTitle(title as String), want);
+    }
+    expect(lookupArtist('Various Artists', 'The Example'), 'The Example');
+    expect(lookupArtist('The Example', 'The Example, Someone'), 'The Example');
+    expect(lookupArtist('', 'The Example'), 'The Example');
+    expect(lookupArtist('Various Artists', ''), 'Various Artists');
+    for (final c in cases('kugouSearches')) {
+      expect(kugouSearches(c['title'] as String, c['artist'] as String), c['searches']);
+    }
+    for (final c in cases('kugouMatches')) {
+      expect(
+        kugouMatches(c['candidates'], c['title'] as String, c['artist'] as String, c['durationMs'] as int).map((m) => m.id),
+        c['ids'],
+        reason: c['why'] as String,
+      );
+    }
+    expect(kugouMatches(null, 'a', 'b', 1), isEmpty);
+  });
+
+  final unison = fx['unison'] as Map<String, dynamic>;
+  test('Unison: the lines, whether notes may be held, and the credit it asks for', () {
+    final res = unison['response'] as Map<String, dynamic>, seconds = unison['seconds'] as int, want = unison['credit'] as Map;
+    final got = parseUnison(res, seconds)!;
+    expect(got.held, isTrue);
+    expect(got.lines, hasLength(3));
+    expect(got.credit, (
+      provider: want['provider'] as String,
+      url: want['url'] as String?,
+      uploader: (name: (want['uploader'] as Map)['name'] as String, url: (want['uploader'] as Map)['url'] as String?),
+      maker: null,
+    ));
+    expect(isUnisonCredit(got.credit), isTrue);
+    expect(parseUnison(res, 6), isNull, reason: 'runs past this song: another version');
+    Object? but(Map data) => parseUnison({
+      'data': {...res['data'] as Map, ...data},
+    }, seconds);
+    expect(but({'syncType': 'linesync'}), isNull);
+    expect(but({'submitter': null}), isNull, reason: 'no one to credit');
+    expect(but({'videoId': '../evil'}), isNull);
+    expect(parseUnison({'success': false}, seconds), isNull);
+    expect(unisonUrl('Paper Moon - 2011 Remaster', 'Salt & Smoke', 'Glow', 200).queryParameters, {
+      'song': 'Paper Moon',
+      'artist': 'Salt & Smoke',
+      'album': 'Glow',
+      'duration': '200',
+    });
+  });
+
+  group('the order', () {
+    const song = Song('Paper Lanterns', 'The Example', 'Glow', 2020, 30, inRainbows, id: 's1', albumArtist: 'Various Artists');
+    const lrc = "[00:01.00]It's a paper moon\n[00:05.00](ah, ah, ah)\n[00:08.00]Two words";
+    http.Response json(Object? body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+    ({LyricsFetcher f, List<Uri> asked}) fetcher({bool hasUnison = true, Object? lrclib, List<int> emptyKugou = const [], String krc = ''}) {
+      final asked = <Uri>[];
+      var searches = 0;
+      final client = MockClient((req) async {
+        asked.add(req.url);
+        switch (req.url.host) {
+          case 'unison.betterlyrics.org' when hasUnison:
+            return json(unison['response']);
+          case 'lrclib.net' when lrclib != null:
+            return json(lrclib);
+          case 'lyrics.kugou.com' when krc.isNotEmpty:
+            if (req.url.path == '/download') return json({'content': _krc(krc)});
+            return json({
+              'candidates': emptyKugou.contains(searches++)
+                  ? []
+                  : [
+                      {'id': '1', 'accesskey': 'A', 'singer': 'The Example', 'song': 'Paper Lanterns', 'duration': 30000},
+                    ],
+            });
+        }
+        return http.Response('', 404);
+      });
+      return (
+        f: LyricsFetcher(
+          Jellyfin('local://library', 'local', token: 'local'),
+          client: client,
+          local: (_) async => null,
+        ),
+        asked: asked,
+      );
+    }
+
+    const krc = '[1000,3000]<0,2000,0>Kugou <2000,1000,0>words';
+
+    test("Unison's own word ends lead, over Kugou, and may swell", () async {
+      final l = await fetcher(krc: krc).f.fetch(song);
+      expect(l?.source, 'Unison');
+      expect(l?.held, isTrue);
+      expect(l?.credit?.uploader?.name, 'lanternfan');
+    });
+
+    test('Kugou is asked again when it answers nothing, and never swells', () async {
+      final t = fetcher(hasUnison: false, krc: krc, emptyKugou: [0]);
+      final l = await t.f.fetch(song);
+      expect(l?.source, 'Kugou');
+      expect(l?.held, isFalse);
+      final searches = t.asked.where((u) => u.path == '/search').map((u) => u.queryParameters['keyword']);
+      expect(searches, ['The Example - Paper Lanterns', 'The Example - Paper Lanterns'], reason: "the song's own artist, not Various Artists");
+    });
+
+    test('LRCLIB gives its word times, highlight only', () async {
+      final l = await fetcher(hasUnison: false, lrclib: {'syncedLyrics': lrc, 'lyricsfile': cases('lyricsfile').first['input']}).f.fetch(song);
+      expect(l?.source, 'LRCLIB');
+      expect(l?.karaoke, isTrue);
+      expect(l?.held, isFalse);
+    });
+
+    test('a lyricsfile it cannot read leaves the line times', () async {
+      final l = await fetcher(hasUnison: false, lrclib: {'syncedLyrics': lrc, 'lyricsfile': 'nonsense'}).f.fetch(song);
+      expect(l?.karaoke, isFalse);
+      expect(l?.lines, hasLength(3));
+    });
+
+    test("another song's words from Kugou lose to LRCLIB's exact match", () async {
+      const other = '[1000,3000]<0,500,0>completely <500,500,0>different <1000,500,0>thing <1500,500,0>nobody <2000,500,0>wanted <2500,500,0>here';
+      final l = await fetcher(
+        hasUnison: false,
+        krc: other,
+        lrclib: {'syncedLyrics': '[00:01.00]paper lanterns floating over quiet water tonight'},
+      ).f.fetch(song);
+      expect(l?.source, 'LRCLIB');
+    });
+
+    test('a forced source is asked alone', () async {
+      final t = fetcher(krc: krc);
+      expect((await t.f.fetch(song, forced: 'Unison'))?.source, 'Unison');
+      expect(t.asked.map((u) => u.host).toSet(), {'unison.betterlyrics.org'});
+    });
+  });
+}

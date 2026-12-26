@@ -24,6 +24,7 @@ import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/translation_models.dart' show modelBytes;
 import 'package:cascade/core/tuning_defaults.dart';
+import 'package:cascade/core/updater.dart' show openLink;
 import 'package:cascade/core/spicy_lyrics.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/engine/translator.dart';
@@ -911,18 +912,70 @@ class LyricsPanel extends StatefulWidget {
 
 /// Who the lyrics are from, under them. SpicyLyrics' terms want the provider,
 /// and a community sync's uploader and maker, on screen wherever its lyrics
-/// show, so this stays when the controls hide.
-// ponytail: names only; links when the app gets a URL opener.
-String? lyricsCredit(Lyrics? l) {
+/// show, and Unison's the submitter, both linked, so this stays when the
+/// controls hide.
+List<({String role, String name, String? url})> lyricsCreditParts(Lyrics? l) {
   if (l?.credit case final c?) {
-    return [c.provider, if (c.uploader case final u?) 'Uploaded by ${u.name}', if (c.maker case final m?) 'Synced by ${m.name}'].join(' · ');
+    return [
+      (role: '', name: c.provider, url: c.url),
+      if (c.uploader case final u?) (role: 'Uploaded by ', name: u.name, url: u.url),
+      if (c.maker case final m?) (role: 'Synced by ', name: m.name, url: m.url),
+    ];
   }
-  if (l == null || l.lines.isEmpty) return null;
+  if (l == null || l.lines.isEmpty) return const [];
   return switch (lyricsSourceKey(l.source, false)) {
-    'lrclib' => 'LRCLIB',
-    'kugou' => 'Kugou',
-    _ => null,
+    'lrclib' => const [(role: '', name: 'LRCLIB', url: null)],
+    'kugou' => const [(role: '', name: 'Kugou', url: null)],
+    _ => const [],
   };
+}
+
+String? lyricsCredit(Lyrics? l) {
+  final parts = lyricsCreditParts(l);
+  return parts.isEmpty ? null : parts.map((p) => '${p.role}${p.name}').join(' · ');
+}
+
+/// The credit line, its names opening their pages.
+class LyricsCredit extends StatelessWidget {
+  const LyricsCredit(this.lyrics, {super.key, this.center = false, this.open = openLink});
+  final Lyrics? lyrics;
+  final bool center;
+  final void Function(String url) open;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ts(11, c: K.text3);
+    return Text.rich(
+      TextSpan(
+        style: style,
+        children: [
+          for (final (i, p) in lyricsCreditParts(lyrics).indexed) ...[
+            TextSpan(text: '${i > 0 ? ' · ' : ''}${p.role}'),
+            // safeCreditUrl: only an https link is ever handed to the OS.
+            if (safeCreditUrl(p.url) case final url?)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: Semantics(
+                  link: true,
+                  child: Hover(
+                    radius: 4,
+                    onTap: () => open(url),
+                    builder: (_, on) => Text(
+                      p.name,
+                      style: style.copyWith(color: on ? K.text : K.text2, decoration: TextDecoration.underline, decorationColor: K.text3),
+                    ),
+                  ),
+                ),
+              )
+            else
+              TextSpan(text: p.name),
+          ],
+        ],
+      ),
+      textAlign: center ? TextAlign.center : TextAlign.start,
+    );
+  }
 }
 
 class _LyricsPanelState extends State<LyricsPanel> {
@@ -1066,14 +1119,10 @@ class _LyricsPanelState extends State<LyricsPanel> {
           if (widget.phone && NowPlayingScope.of(context).fixing)
             _FixMatch(key: ValueKey(widget.song.id), song: widget.song, settings: _settings!, onClose: () => NowPlayingScope.read(context).setFixing(false)),
           Expanded(child: body),
-          if (lyricsCredit(l) case final credit?)
+          if (lyricsCredit(l) != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                credit,
-                textAlign: widget.center ? TextAlign.center : TextAlign.start,
-                style: ts(11, c: K.text3),
-              ),
+              child: LyricsCredit(l, center: widget.center),
             ),
         ],
       );

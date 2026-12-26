@@ -27,6 +27,24 @@ class LyricLine {
   LyricLine(this.start, this.end, this.text, this.words, {this.background, this.opposite = false});
 }
 
+/// The shortest silence between two words of a line that counts as a pause (0.1 s).
+const _pauseTicks = 1000000;
+
+/// Whether a sheet's word ends say when the singing stops, so a long word is a
+/// held note and may swell. In a sheet whose words each run up to the next one,
+/// a word before a pause looks just as long and is not held (what Kugou does).
+/// The sign of real ends is that some words stop short: at least two pauses
+/// inside lines.
+bool hasRealWordEnds(List<LyricLine> lines) {
+  var pauses = 0;
+  for (final LyricLine(words: w) in lines) {
+    for (var i = 0; w != null && i + 1 < w.length; i++) {
+      if (w[i].end case final end? when w[i + 1].start - end >= _pauseTicks && ++pauses >= 2) return true;
+    }
+  }
+  return false;
+}
+
 int? _lastEnd(List<LyricWord>? words) => words != null && words.isNotEmpty ? words.last.end : null;
 
 /// Which line is current, given [baseIdx] (the last line whose start has passed). Once a karaoke line and its background are fully sung, moves to the next.

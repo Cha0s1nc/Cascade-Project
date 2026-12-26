@@ -1,0 +1,366 @@
+{
+  "about": "Lyrics as Unison (TTML) and LRCLIB (Lyricsfile) give them, and Kugou search answers, with what both apps must make of them. The words are made up. Times in lines are ticks; words are [start, end, text].",
+  "ttml": [
+    {
+      "name": "syllables, a duet side, background vocals and a translation",
+      "input": "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"><head><metadata><ttm:title>Paper Lanterns</ttm:title><ttm:agent xml:id=\"v1\" type=\"person\"/><ttm:agent xml:id=\"v2\" type=\"person\"/></metadata></head><body dur=\"0:30.000\"><div>\n<p begin=\"0:01.000\" end=\"0:04.000\" ttm:agent=\"v1\"><span begin=\"0:01.000\" end=\"0:01.500\">Paper</span> <span begin=\"0:01.500\" end=\"0:02.000\">lan</span><span begin=\"0:02.000\" end=\"0:02.400\">terns,</span> <span begin=\"0:03.000\" end=\"0:04.000\">glow</span></p>\n<!-- a comment <p> that is not a line -->\n<p begin=\"0:05.000\" end=\"0:08.000\" ttm:agent=\"v2\">\n  <span begin=\"0:05.000\" end=\"0:05.500\">Salt</span>\n  <span begin=\"0:05.500\" end=\"0:06.000\">&amp;</span>\n  <span begin=\"0:06.700\" end=\"0:07.500\">smoke</span><span ttm:role=\"x-bg\"><span begin=\"0:07.000\" end=\"0:07.400\">(ooh</span> <span begin=\"0:07.400\" end=\"0:08.000\">ooh)</span></span>\n  <span ttm:role=\"x-translation\">Sel et fum&#233;e</span>\n</p>\n<p begin=\"00:00:09.000\" end=\"10.5s\" ttm:agent=\"v1000\"><span begin=\"9000ms\" end=\"9.5s\">You see,</span> <span begin=\"9.5s\" end=\"10.5s\">caf&#xe9;</span></p>\n</div></body></tt>",
+      "lines": [
+        {
+          "start": 10000000,
+          "end": 40000000,
+          "text": "Paper lanterns, glow",
+          "words": [
+            [
+              10000000,
+              15000000,
+              "Paper "
+            ],
+            [
+              15000000,
+              20000000,
+              "lan"
+            ],
+            [
+              20000000,
+              24000000,
+              "terns, "
+            ],
+            [
+              30000000,
+              40000000,
+              "glow"
+            ]
+          ],
+          "background": null,
+          "opposite": false
+        },
+        {
+          "start": 50000000,
+          "end": 75000000,
+          "text": "Salt & smoke",
+          "words": [
+            [
+              50000000,
+              55000000,
+              "Salt "
+            ],
+            [
+              55000000,
+              60000000,
+              "& "
+            ],
+            [
+              67000000,
+              75000000,
+              "smoke"
+            ]
+          ],
+          "background": [
+            [
+              70000000,
+              74000000,
+              "(ooh "
+            ],
+            [
+              74000000,
+              80000000,
+              "ooh)"
+            ]
+          ],
+          "opposite": true
+        },
+        {
+          "start": 90000000,
+          "end": 105000000,
+          "text": "You see, café",
+          "words": [
+            [
+              90000000,
+              95000000,
+              "You see, "
+            ],
+            [
+              95000000,
+              105000000,
+              "café"
+            ]
+          ],
+          "background": null,
+          "opposite": false
+        }
+      ],
+      "held": true
+    },
+    {
+      "name": "line times only",
+      "input": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"1.0\" end=\"2.5\">One line only</p><p begin=\"3\">Another</p></div></body></tt>",
+      "lines": [
+        {
+          "start": 10000000,
+          "end": 25000000,
+          "text": "One line only",
+          "words": null,
+          "background": null,
+          "opposite": false
+        },
+        {
+          "start": 30000000,
+          "end": null,
+          "text": "Another",
+          "words": null,
+          "background": null,
+          "opposite": false
+        }
+      ],
+      "held": false
+    },
+    {
+      "name": "not TTML",
+      "input": "[00:01.00]Hello",
+      "lines": null
+    }
+  ],
+  "lyricsfile": [
+    {
+      "name": "LRCLIB's own shape, a bunched-up line and words without spaces",
+      "input": "version: '1.0'\nmetadata:\n  title: Paper Lanterns\n  artist: The Example\n  duration_ms: 30000\n  instrumental: false\nlines:\n- text: It's a paper moon\n  start_ms: 1000\n  end_ms: 3500\n  words:\n  - text: 'It''s '\n    start_ms: 1020\n  - text: 'a '\n    start_ms: 1300\n  - text: \"paper \"\n    start_ms: 1500\n  - text: moon\n    start_ms: 2100\n- text: (ah, ah, ah)\n  start_ms: 4000\n  end_ms: 4040\n  words:\n  - text: '(ah, '\n    start_ms: 4000\n  - text: 'ah, '\n    start_ms: 4040\n  - text: ah)\n    start_ms: 4040\n  - text: '!'\n    start_ms: 4040\n- text: Two words\n  start_ms: 8000\n  end_ms: 9000\n  words:\n  - text: Two\n    start_ms: 8000\n    end_ms: 8300\n  - text: words\n    start_ms: 8600\n    end_ms: 9000\nplain: |-\n  It's a paper moon\n\n  (ah, ah, ah)\n  Two words\n",
+      "synced": "[00:01.00]It's a paper moon\n[00:05.00](ah, ah, ah)\n[00:08.00]Two words",
+      "lines": [
+        {
+          "start": 10200000,
+          "end": 35000000,
+          "text": "It's a paper moon",
+          "words": [
+            [
+              10200000,
+              13000000,
+              "It's "
+            ],
+            [
+              13000000,
+              15000000,
+              "a "
+            ],
+            [
+              15000000,
+              21000000,
+              "paper "
+            ],
+            [
+              21000000,
+              35000000,
+              "moon"
+            ]
+          ],
+          "background": null,
+          "opposite": false
+        },
+        {
+          "start": 50000000,
+          "end": null,
+          "text": "(ah, ah, ah)",
+          "words": null,
+          "background": null,
+          "opposite": false
+        },
+        {
+          "start": 80000000,
+          "end": 90000000,
+          "text": "Two words",
+          "words": [
+            [
+              80000000,
+              83000000,
+              "Two "
+            ],
+            [
+              86000000,
+              90000000,
+              "words"
+            ]
+          ],
+          "background": null,
+          "opposite": false
+        }
+      ],
+      "held": false
+    },
+    {
+      "name": "another version",
+      "input": "version: '2.0'\nmetadata:\n  title: Paper Lanterns\n  artist: The Example\n  duration_ms: 30000\n  instrumental: false\nlines:\n- text: It's a paper moon\n  start_ms: 1000\n  end_ms: 3500\n  words:\n  - text: 'It''s '\n    start_ms: 1020\n  - text: 'a '\n    start_ms: 1300\n  - text: \"paper \"\n    start_ms: 1500\n  - text: moon\n    start_ms: 2100\n- text: (ah, ah, ah)\n  start_ms: 4000\n  end_ms: 4040\n  words:\n  - text: '(ah, '\n    start_ms: 4000\n  - text: 'ah, '\n    start_ms: 4040\n  - text: ah)\n    start_ms: 4040\n  - text: '!'\n    start_ms: 4040\n- text: Two words\n  start_ms: 8000\n  end_ms: 9000\n  words:\n  - text: Two\n    start_ms: 8000\n    end_ms: 8300\n  - text: words\n    start_ms: 8600\n    end_ms: 9000\nplain: |-\n  It's a paper moon\n\n  (ah, ah, ah)\n  Two words\n",
+      "synced": "[00:01.00]It's a paper moon\n[00:05.00](ah, ah, ah)\n[00:08.00]Two words",
+      "lines": null
+    },
+    {
+      "name": "no words",
+      "input": "version: '1.0'\nlines:\n- text: Hello\n  start_ms: 1000\n  end_ms: 2000\n",
+      "synced": "",
+      "lines": null
+    },
+    {
+      "name": "YAML it does not read",
+      "input": "version: '1.0'\nlines:\n- text: >-\n    Hello\n    there\n  start_ms: 1000\n  words:\n  - text: Hello\n    start_ms: 1000\n",
+      "synced": "",
+      "lines": null
+    }
+  ],
+  "searchTitle": [
+    [
+      "Paper Moon - 2011 Remaster",
+      "Paper Moon"
+    ],
+    [
+      "Paper Moon (feat. Someone)",
+      "Paper Moon"
+    ],
+    [
+      "Paper Moon (Remastered 2009) [Deluxe Edition]",
+      "Paper Moon"
+    ],
+    [
+      "Paper Moon (Live)",
+      "Paper Moon (Live)"
+    ],
+    [
+      "Paper Moon - Acoustic",
+      "Paper Moon - Acoustic"
+    ],
+    [
+      "Paper Moon ft. Someone",
+      "Paper Moon"
+    ],
+    [
+      "(Remastered)",
+      "(Remastered)"
+    ]
+  ],
+  "kugouSearches": [
+    {
+      "title": "Paper Moon - 2011 Remaster",
+      "artist": "The Example",
+      "searches": [
+        "The Example - Paper Moon - 2011 Remaster",
+        "The Example - Paper Moon - 2011 Remaster",
+        "The Example - Paper Moon",
+        "Paper Moon"
+      ]
+    },
+    {
+      "title": "Glow",
+      "artist": "The Example",
+      "searches": [
+        "The Example - Glow",
+        "The Example - Glow",
+        "Glow"
+      ]
+    }
+  ],
+  "kugouMatches": [
+    {
+      "title": "Paper Moon (feat. Someone)",
+      "artist": "Béla Example",
+      "durationMs": 200000,
+      "why": "wrong length, another song and another artist go; the nearest length leads",
+      "candidates": [
+        {
+          "id": "1",
+          "accesskey": "A",
+          "singer": "Bela Example",
+          "song": "Paper Moon",
+          "duration": 214000
+        },
+        {
+          "id": "2",
+          "accesskey": "B",
+          "singer": "Bela Example",
+          "song": "Other Song",
+          "duration": 200000
+        },
+        {
+          "id": "3",
+          "accesskey": "C",
+          "singer": "Someone Else",
+          "song": "Paper Moon",
+          "duration": 200000
+        },
+        {
+          "id": "4",
+          "accesskey": "D",
+          "singer": "Bela Example、Someone",
+          "song": "Paper Moon (Remastered)",
+          "duration": 203100
+        },
+        {
+          "id": 5,
+          "accesskey": "E",
+          "singer": "BELA EXAMPLE",
+          "song": "Paper Moon",
+          "duration": 200400
+        },
+        {
+          "id": "6",
+          "singer": "Bela Example",
+          "song": "Paper Moon",
+          "duration": 200000
+        }
+      ],
+      "ids": [
+        "5",
+        "4"
+      ]
+    },
+    {
+      "title": "Paper Moon",
+      "artist": "例子",
+      "durationMs": 200000,
+      "why": "an artist in another script is let through on the title, but not a title and an artist both",
+      "candidates": [
+        {
+          "id": "1",
+          "accesskey": "A",
+          "singer": "Example",
+          "song": "Paper Moon",
+          "duration": 200000
+        },
+        {
+          "id": "2",
+          "accesskey": "B",
+          "singer": "Example",
+          "song": "纸月亮",
+          "duration": 200000
+        }
+      ],
+      "ids": [
+        "1"
+      ]
+    }
+  ],
+  "unison": {
+    "response": {
+      "success": true,
+      "data": {
+        "id": 1,
+        "videoId": "abcDEF_12-3",
+        "song": "Paper Lanterns",
+        "artist": "The Example",
+        "lyrics": "<tt xmlns=\"http://www.w3.org/ns/ttml\" xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"><head><metadata><ttm:title>Paper Lanterns</ttm:title><ttm:agent xml:id=\"v1\" type=\"person\"/><ttm:agent xml:id=\"v2\" type=\"person\"/></metadata></head><body dur=\"0:30.000\"><div>\n<p begin=\"0:01.000\" end=\"0:04.000\" ttm:agent=\"v1\"><span begin=\"0:01.000\" end=\"0:01.500\">Paper</span> <span begin=\"0:01.500\" end=\"0:02.000\">lan</span><span begin=\"0:02.000\" end=\"0:02.400\">terns,</span> <span begin=\"0:03.000\" end=\"0:04.000\">glow</span></p>\n<!-- a comment <p> that is not a line -->\n<p begin=\"0:05.000\" end=\"0:08.000\" ttm:agent=\"v2\">\n  <span begin=\"0:05.000\" end=\"0:05.500\">Salt</span>\n  <span begin=\"0:05.500\" end=\"0:06.000\">&amp;</span>\n  <span begin=\"0:06.700\" end=\"0:07.500\">smoke</span><span ttm:role=\"x-bg\"><span begin=\"0:07.000\" end=\"0:07.400\">(ooh</span> <span begin=\"0:07.400\" end=\"0:08.000\">ooh)</span></span>\n  <span ttm:role=\"x-translation\">Sel et fum&#233;e</span>\n</p>\n<p begin=\"00:00:09.000\" end=\"10.5s\" ttm:agent=\"v1000\"><span begin=\"9000ms\" end=\"9.5s\">You see,</span> <span begin=\"9.5s\" end=\"10.5s\">caf&#xe9;</span></p>\n</div></body></tt>",
+        "format": "ttml",
+        "syncType": "richsync",
+        "submitter": {
+          "keyId": "0123456789abcdef0123456789abcdef",
+          "displayName": " lanternfan "
+        }
+      }
+    },
+    "seconds": 30,
+    "credit": {
+      "provider": "Lyrics from Unison",
+      "url": "https://unison.betterlyrics.org/song/abcDEF_12-3",
+      "uploader": {
+        "name": "lanternfan",
+        "url": "https://unison.betterlyrics.org/curator/0123456789abcdef0123456789abcdef"
+      },
+      "maker": null
+    }
+  }
+}

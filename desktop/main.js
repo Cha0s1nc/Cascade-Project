@@ -38,6 +38,7 @@ const LocalScan = require('./build/local-scan')
 const { createLocalLibrary } = require('./local-library')
 // SpicyLyrics without the plugin, with the person's own key (spicy-client.js).
 const SpicyLyrics = require('./build/spicy-lyrics')
+const Kugou = require('./build/kugou')
 const { createSpicyClient } = require('./spicy-client')
 const crypto = require('crypto')
 const { pathToFileURL } = require('url')
@@ -2175,31 +2176,41 @@ ipcMain.handle('updater:dismiss', () => {
   const zlib    = require('zlib')
   const KRC_KEY = Buffer.from([64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105])
 
+  const ask = async (url, signal) => {
+    const res = await fetch(url, { signal })
+    return res.ok ? res.json() : null
+  }
+
+  function decrypt(content) {
+    const raw = Buffer.from(content, 'base64').subarray(4)       // skip 'krc1' magic
+    const decrypted = Buffer.alloc(raw.length)
+    for (let i = 0; i < raw.length; i++) decrypted[i] = raw[i] ^ KRC_KEY[i % 16]
+    return zlib.inflateSync(decrypted).toString('utf8')
+  }
+
+  // Which searches, and which answers are this song: src/core/kugou.ts.
   ipcMain.handle('kugou-lyrics', async (_e, { title, artist, durationMs }) => {
     try {
-      const keyword   = `${artist} - ${title}`
-      const searchUrl = `http://lyrics.kugou.com/search?ver=1&man=yes&client=pc` +
-                        `&keyword=${encodeURIComponent(keyword)}&duration=${Math.round(durationMs)}`
-      const sRes  = await fetch(searchUrl, { signal: AbortSignal.timeout(8000) })
-      if (!sRes.ok) return null
-      const sData = await sRes.json()
-      const candidates = sData.candidates
-      if (!candidates?.length) return null
-
-      const { id, accesskey } = candidates[0]
-      const dlUrl = `http://lyrics.kugou.com/download?ver=1&client=pc` +
-                    `&id=${id}&accesskey=${accesskey}&fmt=krc&charset=utf8`
-      const dRes  = await fetch(dlUrl, { signal: AbortSignal.timeout(8000) })
-      if (!dRes.ok) return null
-      const dData = await dRes.json()
-      if (!dData.content) return null
-
-      // Decrypt KRC
-      const encrypted = Buffer.from(dData.content, 'base64')
-      const raw       = encrypted.slice(4)       // skip 'krc1' magic
-      const decrypted = Buffer.alloc(raw.length)
-      for (let i = 0; i < raw.length; i++) decrypted[i] = raw[i] ^ KRC_KEY[i % 16]
-      return zlib.inflateSync(decrypted).toString('utf8')
+      const signal = AbortSignal.timeout(10_000)   // for all of it: the other sources wait on this one
+      const tried = new Set()
+      let answered = null   // a search that had candidates is not repeated
+      for (const keyword of Kugou.kugouSearches(title, artist)) {
+        if (keyword === answered) continue
+        const found = await ask(`http://lyrics.kugou.com/search?ver=1&man=yes&client=pc` +
+          `&keyword=${encodeURIComponent(keyword)}&duration=${Math.round(durationMs)}`, signal)
+        if (found?.candidates?.length) answered = keyword
+        for (const { id, accesskey } of Kugou.kugouMatches(found?.candidates, title, artist, durationMs)) {
+          if (tried.size >= Kugou.KUGOU_TRIES) return null
+          if (tried.has(id)) continue
+          tried.add(id)
+          const dl = await ask(`http://lyrics.kugou.com/download?ver=1&client=pc` +
+            `&id=${encodeURIComponent(id)}&accesskey=${encodeURIComponent(accesskey)}&fmt=krc&charset=utf8`, signal)
+          // Word times look like <0,240,0>; a sheet without them is LRCLIB's to give.
+          const krc = dl?.content ? decrypt(dl.content) : ''
+          if (/<\d+,\d+,\d+>/.test(krc)) return krc
+        }
+      }
+      return null
     } catch (err) {
       console.error('[Kugou] error:', err.message)
       return null

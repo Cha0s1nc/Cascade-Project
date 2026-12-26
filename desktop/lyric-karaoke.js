@@ -29,11 +29,12 @@ const _noSpaceScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{
  *  timings with no second loop.
  *
  *  Held notes get `emph`: they swell and glow while sung, after Apple Music.
- *  Only when `emphasis` is true, which callers set for SpicyLyrics lyrics
- *  (renderer.js: lyricsCredit set): its syllables carry real end times.
- *  Kugou stretches a word's end across any pause that follows it, and our own
- *  Enhanced LRC takes the next word's start as the end, so in both a word
- *  before a gap looks held when it is not. Trailing spaces go between word
+ *  Only when `emphasis` is true, which callers set for lyrics whose syllables
+ *  carry real end times (renderer.js: lyricsHeld): SpicyLyrics, and Unison
+ *  sheets that show pauses (hasRealWordEnds). Kugou stretches a word's end
+ *  across any pause that follows it, and LRCLIB and our own Enhanced LRC take
+ *  the next word's start as the end, so there a word before a gap looks held
+ *  when it is not. Trailing spaces go between word
  *  groups, never inside a span: an inline-block would swallow one. */
 function lyricWordSpans(line, cls, emphasis) {
   const span = w => {

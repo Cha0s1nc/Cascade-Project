@@ -6491,9 +6491,9 @@ function pushMiniplayerState() {
   const art = _currentHighResArtUrl || artUrl(item.AlbumId || item.Id, item.AlbumPrimaryImageTag || item.ImageTags?.Primary)
   const track = { itemId: item.Id, title: item.Name || '', subtitle: secondaryLine(item), artUrl: art }
   // The timed lyric sheet, for the miniplayer's own karaoke: only when it
-  // changed (a new lyricsData array, or the Spicy credit that decides held
+  // changed (a new lyricsData array, or lyricsHeld, which decides held
   // notes) or the miniplayer asked for it again. Every tick carries the id.
-  const emphasis = !!lyricsCredit
+  const emphasis = lyricsHeld
   if (lyricsData !== _mpSheetOf || emphasis !== _mpSheetEmphasis) {
     _mpSheetOf = lyricsData
     _mpSheetEmphasis = emphasis
@@ -7954,7 +7954,7 @@ window.cascade.miniPlayer.onControl(async (raw) => {
   else if (cmd.type === 'volume') setVolumeRatio(volume + cmd.delta)
   else if (cmd.type === 'volumeto') setVolumeRatio(cmd.fraction)
   else if (cmd.type === 'credit') {
-    const url = CascadeCore.safeCreditUrl(lyricsCredit?.[cmd.who]?.url)
+    const url = CascadeCore.safeCreditUrl(cmd.who === 'provider' ? lyricsCredit?.url : lyricsCredit?.[cmd.who]?.url)
     if (url) window.cascade.shell.openExternal(url)
     return
   }
@@ -8784,13 +8784,14 @@ async function saveOfflineLyrics(tracks, { dropMissing = false } = {}) {
         synced: out.lines.some(l => l.Start > 0),
         lines: out.lines,
         credit: out.credit || null,
+        held: !!out.held,
       }).catch(() => {})
     }
   }
   await Promise.all([worker(), worker()])
 }
 
-/** SpicyLyrics saved with a download stop showing after SPICY_LYRICS_DAYS;
+/** SpicyLyrics (and Unison's) saved with a download stop showing after SPICY_LYRICS_DAYS;
  *  back online they are asked for again (a new answer resets the days, or
  *  another source's never expires) or dropped. At every online connect(). */
 async function refreshExpiredLyrics() {
@@ -11536,6 +11537,7 @@ async function renderOverlayLyrics() {
     lyricsData   = result.lines
     lyricsSource = result.source
     lyricsCredit = result.credit || null
+    lyricsHeld   = !!result.held
     updateSourcePills()
     _stopWordLoop()
     if (!audio.paused) _startWordLoop()
@@ -11598,7 +11600,7 @@ function renderOverlayLyricLines() {
     // The original always stays, karaoke fill included; a translation sits
     // under it inside the same element, so the line's height (which the scroll
     // spring centres on) and its click-to-seek both cover the pair.
-    const content = line.Words ? lyricWordSpans(line, 'ov-lyric-word', !!lyricsCredit) : esc(line.Text || '')
+    const content = line.Words ? lyricWordSpans(line, 'ov-lyric-word', lyricsHeld) : esc(line.Text || '')
     const trans = lyricTranslationFor(i)
     return `<div class="ov-lyric-line${hasTimestamp ? ' seekable' : ''}${line.Opposite ? ' opposite' : ''}" data-idx="${i}"${hasTimestamp ? ` data-start="${line.Start}"` : ''}>${content}${trans ? `<div class="ov-lyric-trans">${esc(trans)}</div>` : ''}</div>`
   }).join('')
@@ -11913,7 +11915,7 @@ function _nextSongLyrics() {
   const next = queue[queueIndex + 1] ?? (repeatMode === 'all' && queue.length > 1 ? queue[0] : null)
   if (!next?.Id || isVideoItem(next)) return null
   const cached = _lyricsCache.get(next.Id)
-  return cached?.lines?.length && !cached.instrumental ? { id: next.Id, lines: cached.lines, credit: !!cached.credit } : null
+  return cached?.lines?.length && !cached.instrumental ? { id: next.Id, lines: cached.lines, held: !!cached.held } : null
 }
 
 /** Adds, swaps or removes the preview in both lyric views; `force` after a view was redrawn. */
@@ -11928,7 +11930,7 @@ function _refreshLyricsPreviews(force = false) {
     body.dataset.nextPreview = key
     if (!next) continue
     body.insertAdjacentHTML('beforeend', '<div class="lyrics-next-divider" aria-hidden="true"></div>' + next.lines.map(line =>
-      `<div class="${lineCls} lyric-preview${line.Opposite ? ' opposite' : ''}" aria-hidden="true">${line.Words ? lyricWordSpans(line, wordCls, next.credit) : esc(line.Text || '')}</div>`).join(''))
+      `<div class="${lineCls} lyric-preview${line.Opposite ? ' opposite' : ''}" aria-hidden="true">${line.Words ? lyricWordSpans(line, wordCls, next.held) : esc(line.Text || '')}</div>`).join(''))
   }
 }
 
@@ -12976,18 +12978,19 @@ document.getElementById('ictx-edit-meta').addEventListener('click', () => {
 
 // ── Lyrics panel ──────────────────────────────────────────────────────────────
 
-let lyricsSource        = null   // source that was actually used: 'Kugou' | 'LRCLIB' | 'LRCLIB (plain)' | 'Jellyfin' | 'Karaoke' | 'Synced' | a SpicyLyrics provider
+let lyricsSource        = null   // source that was actually used: 'Unison' | 'Kugou' | 'LRCLIB' | 'LRCLIB (plain)' | 'Jellyfin' | 'Karaoke' | 'Synced' | a SpicyLyrics provider
 // SpicyLyrics' credit for the lyrics on screen ({ provider, uploader, maker },
 // see src/core/spicy-lyrics.ts), or null for every other source. Its terms
 // require it wherever the lyrics show: the side panel, the overlay and the
 // miniplayer. Non-null also means these lines must never be saved anywhere
 // permanent (see openLyricsEditorFor).
 let lyricsCredit        = null
-let lyricsForcedSource  = 'auto' // 'auto' | 'Kugou' | 'LRCLIB' | 'Jellyfin' | 'cascade-karaoke' | 'cascade-synced'
+let lyricsHeld          = false  // the lines' word ends are real, so long notes may swell (lyric-karaoke.js)
+let lyricsForcedSource  = 'auto' // 'auto' | 'Unison' | 'Kugou' | 'LRCLIB' | 'Jellyfin' | 'cascade-karaoke' | 'cascade-synced'
 let serverOnlyMode    = false  // fetch exclusively from Cascade plugin when true
 
 // Valid lyrics source keys - any stored value not in this set is stale and gets reset
-const VALID_LYRICS_SOURCES = new Set(['auto', 'Kugou', 'LRCLIB', 'Jellyfin', 'cascade-karaoke', 'cascade-synced'])
+const VALID_LYRICS_SOURCES = new Set(['auto', 'Unison', 'Kugou', 'LRCLIB', 'Jellyfin', 'cascade-karaoke', 'cascade-synced'])
 
 // ── Cascade Server plugin detection ─────────────────────────────────────────
 // Whether the connected server has the plugin at all. Probed once per
@@ -13963,7 +13966,7 @@ window.cascadeDebug = {
     const words = conv.lines.reduce((n, l) => n + (l.Words?.length || 0), 0)
     console.log(`[cascadeDebug] ${body.spicy?.Body?.Type} sync, ${conv.lines.length} lines, ${words} timed words`, conv.credit)
     if (lyricsForcedSource && lyricsForcedSource !== 'auto') console.warn('[cascadeDebug] A lyrics source is forced in the pill; set it to Auto or this is overridden on the next fetch.')
-    _cachePut(cur.Id, { lines: conv.lines, source: conv.credit.provider, credit: conv.credit, tried: {} })
+    _cachePut(cur.Id, { lines: conv.lines, source: conv.credit.provider, credit: conv.credit, held: true, tried: {} })
     lyricsData = []; lastLyricsIdx = -1; lastOverlayLyricsIdx = -1; _lyricsScanIdx = 0; _ovLyricsScanIdx = 0
     fetchLyrics()
     return conv
@@ -13978,7 +13981,7 @@ function _applyServerOnlyMode(on) {
     .forEach(el => { el.style.display = on ? '' : 'none' })
   // Update Auto hint to reflect mode
   const autoHint = document.getElementById('lsd-auto-hint')
-  if (autoHint) autoHint.textContent = on ? 'Server · karaoke preferred' : 'Kugou → LRCLIB → Jellyfin'
+  if (autoHint) autoHint.textContent = on ? 'Server · karaoke preferred' : 'Unison → Kugou → LRCLIB → Jellyfin'
   // Settings select options (Auto option has no class so is always visible)
   const sel = document.getElementById('s-lyrics-source')
   if (!sel) return
@@ -14009,10 +14012,13 @@ function _showLyricsFetchToast(result) {
   }
 }
 
+/** The lyrics on screen are SpicyLyrics' (Unison's carry a credit too). */
+const _spicyShown = () => !!lyricsCredit && !CascadeCore.isUnisonCredit(lyricsCredit)
+
 function updateSourcePills() {
   for (const id of ['lyrics-edit-btn', 'ov-lyrics-edit-btn']) {
     const btn = document.getElementById(id)
-    if (btn) btn.title = lyricsCredit ? "Edit in Spicy Lyrics' TTML tool" : 'Edit lyrics'
+    if (btn) btn.title = _spicyShown() ? "Edit in Spicy Lyrics' TTML tool" : 'Edit lyrics'
   }
   const forced   = lyricsForcedSource && lyricsForcedSource !== 'auto'
   const label    = forced
@@ -14028,16 +14034,15 @@ function updateSourcePills() {
 }
 
 /** The always-visible credit line at the foot of each lyrics panel, for
- *  SpicyLyrics lyrics: the provider, then the uploader and maker of a
- *  community sync. Not left to the source pill, which only shows on hover -
+ *  SpicyLyrics and Unison lyrics: the provider (linked for Unison), then the
+ *  uploader and maker of a community sync. Not left to the source pill, which only shows on hover -
  *  the terms want it on screen, not tucked away. Links are https only
  *  (safeCreditUrl) and open in the browser. */
 function renderLyricsCredit() {
   const c = lyricsCredit
   const people = c ? [['Uploaded by', c.uploader], ['Synced by', c.maker]].filter(([, p]) => p) : []
-  const html = c ? [esc(c.provider), ...people.map(([role, p]) => p.url
-    ? `${role} <a href="#" class="lyrics-credit-link" data-url="${esc(p.url)}">${esc(p.name)}</a>`
-    : `${role} ${esc(p.name)}`)].join(' · ') : ''
+  const link = (name, url) => url ? `<a href="#" class="lyrics-credit-link" data-url="${esc(url)}">${esc(name)}</a>` : esc(name)
+  const html = c ? [link(c.provider, c.url), ...people.map(([role, p]) => `${role} ${link(p.name, p.url)}`)].join(' · ') : ''
   document.querySelectorAll('.lyrics-credit').forEach(el => {
     el.innerHTML = html
     el.hidden = !html
@@ -14059,7 +14064,7 @@ function _openSourceDropdown(nearEl) {
   // whether Spicy Lyrics already matched (then it is a correction).
   const canLink = _canLinkSpotify()
   dd.querySelectorAll('.lsd-spotify').forEach(el => { el.style.display = canLink ? '' : 'none' })
-  document.getElementById('lsd-spotify-label').textContent = lyricsCredit ? 'Change Spotify track…' : 'Link a Spotify track…'
+  document.getElementById('lsd-spotify-label').textContent = _spicyShown() ? 'Change Spotify track…' : 'Link a Spotify track…'
   const rect = nearEl.getBoundingClientRect()
   dd.style.left = `${Math.max(8, rect.left)}px`
   dd.style.top  = `${rect.bottom + 6}px`
@@ -14132,7 +14137,8 @@ async function openLyricsEditorFor(item) {
   // that is actually the track being edited, otherwise let the editor fetch its own.
   // Never from SpicyLyrics (lyricsCredit set): saving writes a permanent .slrc,
   // and its terms allow keeping that data 30 days at most and forbid building
-  // an archive of it. The editor then fetches its own, which never asks for it.
+  // an archive of it. Nor from Unison, whose lyrics come and go with their
+  // makers. The editor then fetches its own, which never asks for either.
   const seed = item.Id === queue[queueIndex]?.Id && !lyricsCredit ? (lyricsData || []) : []
   // Pass `volume`, not audio.volume: mid-crossfade the element is partway
   // through a fade and would hand the editor whatever that transient value is.
@@ -14154,7 +14160,7 @@ const SPICY_TTML_TOOL_URL = 'https://tool.community.spicylyrics.org/'
   if (!btn) return
   btn.addEventListener('click', e => {
     e.stopPropagation()
-    if (lyricsCredit) {
+    if (_spicyShown()) {
       window.cascade.shell.openExternal(SPICY_TTML_TOOL_URL)
       showToast("Opened Spicy Lyrics' TTML tool in your browser")
       return
@@ -14301,13 +14307,12 @@ document.getElementById('lyrics-close').addEventListener('click', hideLyrics)
 
 
 // Lyric parsing lives in src/core/lyrics.ts; parseLRC/parseKrc are bound at the
-// top of this file with the rest of the core imports. `lyricsTextMatch` is
-// exported from core too, but nothing here calls it - the old local copy was
-// dead code, so it is not re-aliased.
+// top of this file with the rest of the core imports. The sources' own formats
+// and rules are ttml-lyrics.ts, lyricsfile.ts, unison.ts and kugou.ts there.
 
 // Per-source status from the most recent waterfall run.
 // Values: 'ok' | 'fail' | 'skip' | null (never tried this session)
-let _lastFetchStatus = { Cascade: null, Kugou: null, LRCLIB: null, Jellyfin: null }
+let _lastFetchStatus = { Cascade: null, Unison: null, Kugou: null, LRCLIB: null, Jellyfin: null }
 
 // Cache: itemId → result object. Keeps the last 50 tracks so reopening
 // lyrics or the overlay is instant without re-fetching.
@@ -14356,8 +14361,8 @@ async function _lyricsWaterfall(item) {
   // files where Jellyfin's lyrics would be.
   if (jfClient.offline && !isLocalMode()) {
     const saved = _offlineCatalog ? CascadeCore.lyricsOf(_offlineCatalog, item.Id, new Date()) : null
-    _lastFetchStatus = { Cascade: null, Kugou: null, LRCLIB: null, Jellyfin: null }
-    return saved ? { lines: saved.lines, source: CascadeCore.lyricsSourceLabel(saved), credit: saved.credit, tried: {} } : null
+    _lastFetchStatus = { Cascade: null, Unison: null, Kugou: null, LRCLIB: null, Jellyfin: null }
+    return saved ? { lines: saved.lines, source: CascadeCore.lyricsSourceLabel(saved), credit: saved.credit, held: saved.held ?? saved.source === 'spicy', tried: {} } : null
   }
   const forced = lyricsForcedSource && lyricsForcedSource !== 'auto' ? lyricsForcedSource : null
 
@@ -14365,7 +14370,8 @@ async function _lyricsWaterfall(item) {
   if (!forced && _lyricsCache.has(item.Id)) return _lyricsCache.get(item.Id)
 
   const title    = encodeURIComponent(item.Name || '')
-  const artist   = encodeURIComponent(item.AlbumArtist || item.Artists?.[0] || '')
+  const rawArtist = CascadeCore.lookupArtist(item.AlbumArtist, item.Artists?.[0])
+  const artist   = encodeURIComponent(rawArtist)
   const album    = encodeURIComponent(item.Album || '')
   const duration = Math.round((item.RunTimeTicks || 0) / 10_000_000)
   const sig      = { signal: AbortSignal.timeout(8000) }
@@ -14407,7 +14413,7 @@ async function _lyricsWaterfall(item) {
         if (conv) {
           tried.Cascade = 'ok'
           _lastFetchStatus = tried
-          const out = { lines: conv.lines, source: conv.credit.provider, credit: conv.credit, tried }
+          const out = { lines: conv.lines, source: conv.credit.provider, credit: conv.credit, held: true, tried }
           _cachePut(item.Id, out)
           return out
         }
@@ -14438,10 +14444,18 @@ async function _lyricsWaterfall(item) {
   }
 
   const sources = [
+    ['Unison', async () => {
+      // Word-timed lyrics people made by hand, always shown with their credit
+      // (renderLyricsCredit).
+      const r = await webFetch(CascadeCore.unisonUrl(item.Name || '', rawArtist, item.Album || '', duration), sig)
+      if (r.status === 404) return null
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      const found = CascadeCore.parseUnison(await r.json(), duration)
+      return found && { ...found, source: 'Unison' }
+    }],
     ['Kugou', async () => {
-      // Kugou KRC - word-level, no auth required. Main process handles decrypt.
+      // Kugou KRC - word-level, no auth required. Main process searches and decrypts.
       const rawTitle  = item.Name || ''
-      const rawArtist = item.AlbumArtist || item.Artists?.[0] || ''
       const krcText   = await window.cascade.kugouGetLyrics({
         title:      rawTitle,
         artist:     rawArtist,
@@ -14459,10 +14473,10 @@ async function _lyricsWaterfall(item) {
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
       const d = await r.json()
       if (d.instrumental) return { instrumental: true }
-      if (d.syncedLyrics) {
-        const lines = parseLRC(d.syncedLyrics)
-        if (lines.length) return { lines, source: 'LRCLIB' }
-      }
+      const synced = d.syncedLyrics ? parseLRC(d.syncedLyrics) : []
+      const timed = d.lyricsfile ? CascadeCore.parseLyricsfile(d.lyricsfile, synced) : null
+      if (timed) return { lines: timed, source: 'LRCLIB', held: CascadeCore.hasRealWordEnds(timed) }
+      if (synced.length) return { lines: synced, source: 'LRCLIB' }
       if (d.plainLyrics) {
         const lines = d.plainLyrics.split('\n').map(t => t.trim()).filter(Boolean)
           .map(t => ({ Start: null, End: null, Text: t, Words: null }))
@@ -14491,7 +14505,7 @@ async function _lyricsWaterfall(item) {
     }]
   ]
 
-  const tried = { Kugou: null, LRCLIB: null, Jellyfin: null }
+  const tried = { Unison: null, Kugou: null, LRCLIB: null, Jellyfin: null }
 
   // Forced source: single fetch only, never cache result
   if (forced) {
@@ -14534,7 +14548,7 @@ async function _lyricsWaterfall(item) {
         durationSec: (item.RunTimeTicks || 0) / 10_000_000, spotifyId: _localSpotifyLinks[item.Id] || null,
       })
       const conv = found ? CascadeCore.convertSpicyLyrics(found.raw) : null
-      return conv ? { lines: conv.lines, source: conv.credit.provider, credit: conv.credit } : null
+      return conv ? { lines: conv.lines, source: conv.credit.provider, credit: conv.credit, held: true } : null
     }
     if (_cascadePluginAbsent || !_cascadePluginCaps.has('syllable')) return null
     const r = await jfFetch(`${cascadeLyricsUrl(item.Id)}?syllable=true&spicyOnly=true${_localSpotifyParam(item.Id)}`, { headers: CascadeCore.authHeaders(jf), ...sig })
@@ -14544,16 +14558,16 @@ async function _lyricsWaterfall(item) {
     // Another version's sync drifts against this file: let the others win.
     if (!CascadeCore.spicyFitsTrack(d.spicy, (item.RunTimeTicks || 0) / 10_000_000)) return null
     const conv = CascadeCore.convertSpicyLyrics(d.spicy)
-    return conv ? { lines: conv.lines, source: conv.credit.provider, credit: conv.credit } : null
+    return conv ? { lines: conv.lines, source: conv.credit.provider, credit: conv.credit, held: true } : null
   })().catch(err => { if (!_isAbort(err)) console.error('[Lyrics] SpicyLyrics error:', err); return null })
 
   // Fire all sources simultaneously
-  const [kugouProm, lrcProm, jfProm] = sources.map(([name, fn]) =>
+  const [unisonProm, kugouProm, lrcProm, jfProm] = sources.map(([name, fn]) =>
     fn().then(r => ({ name, result: r }))
       .catch(err => { if (!_isAbort(err)) console.error(`[Lyrics] ${name} error:`, err); return { name, result: null } })
   )
 
-  const [kugouRes, lrcRes, jfRes, spicyRes] = await Promise.all([kugouProm, lrcProm, jfProm, spicyProm])
+  const [unisonRes, kugouRes, lrcRes, jfRes, spicyRes] = await Promise.all([unisonProm, kugouProm, lrcProm, jfProm, spicyProm])
 
   // Instrumental check (any source can flag it)
   for (const { result } of [kugouRes, lrcRes, jfRes]) {
@@ -14564,11 +14578,18 @@ async function _lyricsWaterfall(item) {
     }
   }
 
+  // Kugou's search guesses where LRCLIB's lookup is exact: when the two hold
+  // different words, Kugou found another song.
+  if (!CascadeCore.lyricsTextMatch(kugouRes.result, lrcRes.result)) kugouRes.result = null
+
+  // A miss is not a failure for Unison, as for SpicyLyrics: most songs are not there yet.
+  tried['Unison']   = unisonRes.result ? 'ok' : null
   tried['Kugou']    = kugouRes.result ? 'ok' : 'fail'
   tried['LRCLIB']   = lrcRes.result   ? 'ok' : 'fail'
   tried['Jellyfin'] = jfRes.result    ? 'ok' : 'fail'
 
-  const winner = spicyRes || kugouRes.result || lrcRes.result || jfRes.result
+  // The first with word times made by a person, then Kugou's, then the rest.
+  const winner = spicyRes || unisonRes.result || kugouRes.result || lrcRes.result || jfRes.result
   if (winner) {
     _lastFetchStatus = tried
     const out = { ...winner, tried }
@@ -14629,6 +14650,7 @@ async function fetchLyrics() {
   lyricsData   = result.lines
   lyricsSource = result.source
   lyricsCredit = result.credit || null
+  lyricsHeld   = !!result.held
   updateSourcePills()
   renderLyrics()
   _sideRollIn()
@@ -14655,7 +14677,7 @@ function renderLyrics() {
     // nested under it. This used to replace the line's text with the translation
     // AND append the translation again as a sibling, so a translated sheet showed
     // every translation twice and the original not at all.
-    const content = line.Words ? lyricWordSpans(line, 'lyric-word', !!lyricsCredit) : esc(line.Text || '')
+    const content = line.Words ? lyricWordSpans(line, 'lyric-word', lyricsHeld) : esc(line.Text || '')
     const trans = lyricTranslationFor(i)
     return `<div class="lyrics-line${hasTimestamp ? ' seekable' : ''}${line.Opposite ? ' opposite' : ''}" data-idx="${i}"${hasTimestamp ? ` data-start="${line.Start}"` : ''}>${content}${trans ? `<div class="lyric-trans">${esc(trans)}</div>` : ''}</div>`
   }).join('')

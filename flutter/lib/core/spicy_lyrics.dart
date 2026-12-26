@@ -13,8 +13,10 @@ const _ticksPerSec = 10000000;
 /// A person credited on a community sync.
 typedef SpicyContributor = ({String name, String? url});
 
-/// What the lyrics UI must show next to SpicyLyrics lyrics. [provider] always; uploader and maker only for a community sync.
-typedef SpicyCredit = ({String provider, SpicyContributor? uploader, SpicyContributor? maker});
+/// What the lyrics UI must show next to SpicyLyrics lyrics, and Unison's
+/// (lyric_sources.dart). [provider] always; uploader and maker only for a
+/// community sync. [url] links the provider, which only Unison asks for.
+typedef SpicyCredit = ({String provider, String? url, SpicyContributor? uploader, SpicyContributor? maker});
 
 /// Converted lines plus their credit.
 typedef SpicyConversion = ({List<LyricLine> lines, SpicyCredit credit});
@@ -51,6 +53,7 @@ SpicyCredit spicyCredit(Object? body) {
   final attr = source == 'spicy_lyrics' && b['UploadAttribution'] is Map ? b['UploadAttribution'] as Map : null;
   return (
     provider: _providerLabel[source]!,
+    url: null,
     uploader: attr == null ? null : _contributor(attr['Uploader']),
     maker: attr == null ? null : _contributor(attr['Maker']),
   );

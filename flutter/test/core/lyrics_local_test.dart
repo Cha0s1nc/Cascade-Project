@@ -31,7 +31,7 @@ void main() {
   test('plain lyrics from the tags still let the web answer first', () async {
     final t = fetcher((text: 'Line one\n\nLine two', synced: false));
     expect((await t.f.fetch(_song))?.source, 'Your file (plain)', reason: 'the web had nothing');
-    expect(t.asked.map((u) => u.host).toSet(), {'lyrics.kugou.com', 'lrclib.net'}, reason: 'never the server: there is none');
+    expect(t.asked.map((u) => u.host).toSet(), {'unison.betterlyrics.org', 'lyrics.kugou.com', 'lrclib.net'}, reason: 'never the server: there is none');
   });
 
   test('plain lyrics from the tags, and the slot forced', () async {

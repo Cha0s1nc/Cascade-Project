@@ -366,7 +366,7 @@ Video downloads (phase 3) ask, per movie or episode, `POST /Items/{id}/PlaybackI
 Server-only mode (on by default on Apple, a setting on the desktop) asks only the plugin; otherwise the waterfall runs:
 
 1. Plugin: `GET /CascadeServer/Lyrics/{id}` (or `/Audio/{id}/CascadeLyrics` on the legacy plugin), with `syllable=true`, `spicyOnly`, `spotifyId` for SpicyLyrics.
-2. Kugou (`lyrics.kugou.com`, desktop through main.js IPC), LRCLIB (`lrclib.net`).
+2. Unison (`unison.betterlyrics.org`; not in the Apple app), Kugou (`lyrics.kugou.com`, desktop through main.js IPC), LRCLIB (`lrclib.net`).
 3. Jellyfin: `GET /Audio/{id}/Lyrics`.
 
 Offline, the catalog answers with the lyrics stored at download time (plan section 1) and none of these run. The SpicyLyrics 25-day rule applies to what was stored.
@@ -425,7 +425,7 @@ Phase 2's "nothing is sent to the network" in Offline Mode reaches these too:
 |---|---|---|
 | iTunes Search (`itunes.apple.com`, art and Discord) | renderer 344 to 395, `ITunesArt.swift` | Not asked. |
 | MusicBrainz (Spotify link search) | renderer 11771 | Not asked (the dialog is a write anyway). |
-| LRCLIB, Kugou | lyrics waterfall | Not asked; lyrics come from the catalog. |
+| Unison, LRCLIB, Kugou | lyrics waterfall | Not asked; lyrics come from the catalog. |
 | Waterfall relay | `waterfall.js`, `WaterfallSession.swift` | Hidden. |
 | Translation model downloads | main.js `downloadTranslationModel()` | Not offered; installed models still work. |
 | Updater (GitHub releases, versions.json, CHANGELOG) | main.js, Mac `UpdateWindow.swift` | Skipped while Offline Mode is on, and checked as soon as it turns off (decided; plan section 4). |

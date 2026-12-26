@@ -430,7 +430,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
           'Lyrics source',
           subtitle: s.serverOnlyLyrics
               ? 'Best available takes SpicyLyrics through Cascade Server, then the plugin\'s karaoke or synced file'
-              : 'Best available tries SpicyLyrics first, then Kugou, LRCLIB and your server',
+              : 'Best available tries SpicyLyrics first, then Unison, Kugou, LRCLIB and your server',
           value: s.lyricsSource,
           items: {'auto': 'Best available', for (final x in s.serverOnlyLyrics ? serverLyricSources : lyricSources) x: x},
           onChanged: s.setLyricsSource,

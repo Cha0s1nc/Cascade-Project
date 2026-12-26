@@ -48,13 +48,14 @@ export interface MiniplayerState {
   live: boolean
   /** 0-1, the user's volume (not a mid-crossfade deck level). */
   volume: number
-  /** SpicyLyrics credit for the lyrics shown, or null for any other source.
+  /** SpicyLyrics' or Unison's credit for the lyrics shown, or null for any other source.
    *  Names only: the links stay in the main window, which opens them when
    *  the miniplayer sends a `credit` command. */
   credit: MiniplayerCredit | null
 }
 
-export interface MiniplayerCredit { provider: string, uploader: string | null, maker: string | null }
+/** `link`: the provider itself opens a page (Unison's). */
+export interface MiniplayerCredit { provider: string, link?: true, uploader: string | null, maker: string | null }
 
 export interface MiniplayerQueueItem { title: string, subtitle: string, artUrl: string | null }
 
@@ -128,7 +129,7 @@ export type MiniplayerCommand =
   | { type: 'seek', fraction: number }
   | { type: 'volume', delta: number }
   | { type: 'volumeto', fraction: number }
-  | { type: 'credit', who: 'uploader' | 'maker' }
+  | { type: 'credit', who: 'uploader' | 'maker' | 'provider' }
   | { type: 'jump', index: number }
   | { type: 'sheet' }
 
@@ -154,7 +155,7 @@ export function parseMiniplayerCommand(raw: unknown): MiniplayerCommand | null {
   }
   // The volume slider: an absolute level, 0-1.
   if (type === 'volumeto') return { type: 'volumeto', fraction: Math.max(0, Math.min(1, value)) }
-  if (type === 'credit' && (value === 0 || value === 1)) return { type: 'credit', who: value === 0 ? 'uploader' : 'maker' }
+  if (type === 'credit' && (value === 0 || value === 1 || value === 2)) return { type: 'credit', who: (['uploader', 'maker', 'provider'] as const)[value] }
   // A queue position; whether it exists is the receiver's call, it owns the queue.
   if (type === 'jump' && Number.isInteger(value) && value >= 0) return { type: 'jump', index: value }
   // "Send the lyric sheet again": the miniplayer holds a sheetId it has no sheet for.
@@ -187,7 +188,7 @@ export function buildMiniplayerState(
   sheetId = 0,
   extra: {
     isFavorite?: boolean, volume?: number,
-    credit?: { provider?: unknown, uploader?: { name?: unknown } | null, maker?: { name?: unknown } | null } | null,
+    credit?: { provider?: unknown, url?: unknown, uploader?: { name?: unknown } | null, maker?: { name?: unknown } | null } | null,
     sheet?: MiniplayerSheet | null, queue?: MiniplayerQueueItem[], queueStart?: number, now?: number,
     shuffle?: boolean, autoMix?: boolean, repeat?: unknown, live?: boolean,
   } = {},
@@ -224,10 +225,10 @@ function creditName(v: unknown): string | null {
 
 /** The credit trimmed to what the miniplayer draws. Null unless there is a
  *  provider name, since the provider is the one part always required. */
-export function miniplayerCredit(c: { provider?: unknown, uploader?: { name?: unknown } | null, maker?: { name?: unknown } | null } | null | undefined): MiniplayerCredit | null {
+export function miniplayerCredit(c: { provider?: unknown, url?: unknown, uploader?: { name?: unknown } | null, maker?: { name?: unknown } | null } | null | undefined): MiniplayerCredit | null {
   const provider = creditName(c?.provider)
   if (!provider) return null
-  return { provider, uploader: creditName(c?.uploader?.name), maker: creditName(c?.maker?.name) }
+  return { provider, ...(c?.url ? { link: true as const } : {}), uploader: creditName(c?.uploader?.name), maker: creditName(c?.maker?.name) }
 }
 
 /** The three layouts miniplayer.html draws, chosen by the window's height. */

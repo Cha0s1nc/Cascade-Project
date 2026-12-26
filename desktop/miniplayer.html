@@ -319,7 +319,7 @@ html[data-platform="darwin"] .size-btn { display: flex; right: 6px; }
   .queue-title { font-size: 13px; font-weight: 600; color: #fff; }
   .queue-sub { font-size: 12px; color: rgba(255,255,255,0.55); margin-top: 1px; }
   .lyric-empty { font-size: 13px; color: rgba(255,255,255,0.35); }
-  /* SpicyLyrics' terms want the credit on screen wherever its lyrics are.
+  /* SpicyLyrics and Unison want the credit on screen wherever their lyrics are.
      At the top, not the foot: the bottom of this area fades out. */
   .lyric-credit {
     font-size: 11px; line-height: 1.4; color: rgba(255,255,255,0.45); margin-bottom: 12px;
@@ -552,7 +552,7 @@ function renderCredit(c) {
   _lastCreditKey = key
   const el = $('lyric-credit')
   if (!c) { el.hidden = true; el.innerHTML = ''; return }
-  const parts = [esc(c.provider)]
+  const parts = [c.link ? `<button data-who="2">${esc(c.provider)}</button>` : esc(c.provider)]
   if (c.uploader) parts.push(`Uploaded by <button data-who="0">${esc(c.uploader)}</button>`)
   if (c.maker) parts.push(`Synced by <button data-who="1">${esc(c.maker)}</button>`)
   el.innerHTML = parts.join(' · ')

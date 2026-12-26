@@ -23,10 +23,12 @@ export type SpicySource = 'spicy_lyrics' | 'apple_music' | 'spotify' | 'unknown'
 
 export interface SpicyContributor { name: string, url: string | null }
 
-/** What the lyrics UI must show next to SpicyLyrics lyrics. `provider` is
- *  always shown; uploader and maker only exist for a community sync. */
+/** What the lyrics UI must show next to SpicyLyrics lyrics, and Unison's
+ *  (unison.ts). `provider` is always shown; uploader and maker only exist for
+ *  a community sync. `url` links the provider, which only Unison asks for. */
 export interface SpicyCredit {
   provider: string
+  url?: string | null
   uploader: SpicyContributor | null
   maker: SpicyContributor | null
 }

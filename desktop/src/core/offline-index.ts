@@ -24,22 +24,28 @@ export const INDEX_VERSION = 2
 /** Lyrics saved with a track, already parsed: the waterfall's answer at
  *  download time. */
 export interface OfflineLyrics {
-  /** Where they came from: 'cascade', 'spicy', 'kugou', 'lrclib', 'jellyfin'. */
+  /** Where they came from: 'cascade', 'spicy', 'unison', 'kugou', 'lrclib', 'jellyfin'. */
   source: string
   synced: boolean
   lines: LyricLine[]
   /** ISO 8601. */
   savedAt: string
   /** SpicyLyrics are kept no longer than the plugin's own cache may keep them
-   *  (SPICY_LYRICS_DAYS); every other source never expires. ISO 8601 or null. */
+   *  (SPICY_LYRICS_DAYS), and Unison's as long, so a sync its maker removes
+   *  goes here too; every other source never expires. ISO 8601 or null. */
   expiresAt: string | null
-  /** What the lyrics UI must show beside SpicyLyrics lyrics, offline too. */
+  /** What the lyrics UI must show beside SpicyLyrics and Unison lyrics, offline too. */
   credit?: SpicyCredit
+  /** Word ends are where the singing stops, so long notes may swell. Left out
+   *  by catalogs from before it was saved: then only SpicyLyrics' are. */
+  held?: boolean
 }
 
 /** The source a lyrics result is stored under, from the label the waterfall
- *  gives it. A result carrying a credit is SpicyLyrics, whatever its label. */
+ *  gives it. Any other result carrying a credit is SpicyLyrics, whatever its
+ *  label. */
 export function lyricsSourceKey(label: string, hasCredit: boolean): string {
+  if (label === 'Unison') return 'unison'
   if (hasCredit) return 'spicy'
   const l = label.toLowerCase()
   if (l.startsWith('kugou')) return 'kugou'
@@ -50,6 +56,7 @@ export function lyricsSourceKey(label: string, hasCredit: boolean): string {
 
 /** How a stored source is named in the lyrics UI. */
 export function lyricsSourceLabel(lyrics: OfflineLyrics): string {
+  if (lyrics.source === 'unison') return 'Unison'
   if (lyrics.credit) return lyrics.credit.provider
   return ({ cascade: 'Cascade', kugou: 'Kugou', lrclib: 'LRCLIB', jellyfin: 'Jellyfin' } as Record<string, string>)[lyrics.source] ?? lyrics.source
 }
@@ -675,17 +682,21 @@ export function reconcile(index: OfflineIndex, filesOnDisk: Iterable<string>): s
   return [...onDisk].filter(f => !known.has(f)).sort()
 }
 
-/** Saves a track's lyrics. SpicyLyrics get an expiry SPICY_LYRICS_DAYS out. */
+/** Sources whose lyrics may only be kept SPICY_LYRICS_DAYS. */
+const expires = (source: string) => source === 'spicy' || source === 'unison'
+
+/** Saves a track's lyrics. SpicyLyrics and Unison's get an expiry SPICY_LYRICS_DAYS out. */
 export function setLyrics(index: OfflineIndex, trackId: string,
-  lyrics: { source: string; synced: boolean; lines: LyricLine[]; credit?: SpicyCredit | null }, now: Date): void {
+  lyrics: { source: string; synced: boolean; lines: LyricLine[]; credit?: SpicyCredit | null; held?: boolean }, now: Date): void {
   const t = index.tracks[trackId]
   if (!t) return
   const lines = parseLyricLines(lyrics.lines)
   if (!lines.length || typeof lyrics.source !== 'string' || !lyrics.source) return
-  const expires = lyrics.source === 'spicy' ? new Date(now.getTime() + SPICY_LYRICS_DAYS * 86_400_000).toISOString() : null
-  t.lyrics = { source: lyrics.source, synced: !!lyrics.synced, lines, savedAt: now.toISOString(), expiresAt: expires }
+  const expiresAt = expires(lyrics.source) ? new Date(now.getTime() + SPICY_LYRICS_DAYS * 86_400_000).toISOString() : null
+  t.lyrics = { source: lyrics.source, synced: !!lyrics.synced, lines, savedAt: now.toISOString(), expiresAt }
   const credit = parseCredit(lyrics.credit)
   if (credit) t.lyrics.credit = credit
+  if (typeof lyrics.held === 'boolean') t.lyrics.held = lyrics.held
 }
 
 export function dropLyrics(index: OfflineIndex, trackId: string): void {
@@ -889,7 +900,8 @@ function parseContributor(v: unknown): SpicyContributor | null {
 
 function parseCredit(v: unknown): SpicyCredit | undefined {
   if (!isPlainObject(v) || typeof v.provider !== 'string' || !v.provider) return undefined
-  return { provider: v.provider, uploader: parseContributor(v.uploader), maker: parseContributor(v.maker) }
+  const url = typeof v.url === 'string' ? { url: v.url } : {}
+  return { provider: v.provider, ...url, uploader: parseContributor(v.uploader), maker: parseContributor(v.maker) }
 }
 
 function parseLyrics(v: unknown): OfflineLyrics | undefined {
@@ -897,12 +909,13 @@ function parseLyrics(v: unknown): OfflineLyrics | undefined {
   const lines = parseLyricLines(v.lines)
   const savedAt = isoDate(v.savedAt)
   if (!lines.length || !savedAt) return undefined
-  // SpicyLyrics with no readable expiry are treated as already expired rather
-  // than kept for good.
-  const expiresAt = isoDate(v.expiresAt) ?? (v.source === 'spicy' ? savedAt : null)
+  // Ones that must expire with no readable expiry are treated as already
+  // expired rather than kept for good.
+  const expiresAt = isoDate(v.expiresAt) ?? (expires(v.source) ? savedAt : null)
   const out: OfflineLyrics = { source: v.source, synced: v.synced === true, lines, savedAt, expiresAt }
   const credit = parseCredit(v.credit)
   if (credit) out.credit = credit
+  if (typeof v.held === 'boolean') out.held = v.held
   return out
 }
 

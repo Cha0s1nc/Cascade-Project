@@ -1,5 +1,5 @@
 // Lyrics for downloaded songs: found the way playback finds them and kept in
-// the downloads catalog, so they show in Offline Mode. SpicyLyrics' may only
+// the downloads catalog, so they show in Offline Mode. SpicyLyrics' and Unison's may only
 // be kept so long (offline_index.dart spicyLyricsDays); past that they stop
 // showing, and are asked for again or dropped.
 import 'dart:async';
@@ -20,7 +20,7 @@ Lyrics? savedLyrics(OfflineIndex index, String id, DateTime now) {
   // The catalog has no untimed lines (the desktop app writes 0), so they are
   // marked for the whole sheet instead.
   final lines = l.synced ? l.lines : [for (final x in l.lines) LyricLine(null, null, x.text, null)];
-  return Lyrics(lines, lyricsSourceLabel(l), credit: l.credit);
+  return Lyrics(lines, lyricsSourceLabel(l), credit: l.credit, held: l.held ?? l.source == 'spicy');
 }
 
 /// Put [found] in the catalog, without writing it to disk. False when [id]
@@ -35,6 +35,7 @@ bool storeLyrics(OfflineIndex index, String id, Lyrics found, DateTime now) {
     synced: found.synced,
     lines: found.synced ? found.lines : [for (final l in found.lines) LyricLine(0, null, l.text, null)],
     credit: found.credit,
+    held: found.held,
   );
   return true;
 }

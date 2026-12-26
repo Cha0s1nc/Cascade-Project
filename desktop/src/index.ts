@@ -7,6 +7,10 @@
 
 export * from './core/types.ts'
 export * from './core/lyrics.ts'
+export * from './core/ttml-lyrics.ts'
+export * from './core/lyricsfile.ts'
+export * from './core/kugou.ts'
+export * from './core/unison.ts'
 export * from './core/language.ts'
 export * from './core/jellyfin.ts'
 export * from './core/queue.ts'

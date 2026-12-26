@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:http/http.dart' as http;
 
 import 'package:cascade/core/jellyfin.dart' show appVersion;
@@ -210,7 +211,10 @@ void cleanUpAfterUpdate() {
 
 /// Opens [url] in the browser.
 Future<void> openLink(String url) async {
-  if (Platform.isWindows) {
+  if (Platform.isAndroid) {
+    // No program to start there: the activity asks the system (MainActivity.kt).
+    await const MethodChannel('cascade/links').invokeMethod<void>('open', url);
+  } else if (Platform.isWindows) {
     await Process.start('rundll32', ['url.dll,FileProtocolHandler', url], mode: ProcessStartMode.detached);
   } else {
     await Process.start(Platform.isMacOS ? 'open' : 'xdg-open', [url], mode: ProcessStartMode.detached);

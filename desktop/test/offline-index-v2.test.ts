@@ -147,6 +147,18 @@ test('SpicyLyrics expire after the plugin\'s 25 days; other sources never do', (
   assert.ok(index.tracks.t2.lyrics, 'a source that never expires is kept')
 })
 
+test('Unison lyrics expire too, and keep their linked credit and held notes', () => {
+  const index = emptyIndex()
+  addCollection(index, { Id: 'a', Type: 'MusicAlbum' }, [track('t1')])
+  const saved = new Date('2026-12-01T00:00:00Z')
+  const credit = { provider: 'Lyrics from Unison', url: 'https://unison.betterlyrics.org/song/x', uploader: { name: 'a', url: null }, maker: null }
+  setLyrics(index, 't1', { source: lyricsSourceKey('Unison', true), synced: true, lines: [{ Start: 0, End: 1, Text: 'x', Words: null }], credit, held: true }, saved)
+  const l = lyricsOf(parseIndex(JSON.parse(JSON.stringify(index))), 't1', new Date('2026-12-20T00:00:00Z'))
+  assert.deepEqual([l?.source, l?.held, l?.credit], ['unison', true, credit])
+  assert.equal(lyricsSourceLabel(l!), 'Unison')
+  assert.equal(lyricsOf(index, 't1', new Date('2026-12-27T00:00:00Z')), null)
+})
+
 test('SpicyLyrics with an unreadable expiry are treated as expired, not kept', () => {
   const index = emptyIndex()
   addCollection(index, { Id: 'a', Type: 'MusicAlbum' }, [track('t1')])

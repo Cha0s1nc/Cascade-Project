@@ -34,9 +34,26 @@ void main() {
     expect(lyricsCredit(Lyrics(lines, 'Jellyfin')), isNull);
     expect(lyricsCredit(const Lyrics([], 'LRCLIB', instrumental: true)), isNull);
     expect(
-      lyricsCredit(Lyrics(lines, 'SpicyLyrics', credit: (provider: 'SpicyLyrics', uploader: (name: 'A', url: null), maker: (name: 'B', url: null)))),
+      lyricsCredit(Lyrics(lines, 'SpicyLyrics', credit: (provider: 'SpicyLyrics', url: null, uploader: (name: 'A', url: null), maker: (name: 'B', url: null)))),
       'SpicyLyrics · Uploaded by A · Synced by B',
     );
+  });
+
+  testWidgets("Unison's credit opens its page and the submitter's", (tester) async {
+    final opened = <String>[];
+    final lyrics = Lyrics(
+      [LyricLine(0, null, 'Line', null)],
+      'Unison',
+      credit: (provider: 'Lyrics from Unison', url: 'https://u.test/song/1', uploader: (name: 'lanternfan', url: 'https://u.test/curator/2'), maker: null),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(child: LyricsCredit(lyrics, open: opened.add)),
+      ),
+    );
+    await tester.tap(find.text('Lyrics from Unison'));
+    await tester.tap(find.text('lanternfan'));
+    expect(opened, ['https://u.test/song/1', 'https://u.test/curator/2']);
   });
 
   testWidgets('follows, fills, swells and browses', (tester) async {
@@ -48,7 +65,7 @@ void main() {
     final lines = [
       for (var i = 0; i < 12; i++) karaoke(i * 3.0, ['Line ', '$i ', 'goes ', if (i == 4) 'hoooold~ ' else 'by '], bg: i == 4 ? ['(ooh)'] : null),
     ];
-    final lyrics = Lyrics(lines, 'SpicyLyrics', credit: (provider: 'SpicyLyrics', uploader: null, maker: null));
+    final lyrics = Lyrics(lines, 'SpicyLyrics', credit: (provider: 'SpicyLyrics', url: null, uploader: null, maker: null), held: true);
     await tester.pumpWidget(
       MaterialApp(
         home: Center(
