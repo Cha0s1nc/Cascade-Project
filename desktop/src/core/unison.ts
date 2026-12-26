@@ -28,7 +28,8 @@ const END_TOLERANCE_SEC = 1.5
 /**
  * An answer's word-timed lines and credit. Null for anything only line-timed
  * or plain (LRCLIB's and the server's to give), for a sync that runs past the
- * song, and for an answer with no one to credit.
+ * song, for one timed to a linked video (it can be another release), and for
+ * an answer with no one to credit.
  *
  * `held`: whether this sheet's word ends can be trusted for held notes. Most
  * submitters stop a word where the singing stops, some run every word up to
@@ -36,7 +37,7 @@ const END_TOLERANCE_SEC = 1.5
  */
 export function parseUnison(json: unknown, seconds: number): { lines: LyricLine[], credit: SpicyCredit, held: boolean } | null {
   const d = (json as { data?: Record<string, unknown> } | null)?.data
-  if (!d || d.format !== 'ttml' || d.syncType !== 'richsync' || typeof d.lyrics !== 'string') return null
+  if (!d || d.matchedBy === 'linked_video' || d.format !== 'ttml' || d.syncType !== 'richsync' || typeof d.lyrics !== 'string') return null
   const by = d.submitter as { keyId?: unknown, displayName?: unknown } | null | undefined
   const name = typeof by?.displayName === 'string' ? by.displayName.trim() : ''
   if (!name || typeof d.videoId !== 'string' || !/^[\w-]{11}$/.test(d.videoId)) return null

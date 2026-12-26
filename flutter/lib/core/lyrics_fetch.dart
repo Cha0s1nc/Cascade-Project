@@ -282,17 +282,24 @@ class LyricsFetcher {
         'Synced' => 'synced',
         _ => null,
       };
-      Future<Map> ask(bool syllable, [String? pin]) async {
-        final q = [if (syllable) 'syllable=true', if (p.caps.contains('ttml-lyrics')) 'ttml=true', if (syllable && pin != null) 'spotifyId=$pin'];
+      Future<Map> ask(bool syllable, {String? pin, bool unison = false}) async {
+        final q = [
+          if (syllable) 'syllable=true',
+          if (p.caps.contains('ttml-lyrics')) 'ttml=true',
+          if (syllable && pin != null) 'spotifyId=$pin',
+          if (unison) 'unison=true',
+        ];
         final res = await _http.get(Uri.parse('${_pluginUrl(p.legacy, s.id)}${q.isEmpty ? '' : '?${q.join('&')}'}'), headers: jf.headers).timeout(_timeout);
         if (res.statusCode != 200) throw JellyfinError('HTTP ${res.statusCode}', res.statusCode);
         return jsonDecode(res.body) as Map;
       }
 
       final syllable = want == null && p.caps.contains('syllable');
+      // It passes on Unison's answers to an app that shows their credit.
+      final unison = want == null && p.caps.contains('unison');
       Map d;
       try {
-        d = await ask(syllable, pin);
+        d = await ask(syllable, pin: pin, unison: unison);
       } on JellyfinError {
         if (pin == null) rethrow;
         d = const {};
@@ -302,10 +309,15 @@ class LyricsFetcher {
         if (e != null) return e;
       }
       // A picked match SpicyLyrics no longer has: the plugin's own choice instead.
-      if (syllable && pin != null && d['type'] != 'syllable') d = await ask(true);
+      if (syllable && pin != null && d['type'] != 'syllable') d = await ask(true, unison: unison);
       if (d['type'] == 'syllable') {
         final conv = pin != null || spicyFitsTrack(d['spicy'], s.seconds.toDouble()) ? convertSpicyLyrics(d['spicy']) : null;
         if (conv != null) return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit, held: true);
+        d = await ask(false, unison: unison);
+      }
+      if (d['type'] == 'unison') {
+        final found = parseUnison(d['unison'], s.seconds);
+        if (found != null) return Lyrics(found.lines, 'Unison', credit: found.credit, held: found.held);
         d = await ask(false);
       }
       final lrc = d['lrc'] as String?;

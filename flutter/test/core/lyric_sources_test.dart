@@ -96,6 +96,7 @@ void main() {
     expect(but({'syncType': 'linesync'}), isNull);
     expect(but({'submitter': null}), isNull, reason: 'no one to credit');
     expect(but({'videoId': '../evil'}), isNull);
+    expect(but({'matchedBy': 'linked_video'}), isNull, reason: 'timed to a video, maybe of another release');
     expect(parseUnison({'success': false}, seconds), isNull);
     expect(unisonUrl('Paper Moon - 2011 Remaster', 'Salt & Smoke', 'Glow', 200).queryParameters, {
       'song': 'Paper Moon',

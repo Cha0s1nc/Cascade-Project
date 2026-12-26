@@ -3,11 +3,12 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.CascadeServer.LyricFormat;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.CascadeServer.LyricFetch;
 
-/// <summary>Fetches line-synced and plain lyrics from LRCLIB.</summary>
+/// <summary>Fetches line-synced and plain lyrics from LRCLIB, and word times where it has them.</summary>
 public class LrclibClient
 {
     // LRCLIB asks callers to identify themselves rather than spoof a browser. Kugou keeps
@@ -22,8 +23,8 @@ public class LrclibClient
         _logger = logger;
     }
 
-    /// <summary>Queries LRCLIB and returns its synced and plain lyrics, either of which may be <c>null</c>.</summary>
-    public async Task<(string? Synced, string? Plain)> FetchAsync(
+    /// <summary>Queries LRCLIB and returns its synced and plain lyrics and its word-timed ones as Enhanced LRC, any of which may be <c>null</c>.</summary>
+    public async Task<(string? Synced, string? Plain, string? Karaoke)> FetchAsync(
         HttpClient client, string title, string artist, string album, int duration, CancellationToken ct)
     {
         try
@@ -38,19 +39,21 @@ public class LrclibClient
             request.Headers.UserAgent.ParseAdd(UserAgent);
 
             using var response = await client.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode) return (null, null);
+            if (!response.IsSuccessStatusCode) return (null, null, null);
 
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
 
-            return (ReadString(doc, "syncedLyrics"), ReadString(doc, "plainLyrics"));
+            var synced = ReadString(doc, "syncedLyrics");
+            var timed = ReadString(doc, "lyricsfile") is { } file ? Lyricsfile.Parse(file, synced) : null;
+            return (synced, ReadString(doc, "plainLyrics"), timed is null ? null : TtmlLyrics.ToEnhancedLrc(timed));
         }
         // An HttpClient timeout is also an OperationCanceledException; only a cancelled ct
         // should escape, or one slow request aborts the whole scheduled task.
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             _logger.LogDebug(ex, "LRCLIB fetch failed for \"{Title}\"", title);
-            return (null, null);
+            return (null, null, null);
         }
     }
 

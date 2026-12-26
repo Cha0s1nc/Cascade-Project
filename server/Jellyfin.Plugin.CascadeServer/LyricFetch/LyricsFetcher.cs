@@ -20,9 +20,12 @@ namespace Jellyfin.Plugin.CascadeServer.LyricFetch;
 /// Fetches lyrics for a single track and stores them. Two separate steps:
 ///
 /// Fetch (<see cref="FetchAsync"/>): Kugou for word-level karaoke, LRCLIB for line-synced
-/// and plain. Sources are queried independently, and in parallel: finding karaoke on Kugou
-/// does not stop the LRCLIB lookup. The goal is preservation, so we keep everything each
-/// source will give us.
+/// and plain, and for karaoke when Kugou has none. Sources are queried independently, and in
+/// parallel: finding karaoke on Kugou does not stop the LRCLIB lookup. The goal is
+/// preservation, so we keep everything each source will give us.
+///
+/// SpicyLyrics and Unison are only ever cached for a while, never stored
+/// (<see cref="TrySpicyAsync"/>, <see cref="TryUnisonAsync"/>).
 ///
 /// Store (<see cref="EnsureAsync"/>): by default, sidecars next to the audio file
 /// (see <see cref="Sidecars"/>). With DisableSidecarWrites on, the
@@ -43,6 +46,8 @@ public class LyricsFetcher
     private readonly SpicyLyricsClient _spicy;
     private readonly LiveLyricsCache _cache;
     private readonly SpicyLyricsCache _spicyCache;
+    private readonly UnisonClient _unison;
+    private readonly SpicyLyricsCache _unisonCache;
     private readonly IApplicationPaths _appPaths;
 
     /// <summary>Initialises a new instance of <see cref="LyricsFetcher"/>.</summary>
@@ -54,6 +59,8 @@ public class LyricsFetcher
         _spicy = new SpicyLyricsClient(logger);
         _cache = new LiveLyricsCache(appPaths);
         _spicyCache = new SpicyLyricsCache(appPaths);
+        _unison = new UnisonClient(logger);
+        _unisonCache = new SpicyLyricsCache(appPaths, "unison-cache");
         _appPaths = appPaths;
     }
 
@@ -98,13 +105,18 @@ public class LyricsFetcher
             : Task.FromResult<string?>(null);
         var lrclibTask = wantLrclib
             ? _lrclib.FetchAsync(client, title, artist, album, duration, ct)
-            : Task.FromResult<(string?, string?)>((null, null));
+            : Task.FromResult<(string?, string?, string?)>((null, null, null));
 
         await Task.WhenAll(karaokeTask, lrclibTask);
-        var (synced, plain) = lrclibTask.Result;
+        var (synced, plain, timed) = lrclibTask.Result;
+        // LRCLIB's word times when Kugou has none, asked for them alone when the song already
+        // has its synced file.
+        var karaoke = karaokeTask.Result;
+        if (wantKaraoke && karaoke is null)
+            karaoke = wantLrclib ? timed : (await _lrclib.FetchAsync(client, title, artist, album, duration, ct)).Karaoke;
 
         return new FetchedLyrics(
-            karaokeTask.Result,
+            karaoke,
             string.IsNullOrWhiteSpace(synced) ? null : synced,
             string.IsNullOrWhiteSpace(plain) ? null : plain,
             true);
@@ -275,6 +287,26 @@ public class LyricsFetcher
         return result.RawJson;
     }
 
+    /// <summary>
+    /// Unison's raw answer for a song someone plays, when it holds word-timed lyrics: cached,
+    /// or fresh and then kept 25 days, so a sync its maker removes goes here too. Never a
+    /// sidecar, for the same reason and because its credit has to travel with it.
+    /// </summary>
+    public async Task<string?> TryUnisonAsync(BaseItem item, HttpClient client, CancellationToken ct)
+    {
+        if (item is not Audio audio) return null;
+        var key = $"{audio.Id:N}";
+        if (_unisonCache.Get(key) is { } cached) return cached;
+        var (title, artist) = TitleArtist(audio);
+        if (SpicyLyricsCache.IsRecentMiss(key) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(artist)) return null;
+
+        var isrc = audio.Path is null ? null : SpicyIds.NormalizeIsrc(TagReader.Read(audio.Path).Isrc);
+        var (raw, asked) = await _unison.FetchAsync(client, title, artist, audio.Album ?? string.Empty, (int)(DurationSec(audio) ?? 0), isrc, ct);
+        if (raw is not null) _unisonCache.Put(key, raw);
+        else if (asked) SpicyLyricsCache.MarkMiss(key);
+        return raw;
+    }
+
     /// <summary>The file's length in seconds, or <c>null</c> when Jellyfin does not know it.</summary>
     internal static double? DurationSec(Audio item)
         => item.RunTimeTicks is > 0 ? TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds : null;
@@ -368,7 +400,7 @@ public class LyricsFetcher
 
     private static (string Title, string Artist) TitleArtist(Audio item)
         => (item.Name ?? string.Empty,
-            item.AlbumArtists?.FirstOrDefault() ?? item.Artists?.FirstOrDefault() ?? string.Empty);
+            KugouMatch.LookupArtist(item.AlbumArtists?.FirstOrDefault(), item.Artists?.FirstOrDefault()));
 
     private static LyricsStatusEntry BuildEntry(
         string title, string artist, bool kugouAvailable, Sidecars files, CachedLyrics? cached)

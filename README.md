@@ -95,7 +95,7 @@ With Cascade Server on the server, lyrics lookups and Spicy Lyrics go through th
 
 ### Cascade Server plugin
 
-An optional Jellyfin plugin, in [`server/`](server/), that adds what a server can do once for everyone on it: lyrics fetched and kept on the server (Kugou karaoke, LRCLIB, and Spicy Lyrics with the server owner's key), a theme and lyrics look an admin sets for everyone, explicit marks, playlist pictures and descriptions, and animated album covers. Cascade works without it and grays out what needs it. For Jellyfin 12. **How to install it:** see [the plugin's README](server/README.md#install).
+An optional Jellyfin plugin, in [`server/`](server/), that adds what a server can do once for everyone on it: lyrics fetched and kept on the server (Unison and Kugou karaoke, LRCLIB, and Spicy Lyrics with the server owner's key), a theme and lyrics look an admin sets for everyone, explicit marks, playlist pictures and descriptions, and animated album covers. Cascade works without it and grays out what needs it. For Jellyfin 12. **How to install it:** see [the plugin's README](server/README.md#install).
 
 ### Music libraries
 

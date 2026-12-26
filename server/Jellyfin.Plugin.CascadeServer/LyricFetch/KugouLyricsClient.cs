@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
@@ -28,108 +29,55 @@ public partial class KugouLyricsClient
         _logger = logger;
     }
 
-    /// <summary>Maximum number of search candidates to try before giving up. Kugou often lists
-    /// a mix of karaoke (KRC) and plain-LRC-only entries under the same search hit - the top
-    /// result isn't guaranteed to have word-level content, so we fall through the list.</summary>
+    /// <summary>
+    /// Maximum number of candidates downloaded per song. Kugou often lists a mix of karaoke
+    /// (KRC) and plain-LRC-only entries, so a candidate without word-level content is skipped.
+    /// </summary>
     private const int MaxCandidatesToTry = 5;
 
-    /// <summary>Searches Kugou for a track and returns Enhanced LRC karaoke lyrics, or <c>null</c> if unavailable.</summary>
+    /// <summary>
+    /// Searches Kugou for a track and returns Enhanced LRC karaoke lyrics, or <c>null</c> if
+    /// unavailable. Which searches, and which answers are this song: <see cref="KugouMatch"/>.
+    /// </summary>
     public async Task<string?> FetchKaraokeAsync(
         HttpClient client, string title, string artist, int durationMs, CancellationToken ct)
     {
         try
         {
-            // 1. Search
-            var keyword   = $"{artist} - {title}";
-            var searchUrl = "http://lyrics.kugou.com/search?ver=1&man=yes&client=pc" +
-                            $"&keyword={Uri.EscapeDataString(keyword)}&duration={durationMs}";
-
-            using var sRes  = await client.GetAsync(searchUrl, ct);
-            if (!sRes.IsSuccessStatusCode)
+            var tried = new HashSet<string>();
+            string? answered = null;   // a search that had candidates is not repeated
+            foreach (var keyword in KugouMatch.Searches(title, artist))
             {
-                _logger.LogInformation(
-                    "Kugou search HTTP {Status} for \"{Title}\" by {Artist}", sRes.StatusCode, title, artist);
-                return null;
-            }
+                if (keyword == answered) continue;
+                using var found = await GetJsonAsync(
+                    client,
+                    "http://lyrics.kugou.com/search?ver=1&man=yes&client=pc"
+                        + $"&keyword={Uri.EscapeDataString(keyword)}&duration={durationMs}",
+                    title, ct);
+                if (found is null || !found.RootElement.TryGetProperty("candidates", out var candidates)
+                    || candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() == 0) continue;
+                answered = keyword;
 
-            await using var sStream = await sRes.Content.ReadAsStreamAsync(ct);
-            using var sDoc  = await JsonDocument.ParseAsync(sStream, cancellationToken: ct);
-
-            if (!sDoc.RootElement.TryGetProperty("candidates", out var candidates) ||
-                candidates.GetArrayLength() == 0)
-            {
-                _logger.LogInformation(
-                    "Kugou returned no candidates for \"{Title}\" by {Artist} (keyword \"{Keyword}\")",
-                    title, artist, keyword);
-                return null;
-            }
-
-            // 2. Try candidates in order until one yields usable word-level KRC content.
-            var candidateCount = Math.Min(candidates.GetArrayLength(), MaxCandidatesToTry);
-            for (var i = 0; i < candidateCount; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var candidate = candidates[i];
-                var id        = candidate.GetProperty("id").GetRawText().Trim('"');
-                var accessKey = candidate.GetProperty("accesskey").GetString() ?? string.Empty;
-
-                var dlUrl = "http://lyrics.kugou.com/download?ver=1&client=pc" +
-                            $"&id={id}&accesskey={Uri.EscapeDataString(accessKey)}&fmt=krc&charset=utf8";
-
-                using var dRes = await client.GetAsync(dlUrl, ct);
-                if (!dRes.IsSuccessStatusCode)
+                foreach (var (id, accessKey) in KugouMatch.Matches(candidates, title, artist, durationMs))
                 {
-                    _logger.LogInformation(
-                        "Kugou download HTTP {Status} for candidate {Index} of \"{Title}\"", dRes.StatusCode, i, title);
-                    continue;
+                    if (tried.Count >= MaxCandidatesToTry) break;
+                    if (!tried.Add(id)) continue;
+                    using var download = await GetJsonAsync(
+                        client,
+                        "http://lyrics.kugou.com/download?ver=1&client=pc"
+                            + $"&id={Uri.EscapeDataString(id)}&accesskey={Uri.EscapeDataString(accessKey)}&fmt=krc&charset=utf8",
+                        title, ct);
+                    var content = download is not null && download.RootElement.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String
+                        ? c.GetString() : null;
+                    if (string.IsNullOrWhiteSpace(content)) continue;
+
+                    var enhanced = KrcToEnhancedLrc(await DecryptAsync(content, ct));
+                    if (!string.IsNullOrWhiteSpace(enhanced)) return enhanced;
                 }
-
-                await using var dStream = await dRes.Content.ReadAsStreamAsync(ct);
-                using var dDoc  = await JsonDocument.ParseAsync(dStream, cancellationToken: ct);
-
-                if (!dDoc.RootElement.TryGetProperty("content", out var contentEl))
-                {
-                    _logger.LogInformation(
-                        "Kugou download response had no content field for candidate {Index} of \"{Title}\"", i, title);
-                    continue;
-                }
-
-                var b64 = contentEl.GetString();
-                if (string.IsNullOrWhiteSpace(b64))
-                {
-                    _logger.LogInformation(
-                        "Kugou download content was empty for candidate {Index} of \"{Title}\"", i, title);
-                    continue;
-                }
-
-                // 3. Decrypt: skip 4-byte 'krc1' magic, XOR with key, zlib inflate
-                var encrypted = Convert.FromBase64String(b64);
-                var raw       = encrypted.AsSpan(4);
-                var decrypted = new byte[raw.Length];
-                for (var j = 0; j < raw.Length; j++)
-                    decrypted[j] = (byte)(raw[j] ^ KrcKey[j % 16]);
-
-                string krcText;
-                using (var ms  = new MemoryStream(decrypted))
-                using (var zlib = new ZLibStream(ms, CompressionMode.Decompress))
-                using (var sr  = new StreamReader(zlib, Encoding.UTF8))
-                    krcText = await sr.ReadToEndAsync(ct);
-
-                // 4. Convert KRC → Enhanced LRC
-                var enhanced = KrcToEnhancedLrc(krcText);
-                if (string.IsNullOrWhiteSpace(enhanced))
-                {
-                    _logger.LogInformation(
-                        "Kugou candidate {Index} of \"{Title}\" had no word-level lines after conversion, trying next", i, title);
-                    continue;
-                }
-
-                return enhanced;
             }
 
             _logger.LogInformation(
-                "Exhausted {Count} Kugou candidate(s) for \"{Title}\" by {Artist} with no usable karaoke lyrics",
-                candidateCount, title, artist);
+                "Kugou has no karaoke lyrics for \"{Title}\" by {Artist} ({Count} candidate(s) tried)", title, artist, tried.Count);
             return null;
         }
         // An HttpClient timeout is also an OperationCanceledException; only a cancelled ct
@@ -139,6 +87,30 @@ public partial class KugouLyricsClient
             _logger.LogWarning(ex, "Kugou fetch failed for \"{Title}\"", title);
             return null;
         }
+    }
+
+    private async Task<JsonDocument?> GetJsonAsync(HttpClient client, string url, string title, CancellationToken ct)
+    {
+        using var response = await client.GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogInformation("Kugou answered HTTP {Status} for \"{Title}\"", response.StatusCode, title);
+            return null;
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+    }
+
+    /// <summary>A KRC download: skip the 4-byte 'krc1' magic, XOR with the fixed key, zlib inflate.</summary>
+    private static async Task<string> DecryptAsync(string base64, CancellationToken ct)
+    {
+        var bytes = Convert.FromBase64String(base64)[4..];
+        for (var i = 0; i < bytes.Length; i++) bytes[i] ^= KrcKey[i % 16];
+        using var ms = new MemoryStream(bytes);
+        using var zlib = new ZLibStream(ms, CompressionMode.Decompress);
+        using var reader = new StreamReader(zlib, Encoding.UTF8);
+        return await reader.ReadToEndAsync(ct);
     }
 
     /// <summary>
@@ -185,11 +157,8 @@ public partial class KugouLyricsClient
 
     private static string MsToLrc(long ms)
     {
-        var totalSecs = ms / 1000.0;
-        var m  = (int)(totalSecs / 60);
-        var s  = totalSecs % 60;
-        var cs = (int)Math.Round((s % 1) * 100);
-        return $"{m:D2}:{(int)s:D2}.{cs:D2}";
+        var cs = (ms + 5) / 10;
+        return $"{cs / 6000:D2}:{cs / 100 % 60:D2}.{cs % 100:D2}";
     }
 
     [GeneratedRegex(@"^\[(\d+),(\d+)\](.*)$")]

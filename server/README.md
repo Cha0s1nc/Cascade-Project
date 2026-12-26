@@ -3,7 +3,8 @@
 A Jellyfin plugin that works with the [Cascade](../README.md) music player. It fetches lyrics and keeps them on your server, so every Cascade user on it shares them:
 
 - word-level karaoke lyrics from Kugou,
-- synced and plain lyrics from LRCLIB,
+- synced and plain lyrics from LRCLIB, and its word-level ones where Kugou has none,
+- word-level lyrics made by people from [Unison](https://unison.betterlyrics.org), for Cascade 2.5 and newer in **Only from your server**,
 - with your own SpicyLyrics key, SpicyLyrics' word-synced lyrics (with background vocals and held notes),
 - a lyrics coverage page, and a scheduled task that fetches lyrics for the whole library,
 - a theme and lyrics look an administrator sets for everyone (the server style),
@@ -43,7 +44,7 @@ Open **Dashboard → Plugins → Cascade Server**.
 
 - **Cascade's icon**, shown at the top of the plugin's dashboard page, is embedded from `shared/assets` at build time. Like all of Cascade's artwork it is not GPL: see [shared/assets/LICENSE](../shared/assets/LICENSE). A fork of the plugin has to remove it.
 
-- **SpicyLyrics**, **Kugou** and **LRCLIB** are third-party services with their own terms and availability. Finding which track a song is now goes to SpicyLyrics too, through its own search, so nothing but SpicyLyrics is asked about a song's identity. Only songs people actually play are looked up, never the library in a pass.
+- **SpicyLyrics**, **Unison**, **Kugou** and **LRCLIB** are third-party services with their own terms and availability. Unison gets the song's title, artist, album, length and ISRC; its lyrics are kept for at most 25 days, never written as files, and shown with the credit it asks for. Finding which track a song is now goes to SpicyLyrics too, through its own search, so nothing but SpicyLyrics is asked about a song's identity. Only songs people actually play are looked up on SpicyLyrics and Unison, never the library in a pass.
 - **Deezer** and **iTunes Search** (explicit marks), **MusicBrainz** (album barcodes) and **TIDAL** (animated covers, with your own developer app) are third-party services too. Each is optional, and the plugin works without them.
 - **TagLibSharp** reads the advisory, barcode and ISRC tags from audio files. Jellyfin ships it, so the plugin uses Jellyfin's copy (version 2.3.0).
 

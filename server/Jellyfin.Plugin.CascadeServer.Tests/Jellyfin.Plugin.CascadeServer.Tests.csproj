@@ -24,6 +24,9 @@
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\AnimatedArt\AnimatedImage.cs" Link="Pure\AnimatedImage.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\ArtLinks\ArtMatch.cs" Link="Pure\ArtMatch.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFormat\TtmlLyrics.cs" Link="Pure\TtmlLyrics.cs" />
+    <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFormat\Lyricsfile.cs" Link="Pure\Lyricsfile.cs" />
+    <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\KugouMatch.cs" Link="Pure\KugouMatch.cs" />
+    <None Include="..\..\shared\fixtures\lyric-sources.json" Link="lyric-sources.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFormat\EditorSessions.cs" Link="Pure\EditorSessions.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\SpicyIds.cs" Link="Pure\SpicyIds.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\Tempo\TempoRules.cs" Link="Pure\TempoRules.cs" />

@@ -13,6 +13,8 @@ namespace Jellyfin.Plugin.CascadeServer.LyricStore;
 /// is never permanent and never a sidecar: entries older than <see cref="Ttl"/> are deleted
 /// when read and swept by <see cref="Prune"/>. The body is kept exactly as the API sent it
 /// because the shape of Body.Content is not documented yet.
+///
+/// Unison's answers are kept the same way, in a folder of their own and by item id.
 /// </summary>
 public class SpicyLyricsCache
 {
@@ -29,9 +31,9 @@ public class SpicyLyricsCache
     private readonly string _dir;
 
     /// <summary>Initialises a new instance of <see cref="SpicyLyricsCache"/>.</summary>
-    public SpicyLyricsCache(IApplicationPaths appPaths)
+    public SpicyLyricsCache(IApplicationPaths appPaths, string folder = "spicy-cache")
     {
-        _dir = Path.Combine(DataDir.Root(appPaths), "spicy-cache");
+        _dir = Path.Combine(DataDir.Root(appPaths), folder);
     }
 
     /// <summary>Returns the cached raw response, or <c>null</c> when missing or expired.</summary>
@@ -94,7 +96,7 @@ public class SpicyLyricsCache
 
     private static bool IsExpired(string path) => DateTime.UtcNow - File.GetLastWriteTimeUtc(path) >= Ttl;
 
-    // Callers only pass ids that passed SpicyLyricsClient.IsValidTrackId, so this cannot
-    // escape the folder.
+    // Callers only pass ids that passed SpicyLyricsClient.IsValidTrackId, or an item's Guid,
+    // so this cannot escape the folder.
     private string PathFor(string spotifyId) => Path.Combine(_dir, spotifyId + ".json");
 }

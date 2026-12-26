@@ -10,6 +10,7 @@ using Jellyfin.Plugin.CascadeServer.LyricFetch;
 using Jellyfin.Plugin.CascadeServer.LyricFormat;
 using Jellyfin.Plugin.CascadeServer.LyricStore;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Net;
@@ -98,6 +99,8 @@ public class LyricsController : ControllerBase
     ///      the item has a Spotify id - returned raw, never stored as a sidecar
     ///   1. {audioFile}.slrc sidecar  - karaoke (word-level)
     ///   2. Data-dir .slrc            - a save where the music folder was read-only
+    ///   -. Unison, only when the client passes <c>unison=true</c> - returned raw, never stored
+    ///      as a sidecar. After the word-level files, which may be someone's own work
     ///   3. {audioFile}.lrc  sidecar  - synced  (line-level)
     ///   4. Data-dir .slrc and .lrc   - backward compat, for a song without a file
     ///   5. With sidecar writes disabled: the data-dir cache, fetching live from Kugou then
@@ -123,6 +126,11 @@ public class LyricsController : ControllerBase
     /// <c>ttml</c>). It then gets edited lyrics first, the user's own copy and then TTML saved
     /// for everyone, ahead of SpicyLyrics; without it TTML comes as Enhanced LRC.
     /// </param>
+    /// <param name="unison">
+    /// Set by a client that reads Unison's answer and shows the credit it asks for. It can then
+    /// get <c>{ "type": "unison", "source": "unison", "unison": {...} }</c>, Unison's answer
+    /// exactly as received.
+    /// </param>
     /// <response code="200">
     /// Returns <c>{ "lrc": "...", "type": "karaoke"|"synced", "owner": "mine"|"everyone" }</c>,
     /// with <c>ttml=true</c> possibly <c>{ "type": "ttml", "source": "cascade", "owner", "lyrics": {...} }</c>
@@ -135,7 +143,7 @@ public class LyricsController : ControllerBase
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false)
+    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false)
     {
         var item = _libraryManager.GetItemById(itemId);
 
@@ -207,6 +215,9 @@ public class LyricsController : ControllerBase
                 && Karaoke(System.IO.File.ReadAllText(LegacySlrcPath(itemId)), ttml, "everyone") is { } saved)
                 return saved;
 
+            // Unison: word-timed, so ahead of anything line-level.
+            if (unison && await UnisonAsync(item) is { } made) return made;
+
             // 3. Sidecar .lrc - synced (line-level)
             if (System.IO.File.Exists(files.Lrc))
             {
@@ -255,6 +266,22 @@ public class LyricsController : ControllerBase
         }
 
         return NotFound();
+    }
+
+    private async Task<IActionResult?> UnisonAsync(BaseItem item)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(LiveFetchBudget);
+            using var client = LyricsFetcher.CreateHttpClient(_httpClientFactory);
+            if (await new LyricsFetcher(_logger, _appPaths).TryUnisonAsync(item, client, cts.Token) is not { } raw) return null;
+            using var doc = JsonDocument.Parse(raw);
+            return Ok(new { type = "unison", source = "unison", unison = doc.RootElement.Clone() });
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

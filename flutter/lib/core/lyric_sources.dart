@@ -116,14 +116,15 @@ const _endToleranceTicks = 15000000;
 
 /// An answer's word-timed lines and credit. Null for anything only line-timed
 /// or plain (LRCLIB's and the server's to give), for a sync that runs past the
-/// song, and for an answer with no one to credit.
+/// song, for one timed to a linked video (it can be another release), and for
+/// an answer with no one to credit.
 ///
 /// `held`: whether this sheet's word ends can be trusted for held notes. Most
 /// submitters stop a word where the singing stops, some run every word up to
 /// the next, so it is judged song by song ([hasRealWordEnds]).
 ({List<LyricLine> lines, SpicyCredit credit, bool held})? parseUnison(Object? json, int seconds) {
   final d = json is Map ? json['data'] : null;
-  if (d is! Map || d['format'] != 'ttml' || d['syncType'] != 'richsync' || d['lyrics'] is! String) return null;
+  if (d is! Map || d['matchedBy'] == 'linked_video' || d['format'] != 'ttml' || d['syncType'] != 'richsync' || d['lyrics'] is! String) return null;
   final by = d['submitter'] is Map ? d['submitter'] as Map : const {}, video = d['videoId'], key = by['keyId'];
   final name = by['displayName'] is String ? (by['displayName'] as String).trim() : '';
   if (name.isEmpty || video is! String || !_videoId.hasMatch(video)) return null;

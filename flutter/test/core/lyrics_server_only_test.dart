@@ -1,6 +1,7 @@
 // Server-only lyrics: only the Cascade Server plugin is asked, never a
 // lyrics site, and a forced kind means exactly that kind of file.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
@@ -25,6 +26,29 @@ const _song = Song('Song', 'Artist', 'Album', 2020, 200, inRainbows, id: 's1');
 }
 
 void main() {
+  test("the plugin's Unison answer is used with its credit, and only asked for when it can", () async {
+    final unison = (jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map)['unison'] as Map;
+    Future<(Lyrics?, Uri)> play(List<String> caps, int seconds) async {
+      late Uri last;
+      final client = MockClient((req) async {
+        if (req.url.path == '/CascadeServer/Info') return http.Response(jsonEncode({'capabilities': caps}), 200);
+        last = req.url;
+        final body = req.url.query.contains('unison=true') ? {'type': 'unison', 'unison': unison['response']} : {'type': 'synced', 'lrc': '[00:01.00]Hello'};
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      });
+      final f = LyricsFetcher(Jellyfin('https://jf.test', 'D', token: 't'), client: client)..serverOnly = true;
+      return (await f.fetch(Song('Paper Lanterns', 'The Example', 'Glow', 2020, seconds, inRainbows, id: 's1')), last);
+    }
+
+    final (l, _) = await play(['unison'], 30);
+    expect(l?.source, 'Unison');
+    expect(l?.credit?.uploader?.name, 'lanternfan');
+    expect((await play([], 30)).$1?.source, 'Cascade', reason: 'an older plugin');
+    final (short, asked) = await play(['unison'], 6);
+    expect(short?.source, 'Cascade', reason: "another version's sync: the plugin's own file instead");
+    expect(asked.query, isEmpty);
+  });
+
   test('only the server is asked, and its file is used', () async {
     final t = _fetcher();
     final l = await t.f.fetch(_song);

@@ -14399,8 +14399,10 @@ async function _lyricsWaterfall(item) {
       // Auto asks for SpicyLyrics first; the plugin answers it only with a key
       // set and a Spotify id for the track, and otherwise falls through to its
       // own files. A forced karaoke/synced choice means exactly those files.
+      // It passes on Unison's answers to an app that shows their credit.
+      const unison = !wantType && _cascadePluginCaps.has('unison') ? 'unison=true' : ''
       const url = !wantType && _cascadePluginCaps.has('syllable')
-        ? `${cascadeLyricsUrl(item.Id)}?syllable=true${_localSpotifyParam(item.Id)}` : cascadeLyricsUrl(item.Id)
+        ? `${cascadeLyricsUrl(item.Id)}?syllable=true${_localSpotifyParam(item.Id)}${unison && `&${unison}`}` : cascadeLyricsUrl(item.Id) + (unison && `?${unison}`)
       const r = await jfFetch(url,
         { headers: CascadeCore.authHeaders(jf), signal: AbortSignal.timeout(8000) })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
@@ -14417,8 +14419,20 @@ async function _lyricsWaterfall(item) {
           _cachePut(item.Id, out)
           return out
         }
-        // Unusable SpicyLyrics body: ask again for the plugin's own files
-        // rather than showing nothing when they exist.
+      }
+      if (d.type === 'unison') {
+        const found = CascadeCore.parseUnison(d.unison, duration)
+        if (found) {
+          tried.Cascade = 'ok'
+          _lastFetchStatus = tried
+          const out = { ...found, source: 'Unison', tried }
+          _cachePut(item.Id, out)
+          return out
+        }
+      }
+      if (d.type === 'syllable' || d.type === 'unison') {
+        // Unusable SpicyLyrics or Unison body: ask again for the plugin's own
+        // files rather than showing nothing when they exist.
         const r2 = await jfFetch(cascadeLyricsUrl(item.Id),
           { headers: CascadeCore.authHeaders(jf), signal: AbortSignal.timeout(8000) })
         if (!r2.ok) throw new Error(`HTTP ${r2.status}`)

@@ -73,6 +73,7 @@ test('Unison: the lines, whether notes may be held, and the credit it asks for',
   assert.equal(but({ format: 'lrc' }), null)
   assert.equal(but({ submitter: null }), null, 'no one to credit')
   assert.equal(but({ videoId: '../evil' }), null)
+  assert.equal(but({ matchedBy: 'linked_video' }), null, 'timed to a video, maybe of another release')
   assert.equal(but({ submitter: { keyId: '../x', displayName: 'a' } })?.credit.uploader?.url, null)
   assert.equal(parseUnison({ success: false }, seconds), null)
 })

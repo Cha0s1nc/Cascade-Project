@@ -1,0 +1,83 @@
+using System.Text.Json;
+using Jellyfin.Plugin.CascadeServer.LyricFetch;
+using Jellyfin.Plugin.CascadeServer.LyricFormat;
+using Xunit;
+
+namespace Jellyfin.Plugin.CascadeServer.Tests;
+
+/// <summary>
+/// The Kugou search rules and LRCLIB's word timing, against shared/fixtures/lyric-sources.json,
+/// which the desktop and Flutter apps' tests read too.
+/// </summary>
+public class LyricSourcesTests
+{
+    private static readonly JsonElement Fixture = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "lyric-sources.json"))).RootElement;
+
+    private static string Str(JsonElement e, string name) => e.GetProperty(name).GetString()!;
+
+    [Fact]
+    public void SearchTitles()
+    {
+        foreach (var pair in Fixture.GetProperty("searchTitle").EnumerateArray())
+            Assert.Equal(pair[1].GetString(), KugouMatch.SearchTitle(pair[0].GetString()!));
+    }
+
+    [Fact]
+    public void KugouSearchesAndMatches()
+    {
+        foreach (var c in Fixture.GetProperty("kugouSearches").EnumerateArray())
+            Assert.Equal(c.GetProperty("searches").EnumerateArray().Select(s => s.GetString()), KugouMatch.Searches(Str(c, "title"), Str(c, "artist")));
+        foreach (var c in Fixture.GetProperty("kugouMatches").EnumerateArray())
+        {
+            var got = KugouMatch.Matches(c.GetProperty("candidates"), Str(c, "title"), Str(c, "artist"), c.GetProperty("durationMs").GetInt32());
+            Assert.Equal(c.GetProperty("ids").EnumerateArray().Select(s => s.GetString()), got.Select(m => (string?)m.Id));
+        }
+    }
+
+    [Theory]
+    [InlineData("Various Artists", "The Example", "The Example")]
+    [InlineData("The Example", "The Example, Someone", "The Example")]
+    [InlineData(null, "The Example", "The Example")]
+    [InlineData("Various Artists", null, "Various Artists")]
+    [InlineData(null, null, "")]
+    public void ACompilationIsLookedUpByTheSongsOwnArtist(string? albumArtist, string? artist, string want)
+        => Assert.Equal(want, KugouMatch.LookupArtist(albumArtist, artist));
+
+    [Fact]
+    public void Lyricsfiles()
+    {
+        foreach (var c in Fixture.GetProperty("lyricsfile").EnumerateArray())
+        {
+            var lines = Lyricsfile.Parse(Str(c, "input"), Str(c, "synced"));
+            var want = c.GetProperty("lines");
+            if (want.ValueKind == JsonValueKind.Null)
+            {
+                Assert.Null(lines);
+                continue;
+            }
+
+            Assert.NotNull(lines);
+            Assert.Equal(want.GetArrayLength(), lines.Count);
+            foreach (var (line, w) in lines.Zip(want.EnumerateArray()))
+            {
+                Assert.Equal(w.GetProperty("words").ValueKind == JsonValueKind.Null, line.LineTimed);
+                Assert.Equal(w.GetProperty("start").GetInt64(), (long)Math.Round(line.Start * 10_000_000));
+                if (line.LineTimed) continue;
+                var words = w.GetProperty("words").EnumerateArray().ToList();
+                Assert.Equal(words.Select(x => (x[0].GetInt64(), x[1].GetInt64(), x[2].GetString()!.Trim())),
+                    line.Lead.Select(s => ((long)Math.Round(s.Start * 10_000_000), (long)Math.Round(s.End * 10_000_000), s.Text)));
+            }
+        }
+    }
+
+    [Fact]
+    public void ALyricsfileIsStoredAsEnhancedLrc()
+    {
+        var c = Fixture.GetProperty("lyricsfile")[0];
+        Assert.Equal(
+            "[00:01.02]<00:01.02>It's <00:01.30>a <00:01.50>paper <00:02.10>moon <00:03.50>\n"
+            + "[00:05.00](ah, ah, ah)\n"
+            + "[00:08.00]<00:08.00>Two <00:08.60>words <00:09.00>",
+            TtmlLyrics.ToEnhancedLrc(Lyricsfile.Parse(Str(c, "input"), Str(c, "synced"))!));
+    }
+}
