@@ -67,6 +67,17 @@ Future<Rect?> _screen() async {
   }
 }
 
+/// Whether the system holds the window at a screen edge. Only Linux's runner
+/// answers (linux/runner/my_application.cc); Windows and the Mac never report
+/// a snap as a drag, so there is nothing to ask there.
+Future<bool> _snapped() async {
+  try {
+    return await const MethodChannel('cascade/window').invokeMethod<bool>('isTiled') ?? false;
+  } on MissingPluginException {
+    return false;
+  }
+}
+
 /// Into Compact mode. [backTo] is the size the full window returns to when it
 /// was made small on the way here; otherwise the one it has now.
 Future<void> openCompact(BuildContext context, {Size? backTo}) async {
@@ -94,7 +105,9 @@ Future<void> openCompact(BuildContext context, {Size? backTo}) async {
       }
     }
     if (maximized) await windowManager.unmaximize();
-    final now = await windowManager.getBounds(), screen = await _screen();
+    // Linux still answers with the maximized size right after unmaximizing, so
+    // go by the size kept from before.
+    final now = (maximized ? normalWindowBounds : null) ?? await windowManager.getBounds(), screen = await _screen();
     var back = backTo == null ? now : now.topLeft & backTo;
     if (backTo != null && screen != null) back = keptInside(back, screen);
     _before = (bounds: back, maximized: maximized, fullScreen: fullScreen, focus: focus);
@@ -154,14 +167,15 @@ Future<void> closeCompact({Size? least}) async {
     await windowManager.setMinimumSize(fullMinimumSize);
     if (back != null) {
       await windowManager.setBounds(back.bounds);
-      if (back.maximized) await windowManager.maximize();
-      if (back.fullScreen) await windowManager.setFullScreen(true);
       // The full screens come back once the window has their size, so nothing
-      // is laid out small (which would lose the scroll position).
+      // is laid out small (which would lose the scroll position). Maximizing
+      // waits for it too: Linux would otherwise unmaximize to the small size.
       for (var i = 0; i < 30; i++) {
         if ((_viewSize()?.width ?? double.infinity) >= back.bounds.width - 24) break;
         await Future<void>.delayed(const Duration(milliseconds: 16));
       }
+      if (back.maximized) await windowManager.maximize();
+      if (back.fullScreen) await windowManager.setFullScreen(true);
     }
   } catch (e) {
     log('compact mode: $e');
@@ -244,7 +258,7 @@ class _CompactHostState extends State<CompactHost> with WindowListener {
   /// for one that was just made small.
   Future<void> _rested({bool blocked = false}) async {
     if (!mounted || compactMode.value || _switching) return;
-    final whole = await windowManager.isMaximized() || await windowManager.isFullScreen();
+    final whole = await windowManager.isMaximized() || await windowManager.isFullScreen(), snapped = await _snapped();
     if (!mounted || compactMode.value || _switching) return;
     final view = _viewSize(), settings = PlayerScope.read(context).settings;
     if (view == null) return;
@@ -252,6 +266,7 @@ class _CompactHostState extends State<CompactHost> with WindowListener {
     final busy =
         blocked ||
         whole ||
+        snapped ||
         !settings.compactPrompt ||
         videoSession.value != null ||
         !LibraryScope.read(context).signedIn ||

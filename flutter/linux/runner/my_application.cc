@@ -16,6 +16,21 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Dart's cascade/window channel. isTiled: whether the window manager holds the
+// window at a screen edge (lib/ui/compact_mode.dart).
+static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call, gpointer user_data) {
+  if (g_strcmp0(fl_method_call_get_name(call), "isTiled") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  GdkWindow* window = gtk_widget_get_window(GTK_WIDGET(user_data));
+  const int tiled = GDK_WINDOW_STATE_TILED | GDK_WINDOW_STATE_TOP_TILED | GDK_WINDOW_STATE_RIGHT_TILED |
+                    GDK_WINDOW_STATE_BOTTOM_TILED | GDK_WINDOW_STATE_LEFT_TILED;
+  g_autoptr(FlValue) result =
+      fl_value_new_bool(window != nullptr && (gdk_window_get_state(window) & tiled) != 0);
+  fl_method_call_respond_success(call, result, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -79,6 +94,13 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  // Lives as long as the window, which it answers for.
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  FlMethodChannel* channel = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+                                                   "cascade/window", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(channel, window_method_cb, window, nullptr);
+  g_object_set_data_full(G_OBJECT(window), "cascade-window-channel", channel, g_object_unref);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

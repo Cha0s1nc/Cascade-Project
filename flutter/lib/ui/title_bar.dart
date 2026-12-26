@@ -47,6 +47,7 @@ const _windowStateKey = 'windowState';
 /// The window's last normal (not maximized or full screen) bounds, kept so a
 /// maximized window still saves where it goes back to.
 Rect? _normalBounds;
+Rect? get normalWindowBounds => _normalBounds;
 
 /// The free part of each screen, or none when the system will not say.
 Future<List<Rect>> _workAreas() async {

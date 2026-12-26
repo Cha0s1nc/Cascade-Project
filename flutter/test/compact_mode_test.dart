@@ -15,6 +15,7 @@ import 'package:cascade/ui/compact_mode.dart';
 import 'package:cascade/ui/desktop.dart';
 import 'package:cascade/ui/lyrics_view.dart' show tuningJson;
 import 'package:cascade/ui/now_playing.dart';
+import 'package:cascade/ui/panels.dart' show CompactButton;
 import 'package:cascade/ui/title_bar.dart';
 import 'package:cascade/ui/widgets.dart';
 import 'package:flutter/gestures.dart';
@@ -31,6 +32,7 @@ const question = 'Would you like to go into Compact mode?';
 /// A stand-in for the system's window.
 class FakeWindow {
   FakeWindow(this.tester) {
+    messenger.setMockMethodCallHandler(const MethodChannel('cascade/window'), (_) async => tiled);
     messenger.setMockMethodCallHandler(const MethodChannel('dev.leanflutter.plugins/screen_retriever'), (_) async => null);
     messenger.setMockMethodCallHandler(const MethodChannel('window_manager'), (c) async {
       final a = c.arguments as Map? ?? const {};
@@ -61,7 +63,7 @@ class FakeWindow {
   final WidgetTester tester;
   late final messenger = tester.binding.defaultBinaryMessenger;
   var bounds = const Rect.fromLTWH(200, 100, 1440, 900);
-  var maximized = false;
+  var maximized = false, tiled = false;
   final asked = <String, Object?>{};
 
   bool get onTop => (asked['setAlwaysOnTop'] as Map)['isAlwaysOnTop'] as bool;
@@ -388,6 +390,38 @@ void main() {
     await window.drag(const Size(700, 700));
     expect(find.text(question), findsNothing);
     expect(tester.takeException(), isNull);
+  }, variant: computer);
+
+  testWidgets('a window snapped to a screen edge is not asked about', (tester) async {
+    final window = FakeWindow(tester)..tiled = true;
+    await start(tester);
+    await window.drag(const Size(640, 900));
+    expect(find.text(question), findsNothing);
+    window.tiled = false;
+    await window.drag(const Size(1200, 900));
+    await window.drag(const Size(680, 900));
+    expect(find.text(question), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+  }, variant: computer);
+
+  testWidgets('from a maximized window, its normal size is kept', (tester) async {
+    final window = FakeWindow(tester);
+    await start(tester);
+    const normal = Rect.fromLTWH(300, 40, 1050, 700);
+    await keepWindowPlace(normal, true);
+    // As Linux answers: still the maximized size once unmaximized.
+    window
+      ..maximized = true
+      ..bounds = const Rect.fromLTWH(0, 0, 1906, 875);
+    openCompact(tester.element(find.byType(CompactButton))).ignore();
+    await settle(tester);
+    expect(compactMode.value, isTrue);
+    expect(savedWindowBounds(jsonDecode((await SharedPreferences.getInstance()).getString('windowState')!)), normal);
+    closeCompact().ignore();
+    await settle(tester);
+    expect(window.maximized, isTrue);
+    expect(window.bounds, normal);
   }, variant: computer);
 
   testWidgets('a title too long to fit slides, and is cut when motion is reduced', (tester) async {
