@@ -2088,15 +2088,15 @@ function writeHandoverMarker() {
   fs.writeFileSync(path.join(app.getPath('userData'), 'flutter-handover.json'), JSON.stringify(marker, null, 2))
 }
 
-// Every library the new app's binary and plugins need, missing ones by name.
+// Every library the new app cannot start without, missing ones by name. Its
+// binary links each plugin it uses, so ldd on that alone covers them all. Not
+// every file in lib/: Flutter also bundles libdartjni.so there, for Android
+// only, never loaded here, which wants a Java runtime (libjvm.so).
 function missingLibraries(dir) {
-  const files = [path.join(dir, 'cascade'), ...fs.readdirSync(path.join(dir, 'lib')).filter(f => f.endsWith('.so')).map(f => path.join(dir, 'lib', f))]
   const missing = new Set()
-  for (const f of files) {
-    const out = require('child_process').spawnSync('ldd', [f], { encoding: 'utf8', env: { ...process.env, LD_LIBRARY_PATH: path.join(dir, 'lib') } })
-    for (const m of (out.stdout || '').matchAll(/^\s*(\S+) => not found/gm)) missing.add(m[1])
-    if (/GLIBC_\S+' not found/.test(`${out.stdout}${out.stderr}`)) missing.add('a newer glibc (2.39 or later)')
-  }
+  const out = require('child_process').spawnSync('ldd', [path.join(dir, 'cascade')], { encoding: 'utf8', env: { ...process.env, LD_LIBRARY_PATH: path.join(dir, 'lib') } })
+  for (const m of (out.stdout || '').matchAll(/^\s*(\S+) => not found/gm)) missing.add(m[1])
+  if (/GLIBC_\S+' not found/.test(`${out.stdout}${out.stderr}`)) missing.add('a newer glibc (2.39 or later)')
   return [...missing]
 }
 
