@@ -4,7 +4,7 @@ Every stable release of Cascade, newest first. Betas are not listed on their own
 
 Each version is a heading like `## 2.3.0 (2026-10-05)`, dated the day the release was published (UTC), followed by a `### Desktop`, `### Flutter`, `### Apple` or `### Android` section for each platform the release changed. Desktop is the Electron app on every OS, Flutter is the Flutter app (Windows, macOS, Linux and Android, whose What's New shows this section), and Apple is iOS and tvOS. Older versions also have a `### Mac` section for the native Mac app, which was scrapped; new entries do not use it. Use `####` for headings inside a section. The release workflow reads this file, so it has to keep to that format; `npm test` checks it, and `node shared/scripts/changelog-section.mjs 2.3.0` prints one version's notes.
 
-## 2.5.0 (2026-12-09)
+## 2.5.0 (2026-12-26)
 
 ### Desktop
 
