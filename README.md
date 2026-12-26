@@ -84,6 +84,7 @@ The Flutter app, beyond your Jellyfin server. Nothing here gets your Jellyfin ad
 | Service | When | What it gets |
 |---------|------|--------------|
 | Unison, LRCLIB, Kugou | Looking up lyrics, unless **Only from your server** is on | The song's title, artist, album and length |
+| lrc.red | Only with **Also use lrc.red** on (off by default), for songs Unison doesn't have or can't time held notes for | The song's title and artist, and Cascade's contact address |
 | ListenBrainz Labs | Only with your own Spicy Lyrics key, for the song playing | Its title, artist and album, to find its Spotify id |
 | Spicy Lyrics | Only with your own Spicy Lyrics key | The Spotify id of the song playing, or a Fix the match search |
 | GitHub releases | Checking for updates, and downloading one | Nothing beyond the download itself |
@@ -142,6 +143,7 @@ In the full-screen overlay, toggle lyrics with the lyrics button in the secondar
 |--------|-------|
 | Your Jellyfin server | Nothing |
 | [Unison](https://unison.betterlyrics.org) | Nothing |
+| [lrc.red](https://lrc.red) (new app only) | Turning it on in **Settings > Lyrics**. Off by default: its lyrics appear to be Apple Music's |
 | LRCLIB | Nothing |
 | Kugou | Nothing |
 | SpicyLyrics | The [Cascade Server](server/README.md) plugin, with a SpicyLyrics key set on the server |

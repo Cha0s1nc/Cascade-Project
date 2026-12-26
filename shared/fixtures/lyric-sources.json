@@ -362,5 +362,61 @@
       },
       "maker": null
     }
-  }
+  },
+  "lrcRedPick": [
+    {
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "why": "another artist, another version by its length and a made-up ISRC go; the exact title leads",
+      "hits": [
+        {
+          "isrc": "AAAAA0000001",
+          "title": "Paper Moon",
+          "artist": "Someone Else",
+          "duration": 200.1
+        },
+        {
+          "isrc": "AAAAA0000002",
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "duration": 214
+        },
+        {
+          "isrc": "../../evil",
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "duration": 200
+        },
+        {
+          "isrc": "AAAAA0000003",
+          "title": "Paper Moon (Live)",
+          "artist": "The Example",
+          "duration": 200
+        },
+        {
+          "isrc": "AAAAA0000004",
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "duration": 201.4
+        }
+      ],
+      "isrc": "AAAAA0000004"
+    },
+    {
+      "title": "Paper Moon",
+      "artist": "The Example",
+      "seconds": 200,
+      "why": "nothing fits",
+      "hits": [
+        {
+          "isrc": "AAAAA0000001",
+          "title": "Other Song",
+          "artist": "The Example",
+          "duration": 200
+        }
+      ],
+      "isrc": null
+    }
+  ]
 }

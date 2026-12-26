@@ -77,6 +77,7 @@ Map<String, Object?> _creditJson(SpicyCredit c) => {
 /// The source a lyrics result is stored under, from the waterfall's label. Any other result carrying a credit is SpicyLyrics, whatever its label.
 String lyricsSourceKey(String label, bool hasCredit) {
   if (label == 'Unison') return 'unison';
+  if (label == 'lrc.red') return 'lrcred';
   if (hasCredit) return 'spicy';
   final l = label.toLowerCase();
   if (l.startsWith('kugou')) return 'kugou';
@@ -88,6 +89,7 @@ String lyricsSourceKey(String label, bool hasCredit) {
 /// How a stored source is named in the lyrics UI.
 String lyricsSourceLabel(OfflineLyrics lyrics) {
   if (lyrics.source == 'unison') return 'Unison';
+  if (lyrics.source == 'lrcred') return 'lrc.red';
   if (lyrics.credit != null) return lyrics.credit!.provider;
   return const {'cascade': 'Cascade', 'kugou': 'Kugou', 'lrclib': 'LRCLIB', 'jellyfin': 'Jellyfin'}[lyrics.source] ?? lyrics.source;
 }
@@ -682,8 +684,8 @@ List<String> reconcile(OfflineIndex index, Iterable<String> filesOnDisk) {
 }
 
 /// Sources whose lyrics may only be kept [spicyLyricsDays]: SpicyLyrics by its
-/// terms, Unison so a sync its maker removes goes here too.
-bool _expires(Object? source) => source == 'spicy' || source == 'unison';
+/// terms, Unison and lrc.red so a sync removed there goes here too.
+bool _expires(Object? source) => source == 'spicy' || source == 'unison' || source == 'lrcred';
 
 /// Saves a track's lyrics. [lines] are line Maps or LyricLines; bad ones are dropped. [credit] is a Map or SpicyCredit. SpicyLyrics' and Unison's get an expiry [spicyLyricsDays] out.
 void setLyrics(

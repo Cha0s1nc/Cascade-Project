@@ -25,6 +25,13 @@ public class PluginConfiguration : BasePluginConfiguration
     public string SpicyLyricsSecretKey { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets a value indicating whether lrc.red is asked for songs people play in
+    /// server-only mode. Off by default: it does not say where its lyrics come from, and they
+    /// appear to be Apple Music's.
+    /// </summary>
+    public bool LrcRedLyrics { get; set; }
+
+    /// <summary>
     /// Gets or sets the users (ids, any Guid format) allowed to link songs to Spotify
     /// tracks for the whole server. Administrators always may. Everyone else links for
     /// themselves only: Cascade keeps their links on their own computer.

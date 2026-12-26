@@ -91,6 +91,46 @@ List<({String id, String accesskey})> kugouMatches(Object? candidates, String ti
   return [for (final f in fits) (id: f.id, accesskey: f.accesskey)];
 }
 
+/// lrc.red: word-timed TTML for most songs, no key, on two conditions: say who
+/// is asking (lyrics_fetch.dart) and link back wherever its data shows. It does
+/// not say where its lyrics come from, and they appear to be Apple Music's, so
+/// it is off until the person turns it on, with that said beside the switch.
+const lrcRedSource = 'lrc.red';
+
+Uri lrcRedSearchUrl(String title, String artist) => Uri.https('lrc.red', '/search.json', {'q': '${searchTitle(title)} $artist'.trim()});
+Uri lrcRedLyricsUrl(String isrc) => Uri.https('lrc.red', '/s/$isrc.ttml');
+
+final _isrc = RegExp(r'^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$');
+
+/// How far a hit's length may be from the song's (2 s).
+const _maxHitDiffSec = 2;
+
+/// The hit that is this song: title and artist match and the length fits, the
+/// exact title first, then the nearest length. Null when there is none.
+String? lrcRedPick(Object? json, String title, String artist, int seconds) {
+  final hits = json is Map ? json['hits'] : null;
+  if (hits is! List || seconds <= 0) return null;
+  final wantTitle = _plain(searchTitle(title)), wantArtist = _plain(artist);
+  ({bool exact, double off, String isrc})? best;
+  for (final h in hits) {
+    if (h is! Map || h['isrc'] is! String || !_isrc.hasMatch(h['isrc'] as String) || h['duration'] is! num) continue;
+    final name = _plain(searchTitle('${h['title'] ?? ''}')), off = ((h['duration'] as num) - seconds).abs().toDouble();
+    final same = [_sameName(wantTitle, name), _sameName(wantArtist, _plain(h['artist']))];
+    if (off > _maxHitDiffSec || same.contains(false) || !same.contains(true)) continue;
+    final exact = name == wantTitle;
+    if (best == null || (exact && !best.exact) || (exact == best.exact && off < best.off)) best = (exact: exact, off: off, isrc: h['isrc'] as String);
+  }
+  return best?.isrc;
+}
+
+/// Its TTML as lines, credited to the song's page there. Null when only the lines are timed.
+({List<LyricLine> lines, SpicyCredit credit, bool held})? parseLrcRed(String ttml, String isrc, int seconds) {
+  final lines = parseTtmlLyrics(ttml);
+  if (lines == null || !lines.any((l) => l.words?.isNotEmpty ?? false) || !_isrc.hasMatch(isrc)) return null;
+  if (seconds > 0 && lines.last.start! > seconds * 10000000 + _endToleranceTicks) return null;
+  return (lines: lines, held: hasRealWordEnds(lines), credit: (provider: 'Lyrics from lrc.red', url: 'https://lrc.red/s/$isrc', uploader: null, maker: null));
+}
+
 /// The words Unison's attribution rules ask for.
 const unisonProvider = 'Lyrics from Unison';
 

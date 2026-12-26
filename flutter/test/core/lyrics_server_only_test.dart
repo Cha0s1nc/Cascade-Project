@@ -57,6 +57,25 @@ void main() {
     expect(t.asked.every((u) => u.host == 'jf.test'), isTrue, reason: '${t.asked}');
   });
 
+  test("the plugin's lrc.red answer is used with its link back", () async {
+    final fx = jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map;
+    final asked = <Uri>[];
+    final client = MockClient((req) async {
+      asked.add(req.url);
+      if (req.url.path == '/CascadeServer/Info') return http.Response('{"capabilities":["unison","lrc-red"]}', 200);
+      final body = {
+        'type': 'lrcred',
+        'lrcRed': {'isrc': 'AAAAA0000004', 'ttml': (fx['ttml'] as List).first['input']},
+      };
+      return http.Response.bytes(utf8.encode(jsonEncode(body)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+    final f = LyricsFetcher(Jellyfin('https://jf.test', 'D', token: 't'), client: client)..serverOnly = true;
+    final l = await f.fetch(const Song('Paper Lanterns', 'The Example', 'Glow', 2020, 30, inRainbows, id: 's1'));
+    expect((l?.source, l?.held, l?.credit?.url), ('lrc.red', true, 'https://lrc.red/s/AAAAA0000004'));
+    expect(asked.last.queryParameters, {'unison': 'true', 'lrcRed': 'true'});
+    expect(asked.every((u) => u.host == 'jf.test'), isTrue);
+  });
+
   test('a forced kind takes only that kind of file', () async {
     expect(await _fetcher(type: 'synced').f.fetch(_song, forced: 'Karaoke'), isNull);
     expect((await _fetcher(type: 'synced').f.fetch(_song, forced: 'Synced'))?.source, 'Synced');

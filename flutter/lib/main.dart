@@ -170,6 +170,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     final j = _library.jf, f = _library.lyrics, s = widget.player.settings;
     if (j == null || f == null || _library.offline || _library.local != null || _library.demo) return;
     f.serverOnly = s.serverOnlyLyrics;
+    f.lrcRed = s.lrcRedLyrics;
     _lyricsFill
         .run(
           (song) => f.fetch(song, pin: s.spicyOverrides[song.id]?.spicyId),

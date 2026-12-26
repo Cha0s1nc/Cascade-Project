@@ -106,6 +106,55 @@ void main() {
     });
   });
 
+  test('lrc.red: which hit is the song', () {
+    for (final c in cases('lrcRedPick')) {
+      expect(lrcRedPick({'hits': c['hits']}, c['title'] as String, c['artist'] as String, c['seconds'] as int), c['isrc'], reason: c['why'] as String);
+    }
+    expect(lrcRedPick(null, 'a', 'b', 1), isNull);
+  });
+
+  test('lrc.red: nothing is sent while its switch is off, and on it says who is asking and links back', () async {
+    const song = Song('Paper Lanterns', 'The Example', 'Glow', 2020, 30, inRainbows, id: 's1');
+    final red = <http.BaseRequest>[];
+    var unisonAnswers = false;
+    final client = MockClient((req) async {
+      if (req.url.host == 'lrc.red') red.add(req);
+      final body = switch (req.url.host) {
+        'unison.betterlyrics.org' when unisonAnswers => jsonEncode(unison['response']),
+        'lrc.red' when req.url.path == '/search.json' => jsonEncode({
+          'hits': [
+            {'isrc': 'AAAAA0000004', 'title': 'Paper Lanterns', 'artist': 'The Example', 'duration': 30.2},
+          ],
+        }),
+        'lrc.red' => cases('ttml').first['input'] as String,
+        _ => null,
+      };
+      return body == null ? http.Response('', 404) : http.Response.bytes(utf8.encode(body), 200);
+    });
+    final f = LyricsFetcher(
+      Jellyfin('local://library', 'local', token: 'local'),
+      client: client,
+      local: (_) async => null,
+    );
+    expect(await f.fetch(song), isNull);
+    expect(await f.fetch(song, forced: 'lrc.red'), isNull);
+    expect(red, isEmpty);
+
+    f.lrcRed = true;
+    final l = await f.fetch(song);
+    expect(l?.source, 'lrc.red', reason: 'the answer from before the switch is forgotten');
+    expect(l?.held, isTrue);
+    expect(l?.credit?.url, 'https://lrc.red/s/AAAAA0000004');
+    expect(red.map((r) => r.url.path), ['/search.json', '/s/AAAAA0000004.ttml']);
+    expect(red.every((r) => r.headers['User-Agent'] == 'Cascade Flutter (https://cascade.chaosinc.xyz; contact@chaosinc.xyz)'), isTrue);
+
+    red.clear();
+    unisonAnswers = true;
+    f.clear();
+    expect((await f.fetch(song))?.source, 'Unison');
+    expect(red, isEmpty, reason: 'Unison had it');
+  });
+
   group('the order', () {
     const song = Song('Paper Lanterns', 'The Example', 'Glow', 2020, 30, inRainbows, id: 's1', albumArtist: 'Various Artists');
     const lrc = "[00:01.00]It's a paper moon\n[00:05.00](ah, ah, ah)\n[00:08.00]Two words";

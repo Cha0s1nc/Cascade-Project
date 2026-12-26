@@ -61,7 +61,6 @@ public static partial class KugouMatch
     public static IReadOnlyList<(string Id, string AccessKey)> Matches(JsonElement candidates, string title, string artist, int durationMs)
     {
         if (candidates.ValueKind != JsonValueKind.Array) return [];
-        string wantTitle = Plain(SearchTitle(title)), wantArtist = Plain(artist);
         var fits = new List<(double Off, string Id, string AccessKey)>();
         foreach (var c in candidates.EnumerateArray())
         {
@@ -70,8 +69,7 @@ public static partial class KugouMatch
             if (id.Length == 0 || key.Length == 0) continue;
             var length = c.TryGetProperty("duration", out var d) && d.ValueKind == JsonValueKind.Number ? d.GetDouble() : 0;
             var off = durationMs > 0 && length > 0 ? Math.Abs(length - durationMs) : 0;
-            bool?[] same = [SameName(wantTitle, Plain(SearchTitle(Text(c, "song")))), SameName(wantArtist, Plain(Text(c, "singer")))];
-            if (off > MaxLengthDiffMs || same.Contains(false) || !same.Contains(true)) continue;
+            if (off > MaxLengthDiffMs || !SameSong(title, artist, Text(c, "song"), Text(c, "singer"), out _)) continue;
             // To the second: finer than that says nothing about which sync is better.
             fits.Add((Math.Round(off / 1000, MidpointRounding.AwayFromZero), id, key));
         }
@@ -79,7 +77,20 @@ public static partial class KugouMatch
         return fits.OrderBy(f => f.Off).Select(f => (f.Id, f.AccessKey)).ToList();
     }
 
-    private static string Text(JsonElement e, string name)
+    /// <summary>
+    /// Whether a found title and artist are this song's: at least one matches and neither is
+    /// somebody else's. <paramref name="exact"/>: the titles are the same, not one inside the other.
+    /// </summary>
+    internal static bool SameSong(string title, string artist, string foundTitle, string foundArtist, out bool exact)
+    {
+        string want = Plain(SearchTitle(title)), found = Plain(SearchTitle(foundTitle));
+        exact = want == found;
+        bool?[] same = [SameName(want, found), SameName(Plain(artist), Plain(foundArtist))];
+        return !same.Contains(false) && same.Contains(true);
+    }
+
+    /// <summary>A string or number property as text; empty when missing.</summary>
+    internal static string Text(JsonElement e, string name)
         => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v)
             ? v.ValueKind == JsonValueKind.String ? v.GetString()! : v.ValueKind == JsonValueKind.Number ? v.GetRawText() : string.Empty
             : string.Empty;

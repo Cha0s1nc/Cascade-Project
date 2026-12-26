@@ -34,6 +34,13 @@ public class LyricSourcesTests
         }
     }
 
+    [Fact]
+    public void WhichLrcRedHitIsTheSong()
+    {
+        foreach (var c in Fixture.GetProperty("lrcRedPick").EnumerateArray())
+            Assert.Equal(c.GetProperty("isrc").GetString(), LrcRedPick.Pick(c, Str(c, "title"), Str(c, "artist"), c.GetProperty("seconds").GetInt32()));
+    }
+
     [Theory]
     [InlineData("Various Artists", "The Example", "The Example")]
     [InlineData("The Example", "The Example, Someone", "The Example")]

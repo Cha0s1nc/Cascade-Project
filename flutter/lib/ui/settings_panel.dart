@@ -432,8 +432,15 @@ class _SettingsPanelState extends State<SettingsPanel> {
               ? 'Best available takes SpicyLyrics through Cascade Server, then the plugin\'s karaoke or synced file'
               : 'Best available tries SpicyLyrics first, then Unison, Kugou, LRCLIB and your server',
           value: s.lyricsSource,
-          items: {'auto': 'Best available', for (final x in s.serverOnlyLyrics ? serverLyricSources : lyricSources) x: x},
+          items: {'auto': 'Best available', for (final x in s.serverOnlyLyrics ? serverLyricSources : forcedLyricSources(lrcRed: s.lrcRedLyrics)) x: x},
           onChanged: s.setLyricsSource,
+        ),
+        ToggleRow(
+          'Also use lrc.red',
+          s.lrcRedLyrics,
+          s.setLrcRedLyrics,
+          subtitle:
+              'Word by word lyrics for a lot more songs. They come from lrc.red and appear to be Apple Music\'s, without its okay, so this is your call. While it\'s off, nothing is sent there.${s.serverOnlyLyrics ? ' Not used while only your server is asked.' : ''}',
         ),
       ]),
       const _StyleGroup(lyrics: true),

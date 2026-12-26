@@ -34,8 +34,10 @@ class Lyrics {
   bool get karaoke => lines.any((l) => l.words != null && l.words!.isNotEmpty);
 }
 
-/// The sources a person can force, in the menu's order.
+/// The sources a person can force, in the menu's order; lrc.red only while its
+/// switch is on (settings.dart lrcRedLyrics).
 const lyricSources = ['Unison', 'Kugou', 'LRCLIB', 'Jellyfin'];
+List<String> forcedLyricSources({required bool lrcRed}) => [lyricSources.first, if (lrcRed) lrcRedSource, ...lyricSources.skip(1)];
 
 /// The forced choices in server-only mode: the Cascade Server plugin's own
 /// files of that kind (the desktop's cascade-karaoke and cascade-synced).
@@ -100,6 +102,9 @@ class LyricsFetcher {
   static const _kugouTimeout = Duration(seconds: 10);
   static const _agent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz)'};
 
+  /// What lrc.red's rules ask for: the app, a link and an address to reach us.
+  static const _lrcRedAgent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz; contact@chaosinc.xyz)'};
+
   final _cache = <String, Lyrics?>{};
 
   /// Server-only mode (the desktop's serverOnlyMode): only the Cascade Server
@@ -110,6 +115,15 @@ class LyricsFetcher {
   set serverOnly(bool on) {
     if (on != _serverOnly) _cache.clear();
     _serverOnly = on;
+  }
+
+  /// lrc.red is asked (settings.dart lrcRedLyrics, off by default). Changing it
+  /// forgets what was found the other way.
+  bool get lrcRed => _lrcRed;
+  bool _lrcRed = false;
+  set lrcRed(bool on) {
+    if (on != _lrcRed) _cache.clear();
+    _lrcRed = on;
   }
 
   /// The plugin: whether it answered, which routes, and what it can do.
@@ -182,6 +196,16 @@ class LyricsFetcher {
       final res = await _http.get(unisonUrl(s.title, artist, s.album, s.seconds), headers: _agent).timeout(_timeout);
       final found = res.statusCode == 200 ? parseUnison(jsonDecode(utf8.decode(res.bodyBytes)), s.seconds) : null;
       return found == null ? null : Lyrics(found.lines, 'Unison', credit: found.credit, held: found.held);
+    }
+
+    Future<Lyrics?> red() async {
+      if (!_lrcRed) return null;
+      final sr = await _http.get(lrcRedSearchUrl(s.title, artist), headers: _lrcRedAgent).timeout(_timeout);
+      final isrc = sr.statusCode == 200 ? lrcRedPick(jsonDecode(utf8.decode(sr.bodyBytes)), s.title, artist, s.seconds) : null;
+      if (isrc == null) return null;
+      final res = await _http.get(lrcRedLyricsUrl(isrc), headers: _lrcRedAgent).timeout(_timeout);
+      final found = res.statusCode == 200 ? parseLrcRed(utf8.decode(res.bodyBytes), isrc, s.seconds) : null;
+      return found == null ? null : Lyrics(found.lines, lrcRedSource, credit: found.credit, held: found.held);
     }
 
     // Which searches, and which answers are this song: lyric_sources.dart.
@@ -271,6 +295,15 @@ class LyricsFetcher {
 
     Future<Lyrics?> safe(Future<Lyrics?> Function() f) => f().catchError((Object _) => null);
 
+    // Unison, then lrc.red only for a song Unison lacks or whose held notes it
+    // cannot tell, so lrc.red hears of no more songs than it has to.
+    Future<Lyrics?> wordTimed() async {
+      final u = await safe(unison);
+      if (!_lrcRed || u?.held == true) return u;
+      final r = await safe(red);
+      return u == null || r?.held == true ? r ?? u : u;
+    }
+
     // The plugin alone: SpicyLyrics when it has them and they fit this file,
     // else the plugin's own karaoke or synced file. A forced kind means
     // exactly that kind of file.
@@ -282,12 +315,13 @@ class LyricsFetcher {
         'Synced' => 'synced',
         _ => null,
       };
-      Future<Map> ask(bool syllable, {String? pin, bool unison = false}) async {
+      Future<Map> ask(bool syllable, {String? pin, bool live = false}) async {
         final q = [
           if (syllable) 'syllable=true',
           if (p.caps.contains('ttml-lyrics')) 'ttml=true',
           if (syllable && pin != null) 'spotifyId=$pin',
-          if (unison) 'unison=true',
+          if (live && p.caps.contains('unison')) 'unison=true',
+          if (live && p.caps.contains('lrc-red')) 'lrcRed=true',
         ];
         final res = await _http.get(Uri.parse('${_pluginUrl(p.legacy, s.id)}${q.isEmpty ? '' : '?${q.join('&')}'}'), headers: jf.headers).timeout(_timeout);
         if (res.statusCode != 200) throw JellyfinError('HTTP ${res.statusCode}', res.statusCode);
@@ -295,11 +329,12 @@ class LyricsFetcher {
       }
 
       final syllable = want == null && p.caps.contains('syllable');
-      // It passes on Unison's answers to an app that shows their credit.
-      final unison = want == null && p.caps.contains('unison');
+      // It passes on Unison's answers, and lrc.red's where its admin turned that
+      // on, to an app that shows their credit.
+      final live = want == null;
       Map d;
       try {
-        d = await ask(syllable, pin: pin, unison: unison);
+        d = await ask(syllable, pin: pin, live: live);
       } on JellyfinError {
         if (pin == null) rethrow;
         d = const {};
@@ -309,15 +344,20 @@ class LyricsFetcher {
         if (e != null) return e;
       }
       // A picked match SpicyLyrics no longer has: the plugin's own choice instead.
-      if (syllable && pin != null && d['type'] != 'syllable') d = await ask(true, unison: unison);
+      if (syllable && pin != null && d['type'] != 'syllable') d = await ask(true, live: live);
       if (d['type'] == 'syllable') {
         final conv = pin != null || spicyFitsTrack(d['spicy'], s.seconds.toDouble()) ? convertSpicyLyrics(d['spicy']) : null;
         if (conv != null) return Lyrics(conv.lines, conv.credit.provider, credit: conv.credit, held: true);
-        d = await ask(false, unison: unison);
+        d = await ask(false, live: live);
       }
       if (d['type'] == 'unison') {
         final found = parseUnison(d['unison'], s.seconds);
         if (found != null) return Lyrics(found.lines, 'Unison', credit: found.credit, held: found.held);
+        d = await ask(false);
+      }
+      if (d['type'] == 'lrcred') {
+        final red = d['lrcRed'] as Map, found = parseLrcRed('${red['ttml']}', '${red['isrc']}', s.seconds);
+        if (found != null) return Lyrics(found.lines, lrcRedSource, credit: found.credit, held: found.held);
         d = await ask(false);
       }
       final lrc = d['lrc'] as String?;
@@ -336,6 +376,7 @@ class LyricsFetcher {
     if (forced != null) {
       return safe(switch (forced) {
         'Unison' => unison,
+        lrcRedSource => red,
         'Kugou' => () => kugou().timeout(_kugouTimeout),
         'LRCLIB' => lrclib,
         _ => jellyfin,
@@ -347,7 +388,7 @@ class LyricsFetcher {
     if (local != null && pin == null) {
       if (await safe(jellyfin) case final own? when own.synced) return _cache[s.id] = own;
     }
-    final r = await Future.wait([safe(() => spicy(pin)), safe(unison), safe(() => kugou().timeout(_kugouTimeout)), safe(lrclib), safe(jellyfin)]);
+    final r = await Future.wait([safe(() => spicy(pin)), wordTimed(), safe(() => kugou().timeout(_kugouTimeout)), safe(lrclib), safe(jellyfin)]);
     // Kugou's search guesses where LRCLIB's lookup is exact: when the two hold
     // different words, Kugou found another song.
     if (!lyricsTextMatch(r[2]?.lines, r[3]?.lines)) r[2] = null;

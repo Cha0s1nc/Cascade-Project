@@ -25,7 +25,8 @@ namespace Jellyfin.Plugin.CascadeServer.LyricFetch;
 /// preservation, so we keep everything each source will give us.
 ///
 /// SpicyLyrics and Unison are only ever cached for a while, never stored
-/// (<see cref="TrySpicyAsync"/>, <see cref="TryUnisonAsync"/>).
+/// (<see cref="TrySpicyAsync"/>, <see cref="TryUnisonAsync"/>), and so is lrc.red, which an
+/// administrator has to turn on (<see cref="TryLrcRedAsync"/>).
 ///
 /// Store (<see cref="EnsureAsync"/>): by default, sidecars next to the audio file
 /// (see <see cref="Sidecars"/>). With DisableSidecarWrites on, the
@@ -48,6 +49,8 @@ public class LyricsFetcher
     private readonly SpicyLyricsCache _spicyCache;
     private readonly UnisonClient _unison;
     private readonly SpicyLyricsCache _unisonCache;
+    private readonly LrcRedClient _lrcRed;
+    private readonly SpicyLyricsCache _lrcRedCache;
     private readonly IApplicationPaths _appPaths;
 
     /// <summary>Initialises a new instance of <see cref="LyricsFetcher"/>.</summary>
@@ -61,6 +64,8 @@ public class LyricsFetcher
         _spicyCache = new SpicyLyricsCache(appPaths);
         _unison = new UnisonClient(logger);
         _unisonCache = new SpicyLyricsCache(appPaths, "unison-cache");
+        _lrcRed = new LrcRedClient(logger);
+        _lrcRedCache = new SpicyLyricsCache(appPaths, "lrcred-cache");
         _appPaths = appPaths;
     }
 
@@ -298,13 +303,38 @@ public class LyricsFetcher
         var key = $"{audio.Id:N}";
         if (_unisonCache.Get(key) is { } cached) return cached;
         var (title, artist) = TitleArtist(audio);
-        if (SpicyLyricsCache.IsRecentMiss(key) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(artist)) return null;
+        if (SpicyLyricsCache.IsRecentMiss("unison:" + key) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(artist)) return null;
 
         var isrc = audio.Path is null ? null : SpicyIds.NormalizeIsrc(TagReader.Read(audio.Path).Isrc);
         var (raw, asked) = await _unison.FetchAsync(client, title, artist, audio.Album ?? string.Empty, (int)(DurationSec(audio) ?? 0), isrc, ct);
         if (raw is not null) _unisonCache.Put(key, raw);
-        else if (asked) SpicyLyricsCache.MarkMiss(key);
+        else if (asked) SpicyLyricsCache.MarkMiss("unison:" + key);
         return raw;
+    }
+
+    /// <summary>
+    /// lrc.red's TTML for a song someone plays, as the JSON of <see cref="LrcRedLyrics"/>, when
+    /// an administrator turned it on. Kept the way Unison's is.
+    /// </summary>
+    public async Task<string?> TryLrcRedAsync(BaseItem item, HttpClient client, CancellationToken ct)
+    {
+        if (item is not Audio audio || !Plugin.Config.LrcRedLyrics) return null;
+        var key = $"{audio.Id:N}";
+        if (_lrcRedCache.Get(key) is { } cached) return cached;
+        var (title, artist) = TitleArtist(audio);
+        if (SpicyLyricsCache.IsRecentMiss("lrcred:" + key) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(artist)) return null;
+
+        var isrc = audio.Path is null ? null : SpicyIds.NormalizeIsrc(TagReader.Read(audio.Path).Isrc);
+        var (found, asked) = await _lrcRed.FetchAsync(client, title, artist, (int)(DurationSec(audio) ?? 0), isrc, ct);
+        if (found is null)
+        {
+            if (asked) SpicyLyricsCache.MarkMiss("lrcred:" + key);
+            return null;
+        }
+
+        var json = JsonSerializer.Serialize(found);
+        _lrcRedCache.Put(key, json);
+        return json;
     }
 
     /// <summary>The file's length in seconds, or <c>null</c> when Jellyfin does not know it.</summary>

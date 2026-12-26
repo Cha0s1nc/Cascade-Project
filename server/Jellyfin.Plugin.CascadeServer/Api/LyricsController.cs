@@ -10,7 +10,6 @@ using Jellyfin.Plugin.CascadeServer.LyricFetch;
 using Jellyfin.Plugin.CascadeServer.LyricFormat;
 using Jellyfin.Plugin.CascadeServer.LyricStore;
 using MediaBrowser.Common.Configuration;
-using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Net;
@@ -131,6 +130,11 @@ public class LyricsController : ControllerBase
     /// get <c>{ "type": "unison", "source": "unison", "unison": {...} }</c>, Unison's answer
     /// exactly as received.
     /// </param>
+    /// <param name="lrcRed">
+    /// Set by a client that shows lrc.red's lyrics with the link back it asks for. While an
+    /// administrator has it on, it can then get <c>{ "type": "lrcred", "source": "lrc.red",
+    /// "lrcRed": { "isrc", "ttml" } }</c> for a song Unison lacks.
+    /// </param>
     /// <response code="200">
     /// Returns <c>{ "lrc": "...", "type": "karaoke"|"synced", "owner": "mine"|"everyone" }</c>,
     /// with <c>ttml=true</c> possibly <c>{ "type": "ttml", "source": "cascade", "owner", "lyrics": {...} }</c>
@@ -143,7 +147,7 @@ public class LyricsController : ControllerBase
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false)
+    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false, [FromQuery] bool lrcRed = false)
     {
         var item = _libraryManager.GetItemById(itemId);
 
@@ -216,7 +220,10 @@ public class LyricsController : ControllerBase
                 return saved;
 
             // Unison: word-timed, so ahead of anything line-level.
-            if (unison && await UnisonAsync(item) is { } made) return made;
+            if (unison && await LiveAsync((f, client, ct) => f.TryUnisonAsync(item, client, ct)) is { } made)
+                return Ok(new { type = "unison", source = "unison", unison = made });
+            if (lrcRed && await LiveAsync((f, client, ct) => f.TryLrcRedAsync(item, client, ct)) is { } red)
+                return Ok(new { type = "lrcred", source = "lrc.red", lrcRed = red });
 
             // 3. Sidecar .lrc - synced (line-level)
             if (System.IO.File.Exists(files.Lrc))
@@ -268,15 +275,16 @@ public class LyricsController : ControllerBase
         return NotFound();
     }
 
-    private async Task<IActionResult?> UnisonAsync(BaseItem item)
+    /// <summary>One live lookup's JSON answer, or null when it had none or ran out of time.</summary>
+    private async Task<JsonElement?> LiveAsync(Func<LyricsFetcher, HttpClient, CancellationToken, Task<string?>> ask)
     {
         try
         {
             using var cts = new CancellationTokenSource(LiveFetchBudget);
             using var client = LyricsFetcher.CreateHttpClient(_httpClientFactory);
-            if (await new LyricsFetcher(_logger, _appPaths).TryUnisonAsync(item, client, cts.Token) is not { } raw) return null;
+            if (await ask(new LyricsFetcher(_logger, _appPaths), client, cts.Token) is not { } raw) return null;
             using var doc = JsonDocument.Parse(raw);
-            return Ok(new { type = "unison", source = "unison", unison = doc.RootElement.Clone() });
+            return doc.RootElement.Clone();
         }
         catch (OperationCanceledException)
         {

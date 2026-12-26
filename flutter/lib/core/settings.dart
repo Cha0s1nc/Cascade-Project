@@ -154,6 +154,15 @@ class Settings extends ChangeNotifier {
     _changed(_p?.setBool('serverOnlyMode', on));
   }
 
+  /// lrc.red is asked for lyrics too: off until turned on, since its lyrics
+  /// appear to be Apple Music's (lyric_sources.dart lrcRedSource).
+  late bool lrcRedLyrics = _p?.getBool('lrcRedLyrics') ?? false;
+  void setLrcRedLyrics(bool on) {
+    lrcRedLyrics = on;
+    if (!on && lyricsSource == 'lrc.red') _p?.setString('lyricsForcedSource', lyricsSource = 'auto');
+    _changed(_p?.setBool('lrcRedLyrics', on));
+  }
+
   /// Lyric translation exists at all (default on); off hides Translate and
   /// downloads nothing. Separate from [lyricsTranslateOn], whether
   /// translations are showing right now (default off).

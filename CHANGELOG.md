@@ -56,6 +56,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 
 #### Lyrics
 - Word by word lyrics on way more songs, no key needed: [Unison](https://unison.betterlyrics.org) is a new source (made by hand, credited under the lyrics), LRCLIB's word timing gets used, and Kugou gets asked again when it randomly answers nothing
+- Even more of it from [lrc.red](https://lrc.red), off until you turn it on in Settings, Lyrics. Heads up, those look like Apple Music's lyrics
 - Translation of Japanese, Korean, Chinese and Spanish lyrics on your device: Apple Translation on the Mac, Cascade's own models everywhere else
 - Your own Spicy Lyrics key in Settings, Integrations
 

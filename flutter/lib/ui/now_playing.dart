@@ -1002,7 +1002,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
 
   Settings? _settings;
   String? _saved;
-  bool _serverOnly = false;
+  bool _serverOnly = false, _lrcRed = false;
 
   @override
   void didChangeDependencies() {
@@ -1012,8 +1012,9 @@ class _LyricsPanelState extends State<LyricsPanel> {
       lyricsEdited.addListener(_edited);
       _saved = _settings!.lyricsSource;
       _serverOnly = _settings!.serverOnlyLyrics;
+      _lrcRed = _settings!.lrcRedLyrics;
       _pin = _settings!.spicyOverrides[widget.song.id]?.spicyId;
-      _forced = lyricSources.contains(_saved) || serverLyricSources.contains(_saved) ? _saved : null;
+      _forced = _forceable(_saved);
       _lyrics = _fetch();
     }
   }
@@ -1025,6 +1026,9 @@ class _LyricsPanelState extends State<LyricsPanel> {
     super.dispose();
   }
 
+  /// A saved source, or null for one that cannot be forced now.
+  String? _forceable(String? s) => forcedLyricSources(lrcRed: _lrcRed).contains(s) || serverLyricSources.contains(s) ? s : null;
+
   /// The lyrics editor closed on this song: ask again, for what was saved.
   void _edited() {
     if (lyricsEdited.value == widget.song.id && mounted) _force(_forced);
@@ -1032,11 +1036,12 @@ class _LyricsPanelState extends State<LyricsPanel> {
 
   /// The Style menu changed the source or the sizes: follow it live.
   void _settingsChanged() {
-    final saved = _settings!.lyricsSource, only = _settings!.serverOnlyLyrics;
-    if (saved != _saved || only != _serverOnly) {
+    final saved = _settings!.lyricsSource, only = _settings!.serverOnlyLyrics, red = _settings!.lrcRedLyrics;
+    if (saved != _saved || only != _serverOnly || red != _lrcRed) {
       _saved = saved;
       _serverOnly = only;
-      return _force(lyricSources.contains(saved) || serverLyricSources.contains(saved) ? saved : null);
+      _lrcRed = red;
+      return _force(_forceable(saved));
     }
     final pin = _settings!.spicyOverrides[widget.song.id]?.spicyId;
     if (pin != _pin) {
@@ -1051,6 +1056,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
     final f = LibraryScope.read(context).lyrics;
     if (f == null) return _demo;
     f.serverOnly = _settings?.serverOnlyLyrics ?? false;
+    f.lrcRed = _settings?.lrcRedLyrics ?? false;
     final fixes = _settings?.spicyOverrides ?? const {};
     final found = await f.fetch(widget.song, forced: _forced, pin: fixes[widget.song.id]?.spicyId);
     // The next song's too, so its sheet is there the moment it starts.
@@ -1272,7 +1278,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
       constraints: BoxConstraints.tightFor(width: r.width),
       popUpAnimationStyle: Motion.menu,
       items: [
-        for (final (v, label) in [('auto', 'Best available'), for (final s in lyricSources) (s, s)])
+        for (final (v, label) in [('auto', 'Best available'), for (final s in forcedLyricSources(lrcRed: _lrcRed)) (s, s)])
           item(v, (_forced ?? 'auto') == v ? Icon(Icons.check_rounded, size: 16, color: K.accent) : null, label),
         if (widget.phone && canFixMatch(context, widget.song)) ...[
           const PopupMenuDivider(),

@@ -71,6 +71,7 @@
             var config = r[0];
             var users = r[1] || [];
             $('#csDisableSidecarWrites').checked = !!config.DisableSidecarWrites;
+            $('#csLrcRed').checked = !!config.LrcRedLyrics;
             $('#csSpicyKey').value = config.SpicyLyricsSecretKey || '';
             renderUserList('#csLinkUsers', 'csLinkUser', users, config.ServerWideSpotifyLinkUsers);
             renderUserList('#csExplicitUsers', 'csExplicitUser', users, config.ExplicitEditUsers);
@@ -103,6 +104,7 @@
         // Read fresh, so a field this page does not show is kept as it is.
         ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
             config.DisableSidecarWrites = $('#csDisableSidecarWrites').checked;
+            config.LrcRedLyrics = $('#csLrcRed').checked;
             config.SpicyLyricsSecretKey = $('#csSpicyKey').value.trim();
             // Administrators are implied, so only the users actually picked are saved.
             function picked(cls) {
