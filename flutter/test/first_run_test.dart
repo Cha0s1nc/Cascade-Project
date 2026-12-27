@@ -28,11 +28,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
     expect(tester.takeException(), isNull);
     final welcome = find.text('Welcome to Cascade');
-    expect(tester.widget<Opacity>(find.ancestor(of: welcome, matching: find.byType(Opacity)).first).opacity, 0, reason: 'the text waits for the splash');
+    expect(
+      tester.widget<Opacity>(find.ancestor(of: welcome, matching: find.byType(Opacity)).first).opacity,
+      0,
+      reason: 'the text waits for the splash',
+    );
 
     await tester.tap(find.byType(Dialog), warnIfMissed: false);
     await tester.pump();
-    expect(tester.widget<Opacity>(find.ancestor(of: welcome, matching: find.byType(Opacity)).first).opacity, 1, reason: 'a click skips to the end');
+    expect(
+      tester.widget<Opacity>(find.ancestor(of: welcome, matching: find.byType(Opacity)).first).opacity,
+      1,
+      reason: 'a click skips to the end',
+    );
 
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
@@ -41,7 +49,38 @@ void main() {
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
     expect(welcome, findsOneWidget);
-    expect(tester.widget<Opacity>(find.ancestor(of: welcome, matching: find.byType(Opacity)).first).opacity, 1, reason: 'no replay on the way back');
+    expect(
+      tester.widget<Opacity>(find.ancestor(of: welcome, matching: find.byType(Opacity)).first).opacity,
+      1,
+      reason: 'no replay on the way back',
+    );
+  });
+
+  testWidgets('someone past the first run sees only the lyrics step, its switches as in Settings', (tester) async {
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    final player = Player(audio: false, settings: await Settings.load())..playing = false;
+    await tester.pumpWidget(CascadeApp(player: player, demo: true));
+    await tester.pumpAndSettle();
+    final home = tester.element(find.byType(Navigator).first);
+    showFirstRun(home, LibraryScope.read(home), player.settings, seen: 1);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final card = find.byType(Dialog);
+    Finder inCard(String t) => find.descendant(of: card, matching: find.text(t));
+    expect(inCard('Lyrics'), findsOneWidget);
+    expect(inCard('Welcome to Cascade'), findsNothing);
+    expect(inCard('Back'), findsNothing);
+    final switches = tester.widgetList<SwitchListTile>(find.descendant(of: card, matching: find.byType(SwitchListTile))).map((w) => w.value);
+    expect(switches, [true, false, false], reason: 'only Karaoke Mugen starts on');
+    await tester.tap(inCard('Also use lrcmux'));
+    await tester.pumpAndSettle();
+    expect(player.settings.lrcmuxLyrics, isTrue);
+    await tester.tap(inCard('Done'));
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
   });
 
   // Windows and Linux draw their own window buttons, and the wizard's barrier

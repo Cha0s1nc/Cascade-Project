@@ -11,7 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// The setup wizard's revision here, and the key that keeps the one last seen
 /// (ui/first_run.dart). Each app counts its own (the desktop's is at 5).
-const firstRunRevision = 1;
+/// 2 added the lyrics step.
+const firstRunRevision = 2;
 const firstRunSeenKey = 'flutterWizardSeen';
 
 /// Whether the desktop app's config says its setup wizard was done, either

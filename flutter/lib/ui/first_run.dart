@@ -1,9 +1,10 @@
 // The first-run wizard, after the first sign-in: the few choices worth making
 // up front, as the desktop's (renderer.js FIRSTRUN_STEPS). A welcome slide
 // that plays the desktop's launch splash inside the card, then libraries (only
-// when there is a choice), crossfade, streaming quality, and how Now Playing
-// looks. The desktop's button, translation and telemetry steps have nothing
-// to set here yet. Bumping the revision shows the steps added since.
+// when there is a choice), crossfade, streaming quality, how Now Playing looks,
+// and which lyrics sources to use. The desktop's button, translation and
+// telemetry steps have nothing to set here yet. Bumping the revision shows only
+// the steps added since, with no welcome slide.
 //
 // The look was tuned in docs/demos/wizard-tuning.html (2026-12-06): a 444 px
 // card with 33 px padding, a light dim with a blur behind it, progress dots,
@@ -18,6 +19,7 @@ import 'package:cascade/core/electron_import.dart' show firstRunRevision, firstR
 import 'package:cascade/core/library.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/ui/lyric_switches.dart';
 import 'package:cascade/ui/tips.dart';
 import 'package:cascade/ui/title_bar.dart';
 import 'package:cascade/ui/widgets.dart';
@@ -31,24 +33,30 @@ Future<bool> maybeShowFirstRun(BuildContext context, Library lib, Settings s) as
   _showing = true;
   try {
     final prefs = await SharedPreferences.getInstance();
-    if ((prefs.getInt(firstRunSeenKey) ?? 0) >= firstRunRevision || !context.mounted) return false;
-    await showFirstRun(context, lib, s);
+    final seen = prefs.getInt(firstRunSeenKey) ?? 0;
+    if (seen >= firstRunRevision || !context.mounted) return false;
+    final show = seen < 1 || _asksLyrics(lib, s);
+    if (show) await showFirstRun(context, lib, s, seen: seen);
     await prefs.setInt(firstRunSeenKey, firstRunRevision);
-    tipTourReady.value = true;
-    return true;
+    if (show) tipTourReady.value = true;
+    return show;
   } finally {
     _showing = false;
   }
 }
 
-/// The wizard itself, seen or not.
+/// Whether there is a lyrics source to choose: not with only the server asked,
+/// where they are its admin's to turn on.
+bool _asksLyrics(Library lib, Settings s) => !s.serverOnlyLyrics || lib.local != null;
+
+/// The wizard itself, seen or not: the steps added since revision [seen].
 ///
 /// The barrier covers the window's own buttons on Windows and Linux, where
 /// Cascade draws them, so a copy of the bar sits above it in the same place:
 /// the window still moves, and its X still closes Cascade. Closing halfway
 /// never reaches maybeShowFirstRun's "seen", so setup comes back next launch.
 /// (The Mac's traffic lights are the system's and were never covered.)
-Future<void> showFirstRun(BuildContext context, Library lib, Settings s) => showDialog<void>(
+Future<void> showFirstRun(BuildContext context, Library lib, Settings s, {int seen = 0}) => showDialog<void>(
   context: context,
   barrierDismissible: false,
   barrierColor: Colors.black.withValues(alpha: 0.22),
@@ -63,7 +71,7 @@ Future<void> showFirstRun(BuildContext context, Library lib, Settings s) => show
         Positioned.fill(
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-            child: _FirstRun(lib: lib, s: s),
+            child: _FirstRun(lib: lib, s: s, seen: seen),
           ),
         ),
         Positioned(top: 0, left: 0, right: 0, child: BareTitleBar(height: desktop ? 48 : 40)),
@@ -73,16 +81,19 @@ Future<void> showFirstRun(BuildContext context, Library lib, Settings s) => show
 );
 
 class _FirstRun extends StatefulWidget {
-  const _FirstRun({required this.lib, required this.s});
+  const _FirstRun({required this.lib, required this.s, required this.seen});
   final Library lib;
   final Settings s;
+  final int seen;
 
   @override
   State<_FirstRun> createState() => _FirstRunState();
 }
 
 class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixin {
-  int _step = 0;
+  /// 0 is the welcome slide, which only a first run has.
+  late int _step = _first;
+  int get _first => widget.seen < 1 ? 0 : 1;
 
   /// Which way the last step change went, for the slide: 1 on, -1 back.
   int _dir = 1;
@@ -110,6 +121,11 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
   }
 
   List<(String, String, Widget Function())> get _steps => [
+    if (widget.seen < 1) ..._firstSteps,
+    if (_asksLyrics(widget.lib, widget.s)) ('Lyrics', 'Cascade looks in a few places for lyrics. These ones are up to you.', _lyrics),
+  ];
+
+  List<(String, String, Widget Function())> get _firstSteps => [
     if (widget.lib.musicLibs.length > 1 || widget.lib.movieLibs.isNotEmpty || widget.lib.showLibs.isNotEmpty)
       ('Your libraries', 'Pick what Cascade shows. You can change this in Settings.', _libraries),
     ('Crossfade', 'Fade each song into the next, or play them back to back.', _crossfade),
@@ -127,8 +143,8 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
       mainAxisAlignment: MainAxisAlignment.end,
       spacing: 8,
       children: [
-        if (!welcome) Pill('Back', primary: false, onTap: () => _go(-1)),
-        Pill(last ? 'Start listening' : 'Next', onTap: () => last ? Navigator.pop(context) : _go(1)),
+        if (_step > _first) Pill('Back', primary: false, onTap: () => _go(-1)),
+        Pill(last ? (_first == 0 ? 'Start listening' : 'Done') : 'Next', onTap: () => last ? Navigator.pop(context) : _go(1)),
       ],
     );
     return ListenableBuilder(
@@ -153,7 +169,7 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
                   AnimatedSize(
                     duration: Motion.slow,
                     curve: Curves.easeInOutCubic,
-                    child: welcome
+                    child: welcome || steps.length == 1
                         ? const SizedBox(width: double.infinity)
                         : Padding(
                             padding: const EdgeInsets.only(bottom: 8),
@@ -340,6 +356,20 @@ class _FirstRunState extends State<_FirstRun> with SingleTickerProviderStateMixi
       ),
     );
   }
+
+  Widget _lyrics() => Column(
+    spacing: 7,
+    children: [
+      for (final x in lyricSwitches(widget.s))
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(x.title, style: ts(14, w: FontWeight.w500)),
+          subtitle: Text(x.subtitle, style: ts(13, c: K.text3)),
+          value: x.on,
+          onChanged: x.set,
+        ),
+    ],
+  );
 }
 
 /// The subtitle under each title: upright, smaller than [Txt.voice].
