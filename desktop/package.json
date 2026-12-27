@@ -109,7 +109,7 @@
     "directories": {
       "output": "dist"
     },
-    "afterPack": "scripts/adhoc-sign.js",
+    "afterPack": "scripts/after-pack.js",
     "afterAllArtifactBuild": "scripts/dmg-lzma.js",
     "mac": {
       "category": "public.app-category.music",

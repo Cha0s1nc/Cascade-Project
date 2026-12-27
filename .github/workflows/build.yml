@@ -372,6 +372,30 @@ jobs:
       - name: Build (Linux)
         run: npm run build:linux
 
+      # scripts/linux-modes.js fixes the modes before packing; this checks the
+      # packages themselves, since a deb or rpm with files writable by other
+      # users lets anyone on the machine swap Cascade's binary (2.4.1 did).
+      # Symlinks are 777 by nature and skipped.
+      - name: Check package file modes
+        run: |
+          set -euo pipefail
+          bad=0
+          for f in dist/*.deb; do
+            if dpkg-deb -c "$f" | awk '$1 !~ /^l/ && (substr($1,6,1)=="w" || substr($1,9,1)=="w")' | grep .; then
+              echo "::error::$f has group/world-writable files"; bad=1; fi
+          done
+          for f in dist/*.rpm; do
+            if rpm -qlvp "$f" | awk '$1 !~ /^l/ && (substr($1,6,1)=="w" || substr($1,9,1)=="w")' | grep .; then
+              echo "::error::$f has group/world-writable files"; bad=1; fi
+          done
+          for f in dist/*.AppImage; do
+            rm -rf squashfs-root && chmod +x "$f" && "./$f" --appimage-extract >/dev/null
+            if find squashfs-root -not -type l -perm /022 | grep .; then
+              echo "::error::$f has group/world-writable files"; bad=1; fi
+            rm -rf squashfs-root
+          done
+          exit $bad
+
       - name: Upload AppImage
         uses: actions/upload-artifact@v7
         with:
