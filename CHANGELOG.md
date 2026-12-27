@@ -53,11 +53,15 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 - Vinyl cover style: sleeves and records through the crossfade, spinning at the song's tempo with [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install)
 - Fix the match: search Spicy Lyrics for the right lyrics, pin them and nudge the timing
 - Lyrics and Queue switch over their own panel
+- The file's format is a small pill now, click it for the bit depth, sample rate and bitrate. If your server converts the song, it says so and shows both
+- Click into another app and the controls fade out, leaving the cover and lyrics. Move the mouse over Cascade and they're back (Compact mode too)
 
 #### Lyrics
 - Word by word lyrics on way more songs, no key needed: [Unison](https://unison.betterlyrics.org) is a new source (made by hand, credited under the lyrics), LRCLIB's word timing gets used, and Kugou gets asked again when it randomly answers nothing
 - Even more of it from [lrc.red](https://lrc.red), off until you turn it on in Settings, Lyrics. Heads up, those look like Apple Music's lyrics
 - Translation of Japanese, Korean, Chinese and Spanish lyrics on your device: Apple Translation on the Mac, Cascade's own models everywhere else
+- Every source gets credited under the lyrics, not just Spicy Lyrics and Unison
+- Smaller lyrics pill that's see-through until you hover over the lyrics
 - Your own Spicy Lyrics key in Settings, Integrations
 
 #### Video

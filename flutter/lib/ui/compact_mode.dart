@@ -27,6 +27,7 @@ import 'package:cascade/platform/media_controls.dart' show videoSession;
 import 'package:cascade/ui/compact_library.dart';
 import 'package:cascade/ui/desktop.dart';
 import 'package:cascade/ui/lyrics_view.dart' show tuningJson;
+import 'package:cascade/ui/controls_fade.dart';
 import 'package:cascade/ui/now_playing.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/title_bar.dart';
@@ -407,12 +408,12 @@ class CompactView extends StatefulWidget {
   State<CompactView> createState() => _CompactViewState();
 }
 
-class _CompactViewState extends State<CompactView> with WindowListener {
+class _CompactViewState extends State<CompactView> with WindowListener, ControlsFade {
   final Nav _pages = _nav ?? Nav();
   final NowPlaying _panels = _np ?? NowPlaying();
   late final bool _wasOpen = _panels.open;
-  bool _showVolume = false, _idle = false, _over = false;
-  Timer? _keep, _volumeOff, _slid, _idleTimer;
+  bool _showVolume = false, _over = false;
+  Timer? _keep, _volumeOff, _slid;
 
   /// The card still sliding out of view, drawn until it is covered.
   CompactCard? _leaving;
@@ -433,26 +434,18 @@ class _CompactViewState extends State<CompactView> with WindowListener {
     _panels.addListener(_opened);
     if (inlineTitleBar) windowManager.addListener(this);
     compactLyrics.toggle = _turnLyrics;
-    _wake();
   }
 
   /// The pills and controls fade out when nothing moves or is pressed for a
-  /// while, as Focus's do. Nothing else moves, and they still take a click:
-  /// a pointer resting on Pause can press it.
-  void _wake() {
-    if (_idle) {
-      setState(() => _idle = false);
-      if (_over) _lights(true);
-    }
-    _idleTimer?.cancel();
-    _idleTimer = Timer(controlsIdle(PlayerScope.read(context).settings), () {
-      if (!mounted) return;
-      setState(() => _idle = true);
-      _lights(false);
-    });
-  }
+  /// while, or once another window is the active one, as Focus's do.
+  @override
+  bool get fadesWhenIdle => true;
 
-  Widget _fades(Widget child) => _Fades(hidden: _idle, child: child);
+  /// The Mac's window buttons go with them.
+  @override
+  void controlsFaded(bool hidden) => _lights(!hidden && _over);
+
+  Widget _fades(Widget child) => Fades(hidden: controlsHidden, child: child);
 
   void _opened() => _panels.open && !_wasOpen ? closeCompact() : null;
 
@@ -461,7 +454,6 @@ class _CompactViewState extends State<CompactView> with WindowListener {
     _keep?.cancel();
     _volumeOff?.cancel();
     _slid?.cancel();
-    _idleTimer?.cancel();
     compactLyrics.toggle = null;
     _pages.removeListener(closeCompact);
     _panels.removeListener(_opened);
@@ -486,9 +478,9 @@ class _CompactViewState extends State<CompactView> with WindowListener {
   @override
   void onWindowClose() => closeCompact();
 
-  void _pointer(bool over) {
+  void _hovered(bool over) {
     _over = over;
-    if (over) _wake();
+    if (over) wakeControls();
     _lights(over);
   }
 
@@ -631,22 +623,15 @@ class _CompactViewState extends State<CompactView> with WindowListener {
               child: Focus(
                 autofocus: true,
                 onKeyEvent: (_, _) {
-                  _wake();
+                  wakeControls();
                   return KeyEventResult.ignored;
                 },
-                child: Listener(
-                  onPointerDown: (_) => _wake(),
-                  onPointerMove: (_) => _wake(),
-                  onPointerSignal: (_) => _wake(),
-                  onPointerPanZoomUpdate: (_) => _wake(),
-                  child: MouseRegion(
-                    onEnter: (_) => _pointer(true),
-                    onHover: (_) => _wake(),
-                    onExit: (_) => _pointer(false),
-                    child: Scaffold(
-                      backgroundColor: _steps.first,
-                      body: LayoutBuilder(builder: (context, box) => _cascade(p, box.maxHeight, still)),
-                    ),
+                child: MouseRegion(
+                  onEnter: (_) => _hovered(true),
+                  onExit: (_) => _hovered(false),
+                  child: Scaffold(
+                    backgroundColor: _steps.first,
+                    body: LayoutBuilder(builder: (context, box) => _cascade(p, box.maxHeight, still)),
                   ),
                 ),
               ),
@@ -683,7 +668,7 @@ class _CompactViewState extends State<CompactView> with WindowListener {
           height: min(height, at.player),
           child: _wheel(
             p,
-            _Player(p: p, idle: _idle, open: at.body > 0, pinned: p.settings.compactPinned, onPin: () => _pin(p), onFold: () => _fold(height, still)),
+            _Player(p: p, idle: controlsHidden, open: at.body > 0, pinned: p.settings.compactPinned, onPin: () => _pin(p), onFold: () => _fold(height, still)),
           ),
         ),
         for (final c in CompactCard.values)
@@ -808,7 +793,7 @@ class _CompactViewState extends State<CompactView> with WindowListener {
             ? Center(
                 child: Text(song == null ? 'Nothing playing' : 'No lyrics for this one.', style: ts(13, c: K.text2)),
               )
-            : LyricsPanel(key: ValueKey(song.id), song: song, size: 21, showSource: !_idle),
+            : LyricsPanel(key: ValueKey(song.id), song: song, size: 21, showSource: !controlsHidden),
       CompactCard.queue => const QueuePanel(heading: false),
       CompactCard.library => const CompactLibrary(),
     };
@@ -844,16 +829,6 @@ class _CompactViewState extends State<CompactView> with WindowListener {
       ),
     ),
   );
-}
-
-/// Controls that fade out in place when [hidden].
-class _Fades extends StatelessWidget {
-  const _Fades({required this.hidden, required this.child});
-  final bool hidden;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedOpacity(opacity: hidden ? 0 : 1, duration: Motion.long, alwaysIncludeSemantics: true, child: child);
 }
 
 /// The song, the transport and the seek bar, on top of the cascade or alone as
@@ -900,7 +875,7 @@ class _Player extends StatelessWidget {
                   ),
                 ),
               ),
-              _Fades(
+              Fades(
                 hidden: idle,
                 child: Row(
                   children: [
@@ -918,7 +893,7 @@ class _Player extends StatelessWidget {
               ),
             ],
           ),
-          _Fades(
+          Fades(
             hidden: idle,
             child: SizedBox(
               height: 34,

@@ -1,5 +1,5 @@
-// The lyrics source pill's menu opens under it at exactly its width, and
-// holds only the sources (Fix the match and Edit lyrics moved to the top bar).
+// The lyrics source pill is small, and its menu opens under it at a width of
+// its own, and holds only the sources (Fix the match and Edit lyrics moved to the top bar).
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/main.dart';
@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('the source menu is as wide as the pill', (tester) async {
+  testWidgets('the source menu opens under the pill, wider than it', (tester) async {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(1440, 900);
@@ -33,7 +33,9 @@ void main() {
     }
     final menu = find.ancestor(of: find.text('Best available'), matching: find.byWidgetPredicate((w) => w is Material && w.type == MaterialType.card));
     final menuRect = tester.getRect(menu.first);
-    expect(menuRect.width, closeTo(pillRect.width, 0.5));
+    expect(menuRect.width, PillLook.menuWidth);
+    expect(pillRect.width, lessThan(PillLook.menuWidth));
+    expect(pillRect.height, lessThan(26));
     expect(menuRect.left, closeTo(pillRect.left, 0.5));
     expect(menuRect.top, greaterThan(pillRect.bottom), reason: 'under the pill, not over it');
     expect(find.text('Fix the match…'), findsNothing);

@@ -10,6 +10,10 @@ class MainFlutterWindow: NSWindow {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
+    // Now Playing's and Compact mode's controls hide while another window is the active one, and
+    // come back as the pointer moves over them (ui/controls_fade.dart). By default Flutter hears
+    // of the pointer only in the active window; Windows and Linux always say.
+    flutterViewController.mouseTrackingMode = .always
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)

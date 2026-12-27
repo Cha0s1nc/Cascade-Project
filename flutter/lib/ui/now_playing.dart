@@ -17,7 +17,6 @@ import 'package:cascade/core/data.dart';
 import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/lyric_translation.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
-import 'package:cascade/core/offline_index.dart' show lyricsSourceKey;
 import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/queue.dart' show SkipDirection;
@@ -32,6 +31,7 @@ import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/lyrics_view.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/controls.dart';
+import 'package:cascade/ui/controls_fade.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/settings_panel.dart' show sleepMinutes;
 import 'package:cascade/ui/style_menu.dart';
@@ -131,7 +131,9 @@ class _NowPlayingLayerState extends State<NowPlayingLayer> {
     return Stack(
       children: [
         // Paused under Now Playing, so a tip anchored on the page lets go.
-        Positioned.fill(child: TickerMode(enabled: !np.open, child: widget.body)),
+        Positioned.fill(
+          child: TickerMode(enabled: !np.open, child: widget.body),
+        ),
         Positioned.fill(
           child: IgnorePointer(
             ignoring: !np.open,
@@ -359,13 +361,11 @@ class NowPlayingView extends StatefulWidget {
   State<NowPlayingView> createState() => _NowPlayingViewState();
 }
 
-/// How long until Focus and Compact mode hide their controls (the Style menu's
-/// Hide after).
-Duration controlsIdle(Settings s) => Duration(milliseconds: (({...styleDesktop, ...s.shownLyricStyle}['controlsIdleSeconds'] ?? 3) * 1000).round());
-
-class _NowPlayingViewState extends State<NowPlayingView> {
-  bool _idle = false;
-  Timer? _idleTimer;
+class _NowPlayingViewState extends State<NowPlayingView> with ControlsFade {
+  /// Focus hides its controls when nothing moves; the usual layout only while
+  /// another window is the active one.
+  @override
+  bool get fadesWhenIdle => PlayerScope.read(context).settings.nowPlayingLayout == 'focus';
 
   /// The song Now Playing opened on: later songs' lyrics roll in.
   late final String _openedOn = PlayerScope.read(context).song?.id ?? '';
@@ -374,31 +374,6 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   /// (ArtStack). The lyrics then roll the other way.
   final _direction = SkipDirection();
   bool get _back => _direction.back;
-
-  @override
-  void initState() {
-    super.initState();
-    _wake();
-  }
-
-  @override
-  void dispose() {
-    _idleTimer?.cancel();
-    super.dispose();
-  }
-
-  /// Focus hides its controls after the tuned idle time; the mouse brings
-  /// them back.
-  void _wake() {
-    if (_idle) setState(() => _idle = false);
-    _idleTimer?.cancel();
-    _idleTimer = Timer(
-      controlsIdle(PlayerScope.read(context).settings),
-      () {
-        if (mounted) setState(() => _idle = true);
-      },
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -433,7 +408,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   }
 
   Widget _view(BuildContext context, Player p, NowPlaying np, Song song, String layout) {
-    return MouseRegion(onHover: (_) => _wake(), child: layout == 'focus' ? _focus(context, p, song) : _split(context, p, np, song));
+    return layout == 'focus' ? _focus(context, p, song) : _split(context, p, np, song);
   }
 
   /// The Style menu inside Now Playing, as the desktop's: the art and
@@ -552,11 +527,17 @@ class _NowPlayingViewState extends State<NowPlayingView> {
             ],
           ),
           const SizedBox(height: 14),
-          QualityLine(song: song),
+          Fades(
+            hidden: controlsHidden,
+            child: QualityPill(song: song),
+          ),
           const SizedBox(height: 26),
-          SizedBox(
-            width: max(art + 60, _underWidth),
-            child: _UnderControls(p: p),
+          Fades(
+            hidden: controlsHidden,
+            child: SizedBox(
+              width: max(art + 60, _underWidth),
+              child: _UnderControls(p: p),
+            ),
           ),
         ],
       );
@@ -593,7 +574,10 @@ class _NowPlayingViewState extends State<NowPlayingView> {
               // right); songs' lyrics roll (lyricsRoll).
               child: Column(
                 children: [
-                  _PanelSwitch(np: np),
+                  Fades(
+                    hidden: controlsHidden,
+                    child: _PanelSwitch(np: np),
+                  ),
                   const SizedBox(height: 12),
                   Expanded(
                     child: AnimatedSwitcher(
@@ -615,7 +599,7 @@ class _NowPlayingViewState extends State<NowPlayingView> {
                           : KeyedSubtree(
                               key: const ValueKey('l'),
                               child: lyricsRoll(
-                                LyricsPanel(key: ValueKey(song.id), song: song, rollIn: song.id != _openedOn, rollBack: _back),
+                                LyricsPanel(key: ValueKey(song.id), song: song, showSource: !controlsHidden, rollIn: song.id != _openedOn, rollBack: _back),
                                 back: _back,
                               ),
                             ),
@@ -634,9 +618,11 @@ class _NowPlayingViewState extends State<NowPlayingView> {
     fit: StackFit.expand,
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(80, 40, 80, 40),
+        // The credit under the lyrics always shows, so it stays above the
+        // controls (which come and go over the rest).
+        padding: const EdgeInsets.fromLTRB(80, 40, 80, 112),
         child: lyricsRoll(
-          LyricsPanel(key: ValueKey(song.id), song: song, size: 54, center: true, showSource: !_idle, rollIn: song.id != _openedOn, rollBack: _back),
+          LyricsPanel(key: ValueKey(song.id), song: song, size: 54, center: true, showSource: !controlsHidden, rollIn: song.id != _openedOn, rollBack: _back),
           back: _back,
         ),
       ),
@@ -672,9 +658,8 @@ class _NowPlayingViewState extends State<NowPlayingView> {
         left: 0,
         right: 0,
         bottom: 12,
-        child: AnimatedOpacity(
-          opacity: _idle ? 0 : 1,
-          duration: Motion.long,
+        child: Fades(
+          hidden: controlsHidden,
           child: Center(
             child: SizedBox(width: 520, child: _UnderControls(p: p, compact: true)),
           ),
@@ -684,18 +669,19 @@ class _NowPlayingViewState extends State<NowPlayingView> {
   );
 }
 
-/// The song's quality under its title: format, bit depth, sample rate and
-/// bitrate, or what the server converts it to. Asked of the server once per
-/// song (lists leave the file details out to stay small).
-class QualityLine extends StatefulWidget {
-  const QualityLine({super.key, required this.song});
+/// The song's file format under its title, as a small pill; a click opens the
+/// rest (bit depth, sample rate, bitrate) under it. When the server converts
+/// the song it reads "FLAC → MP3", and the popup shows both. Asked of the
+/// server once per song (lists leave the file details out to stay small).
+class QualityPill extends StatefulWidget {
+  const QualityPill({super.key, required this.song});
   final Song song;
 
   @override
-  State<QualityLine> createState() => _QualityLineState();
+  State<QualityPill> createState() => _QualityPillState();
 }
 
-class _QualityLineState extends State<QualityLine> {
+class _QualityPillState extends State<QualityPill> {
   static final _cache = <String, Map?>{};
   Map? _item;
 
@@ -706,7 +692,7 @@ class _QualityLineState extends State<QualityLine> {
   }
 
   @override
-  void didUpdateWidget(QualityLine old) {
+  void didUpdateWidget(QualityPill old) {
     super.didUpdateWidget(old);
     if (old.song.id != widget.song.id) _load();
   }
@@ -723,27 +709,113 @@ class _QualityLineState extends State<QualityLine> {
   @override
   Widget build(BuildContext context) {
     final p = PlayerScope.read(context);
-    final q = qualityOf(_item, converted: p.converted, maxBitrate: p.settings.maxStreamingBitrate);
-    return AnimatedOpacity(
-      opacity: q.isEmpty ? 0 : 1,
-      duration: Motion.slow,
-      child: Wrap(
-        spacing: 22,
-        runSpacing: 10,
-        children: [
-          for (final (label, value) in q)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(value, style: ts(14, w: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(label.toUpperCase(), style: Txt.caps()),
-              ],
-            ),
-        ],
+    final file = qualityOf(_item);
+    final playing = p.converted ? qualityOf(_item, converted: true, maxBitrate: p.settings.maxStreamingBitrate) : file;
+    String? format(List<(String, String)> q) => q.where((x) => x.$1 == 'Format').firstOrNull?.$2;
+    final from = format(file), to = format(playing);
+    final changed = p.converted && to != null;
+    // A file whose format the server does not name still has its numbers.
+    final label = changed ? '${from == null ? '' : '$from '}\u2192 $to' : to ?? 'File details';
+    return SizedBox(
+      // Kept while the details load, and for a song without any.
+      height: 24,
+      child: AnimatedSwitcher(
+        duration: Motion.slow,
+        layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+        child: playing.isEmpty
+            ? const SizedBox.shrink()
+            : Builder(
+                key: ValueKey(label),
+                builder: (pill) => Tooltip(
+                  message: 'File details',
+                  waitDuration: const Duration(milliseconds: 500),
+                  child: Hover(
+                    radius: 99,
+                    label: changed ? '${from == null ? 'Converted' : '$from, converted'} to $to' : label,
+                    onTap: () => showMenu<void>(
+                      context: pill,
+                      position: _underPill(pill, _QualityDetails.width),
+                      constraints: const BoxConstraints.tightFor(width: _QualityDetails.width),
+                      semanticLabel: 'File details',
+                      popUpAnimationStyle: Motion.menu,
+                      items: [
+                        _QualityDetails([
+                          if (changed) ...[
+                            ('Playing', playing.where((x) => x.$1 != 'From').toList()),
+                            if (file.isNotEmpty) ('Original file', file),
+                          ] else
+                            ('File', file),
+                        ]),
+                      ],
+                    ),
+                    builder: (_, on) => ExcludeSemantics(
+                      child: SmallPill(label: label, lit: true, on: on, trailing: Icons.expand_more_rounded),
+                    ),
+                  ),
+                ),
+              ),
       ),
     );
   }
+}
+
+/// The popup's one entry: nothing in it to press, so the menu only closes, on
+/// Escape or a click elsewhere.
+class _QualityDetails extends PopupMenuEntry<Never> {
+  const _QualityDetails(this.groups);
+  final List<(String, List<(String, String)>)> groups;
+  static const width = 200.0;
+
+  /// Only used to line up with a chosen value, and there is none.
+  @override
+  double get height => 0;
+  @override
+  bool represents(void value) => false;
+
+  @override
+  State<_QualityDetails> createState() => _QualityDetailsState();
+}
+
+class _QualityDetailsState extends State<_QualityDetails> {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, (title, rows)) in widget.groups.indexed) ...[
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 12, bottom: 4),
+            child: Text(title.toUpperCase(), semanticsLabel: title, style: Txt.caps()),
+          ),
+          for (final (label, value) in rows)
+            MergeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(label, style: ts(12, c: K.text2)),
+                    ),
+                    Text(value, style: ts(12, w: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Where a menu [width] wide opens under [pill]: level with its left edge, or
+/// [centered] on it. showMenu keeps it inside the window.
+RelativeRect _underPill(BuildContext pill, double width, {bool centered = false, double gap = 6}) {
+  final box = pill.findRenderObject()! as RenderBox;
+  final overlay = Overlay.of(pill).context.findRenderObject()! as RenderBox;
+  // Both corners, as a small window draws the art's column scaled down.
+  final r = Rect.fromPoints(box.localToGlobal(Offset.zero, ancestor: overlay), box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay));
+  return RelativeRect.fromRect(Rect.fromLTWH(centered ? r.center.dx - width / 2 : r.left, r.bottom + gap, width, 0), Offset.zero & overlay.size);
 }
 
 /// The transport, seek bar and extras when they leave the player bar.
@@ -770,7 +842,11 @@ class _UnderControls extends StatelessWidget {
           ),
           SizedBox(
             width: 40,
-            child: RollingText(fmt(p.length), textAlign: TextAlign.right, style: ts(11, c: K.text3, tab: true)),
+            child: RollingText(
+              fmt(p.length),
+              textAlign: TextAlign.right,
+              style: ts(11, c: K.text3, tab: true),
+            ),
           ),
         ],
       ),
@@ -903,12 +979,27 @@ class LyricsPanel extends StatefulWidget {
   /// Rolling in from above, after going back a song.
   final bool rollBack;
 
-  /// Focus hides the source pill with its other controls when idle.
+  /// The source pill hides with the view's other controls (ControlsFade).
   final bool showSource;
 
   @override
   State<LyricsPanel> createState() => _LyricsPanelState();
 }
+
+/// The credit of each source that brings none of its own, by [Lyrics.source]
+/// (less its " (plain)"). A source that names people or links to the song's
+/// own page fills [Lyrics.credit] instead. One in neither shows no credit
+/// rather than a guess.
+final _sourceCredits = <String, ({String name, String? url})>{
+  'LRCLIB': (name: 'Lyrics from LRCLIB', url: 'https://lrclib.net'),
+  'Kugou': (name: 'Lyrics from Kugou', url: 'https://www.kugou.com'),
+  'Jellyfin': (name: 'Lyrics from your Jellyfin server', url: null),
+  'Your file': (name: 'Lyrics from your own file', url: null),
+  'Your lyrics': (name: 'Your own lyrics', url: null),
+  // The plugin does not say where a file it serves was first found, so this
+  // names the server and no more.
+  for (final s in ['Cascade', ...serverLyricSources]) s: (name: 'Lyrics from Cascade Server', url: null),
+};
 
 /// Who the lyrics are from, under them. SpicyLyrics' terms want the provider,
 /// and a community sync's uploader and maker, on screen wherever its lyrics
@@ -923,11 +1014,8 @@ List<({String role, String name, String? url})> lyricsCreditParts(Lyrics? l) {
     ];
   }
   if (l == null || l.lines.isEmpty) return const [];
-  return switch (lyricsSourceKey(l.source, false)) {
-    'lrclib' => const [(role: '', name: 'LRCLIB', url: null)],
-    'kugou' => const [(role: '', name: 'Kugou', url: null)],
-    _ => const [],
-  };
+  final from = _sourceCredits[l.source.replaceFirst(' (plain)', '')];
+  return [if (from != null) (role: '', name: from.name, url: from.url)];
 }
 
 String? lyricsCredit(Lyrics? l) {
@@ -978,7 +1066,79 @@ class LyricsCredit extends StatelessWidget {
   }
 }
 
+/// How Now Playing's small pills look. The ones over the lyrics are clear with
+/// a faint label at rest, and fill in while the pointer is over the lyrics;
+/// the file format's is always filled in. Jon's pick; change it here.
+abstract final class PillLook {
+  static const double restFill = 0, hoverFill = 0.7;
+  static const double restLabel = 0.25, hoverLabel = 1;
+  static const double text = 11, icon = 13;
+  static const padding = EdgeInsets.symmetric(horizontal: 9, vertical: 4);
+  static const fade = Motion.long;
+
+  /// The source menu keeps its own width, as the pill is narrower than its rows.
+  static const double menuWidth = 160;
+
+  /// Clear room above and below that still takes a tap, for a finger.
+  static const double touchRoom = 8;
+}
+
+/// One small pill: [lit] when filled in (over the lyrics, while the pointer is
+/// there), [on] while the pointer is over the pill itself or the keyboard is on
+/// it, which lights it too. [active] is a switch that is on, filled in the accent.
+class SmallPill extends StatelessWidget {
+  const SmallPill({super.key, required this.label, required this.lit, required this.on, this.icon, this.trailing, this.active = false, this.phone = false});
+  final String label;
+  final IconData? icon, trailing;
+  final bool lit, on, active, phone;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: lit || on ? 1 : 0),
+    duration: calm(context) ? Duration.zero : PillLook.fade,
+    curve: Curves.easeOut,
+    builder: (_, t, _) {
+      // Faded by color, never Opacity: a screen reader still reads it at rest.
+      final ink = (on || active ? K.text : K.text2).withValues(alpha: ui.lerpDouble(PillLook.restLabel, PillLook.hoverLabel, t));
+      final fill = active ? (on ? 0.32 : 0.22) : PillLook.hoverFill;
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: phone ? PillLook.touchRoom : 0),
+        child: Container(
+          padding: PillLook.padding,
+          decoration: BoxDecoration(
+            color: (active ? K.accent : K.surface).withValues(alpha: ui.lerpDouble(PillLook.restFill, fill, t)),
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon, size: PillLook.icon, color: ink), const SizedBox(width: 5)],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ts(PillLook.text, c: ink),
+                ),
+              ),
+              if (trailing != null) Icon(trailing, size: PillLook.icon, color: ink),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _LyricsPanelState extends State<LyricsPanel> {
+  /// The pointer is over the panel, or the source menu is open (which takes
+  /// the pointer): the pills light up. A listenable, so the lyrics under it
+  /// are not rebuilt for it.
+  final _over = ValueNotifier(false), _menuOpen = ValueNotifier(false);
+
+  /// A phone has no pointer to light them with, so there they always are.
+  bool get _lit => widget.phone || _over.value || _menuOpen.value;
+
   Future<Lyrics?>? _lyrics;
   String? _forced;
 
@@ -1023,6 +1183,8 @@ class _LyricsPanelState extends State<LyricsPanel> {
   void dispose() {
     _settings?.removeListener(_settingsChanged);
     lyricsEdited.removeListener(_edited);
+    _over.dispose();
+    _menuOpen.dispose();
     super.dispose();
   }
 
@@ -1097,46 +1259,52 @@ class _LyricsPanelState extends State<LyricsPanel> {
           rollBack: widget.rollBack,
         );
       }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!widget.center || l != null)
-            AnimatedOpacity(
-              opacity: widget.showSource ? 1 : 0,
-              duration: Motion.long,
-              child: Align(
-                alignment: widget.center ? Alignment.center : Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  // Rebuilt as a translation moves along (the pill's label).
-                  child: ListenableBuilder(
-                    listenable: lyricTranslator ?? Listenable.merge(const []),
-                    builder: (context, _) => Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: widget.center ? WrapAlignment.center : WrapAlignment.start,
-                      children: [_sourcePill(context, l), ?_translatePill(l)],
+      return MouseRegion(
+        // Translucent: notices the pointer over the gaps too, and leaves
+        // clicks and hovers to whatever they went to before.
+        hitTestBehavior: HitTestBehavior.translucent,
+        onEnter: (_) => _over.value = true,
+        onExit: (_) => _over.value = false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!widget.center || l != null)
+              Fades(
+                hidden: !widget.showSource,
+                child: Align(
+                  alignment: widget.center ? Alignment.center : Alignment.centerLeft,
+                  child: Padding(
+                    // A phone's pills carry their own room (touchRoom).
+                    padding: EdgeInsets.only(bottom: widget.phone ? 0 : 8),
+                    // Rebuilt as a translation moves along (the pill's label).
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([lyricTranslator, _over, _menuOpen]),
+                      builder: (context, _) => Wrap(
+                        spacing: 8,
+                        runSpacing: widget.phone ? 0 : 8,
+                        alignment: widget.center ? WrapAlignment.center : WrapAlignment.start,
+                        children: [_sourcePill(context, l), ?_translatePill(l)],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          // A computer's opens over the art instead (_FixDrawer).
-          if (widget.phone && NowPlayingScope.of(context).fixing)
-            _FixMatch(key: ValueKey(widget.song.id), song: widget.song, settings: _settings!, onClose: () => NowPlayingScope.read(context).setFixing(false)),
-          Expanded(child: body),
-          if (lyricsCredit(l) != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: LyricsCredit(l, center: widget.center),
-            ),
-        ],
+            // A computer's opens over the art instead (_FixDrawer).
+            if (widget.phone && NowPlayingScope.of(context).fixing)
+              _FixMatch(key: ValueKey(widget.song.id), song: widget.song, settings: _settings!, onClose: () => NowPlayingScope.read(context).setFixing(false)),
+            Expanded(child: body),
+            if (lyricsCredit(l) != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: LyricsCredit(l, center: widget.center),
+              ),
+          ],
+        ),
       );
     },
   );
 
-  /// The source pill; its menu opens under it at its own width (the pill is
-  /// never narrower than the menu needs). On a computer, Fix the match and
+  /// The source pill, its menu under it. On a computer, Fix the match and
   /// Edit lyrics are the top bar's buttons; a phone has Fix the match here.
   Widget _sourcePill(BuildContext context, Lyrics? l) => Builder(
     builder: (pill) => Tooltip(
@@ -1145,33 +1313,17 @@ class _LyricsPanelState extends State<LyricsPanel> {
       child: Hover(
         radius: 99,
         onTap: () => _sourceMenu(pill),
-        builder: (_, on) => Container(
-          constraints: const BoxConstraints(minWidth: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: K.surface.withValues(alpha: on ? 0.95 : 0.8),
-            borderRadius: BorderRadius.circular(99),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  l == null || l.lines.isEmpty
-                      ? 'Lyrics: ${_forced ?? 'none found'}'
-                      : l.karaoke
-                      ? 'Karaoke'
-                      : l.synced
-                      ? 'Synced'
-                      : 'Plain',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ts(12, c: on ? K.text : K.text2),
-                ),
-              ),
-            ],
-          ),
+        builder: (_, on) => SmallPill(
+          label: l == null || l.lines.isEmpty
+              ? 'Lyrics: ${_forced ?? 'none found'}'
+              : l.karaoke
+              ? 'Karaoke'
+              : l.synced
+              ? 'Synced'
+              : 'Plain',
+          lit: _lit,
+          on: on,
+          phone: widget.phone,
         ),
       ),
     ),
@@ -1195,30 +1347,24 @@ class _LyricsPanelState extends State<LyricsPanel> {
       tip: 'translate',
       text: 'Translate adds an English translation under each line. The first time, a translation model for this language may need to download.',
       child: Hover(
-      radius: 99,
-      label: on ? 'Show original' : 'Translate lyrics',
-      onTap: () async {
-        t.settings.markTipSeen('translate');
-        if (on && t.pendingInstall != null) return _installPrompt(t, t.pendingInstall!);
-        await t.toggle();
-        // Only a press asks to install; a song change never opens a dialog.
-        if (t.pendingInstall case final key? when mounted && t.settings.lyricsTranslateOn) _installPrompt(t, key);
-      },
-      builder: (_, hover) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: on ? K.accent.withValues(alpha: hover ? 0.32 : 0.22) : K.surface.withValues(alpha: hover ? 0.95 : 0.8),
-          borderRadius: BorderRadius.circular(99),
+        radius: 99,
+        label: on ? 'Show original' : 'Translate lyrics',
+        onTap: () async {
+          t.settings.markTipSeen('translate');
+          if (on && t.pendingInstall != null) return _installPrompt(t, t.pendingInstall!);
+          await t.toggle();
+          // Only a press asks to install; a song change never opens a dialog.
+          if (t.pendingInstall case final key? when mounted && t.settings.lyricsTranslateOn) _installPrompt(t, key);
+        },
+        builder: (_, hover) => SmallPill(
+          label: label,
+          icon: Icons.translate_rounded,
+          // Its progress, and a language to install, stay in view: they are news.
+          lit: _lit || t.status.isNotEmpty || t.pendingInstall != null,
+          on: hover,
+          active: on,
+          phone: widget.phone,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.translate_rounded, size: 14, color: hover || on ? K.text : K.text2),
-            const SizedBox(width: 6),
-            Text(label, style: ts(12, c: hover || on ? K.text : K.text2)),
-          ],
-        ),
-      ),
       ),
     );
   }
@@ -1257,9 +1403,6 @@ class _LyricsPanelState extends State<LyricsPanel> {
   }
 
   Future<void> _sourceMenu(BuildContext pill) async {
-    final box = pill.findRenderObject()! as RenderBox;
-    final overlay = Overlay.of(pill).context.findRenderObject()! as RenderBox;
-    final r = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
     PopupMenuItem<String> item(String v, Widget? lead, String label) => PopupMenuItem(
       value: v,
       height: 34,
@@ -1272,10 +1415,13 @@ class _LyricsPanelState extends State<LyricsPanel> {
         ],
       ),
     );
+    // Level with the pill's edge, or centered under a centered one.
+    final w = max(PillLook.menuWidth, pill.size!.width);
+    _menuOpen.value = true;
     final v = await showMenu<String>(
       context: pill,
-      position: RelativeRect.fromRect(Rect.fromLTWH(r.left, r.bottom + 6, r.width, 0), Offset.zero & overlay.size),
-      constraints: BoxConstraints.tightFor(width: r.width),
+      position: _underPill(pill, w, centered: widget.center, gap: widget.phone ? 6 - PillLook.touchRoom : 6),
+      constraints: BoxConstraints.tightFor(width: w),
       popUpAnimationStyle: Motion.menu,
       items: [
         for (final (v, label) in [('auto', 'Best available'), for (final s in forcedLyricSources(lrcRed: _lrcRed)) (s, s)])
@@ -1286,7 +1432,9 @@ class _LyricsPanelState extends State<LyricsPanel> {
         ],
       ],
     );
-    if (v == null || !mounted) return;
+    if (!mounted) return;
+    _menuOpen.value = false;
+    if (v == null) return;
     if (v == 'fix') return NowPlayingScope.read(context).setFixing(true);
     _force(v == 'auto' ? null : v);
   }

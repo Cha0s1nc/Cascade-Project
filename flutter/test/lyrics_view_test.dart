@@ -3,6 +3,7 @@
 // errors, and the wheel browses then springs back.
 import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
+import 'package:cascade/core/spicy_lyrics.dart' show safeCreditUrl;
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/lyrics_view.dart';
 import 'package:cascade/ui/now_playing.dart';
@@ -29,9 +30,31 @@ Future<void> frames(WidgetTester tester, [int n = 60]) async {
 void main() {
   test('who the lyrics are from is named under them', () {
     final lines = [LyricLine(0, null, 'Line', null)];
-    expect(lyricsCredit(Lyrics(lines, 'LRCLIB (plain)')), 'LRCLIB');
-    expect(lyricsCredit(Lyrics(lines, 'Kugou')), 'Kugou');
-    expect(lyricsCredit(Lyrics(lines, 'Jellyfin')), isNull);
+    expect(
+      {
+        for (final from in ['LRCLIB', 'LRCLIB (plain)', 'Kugou', 'Jellyfin', 'Your file', 'Your file (plain)', 'Your lyrics', 'Cascade', 'Karaoke', 'Synced'])
+          from: lyricsCredit(Lyrics(lines, from)),
+      },
+      {
+        'LRCLIB': 'Lyrics from LRCLIB',
+        'LRCLIB (plain)': 'Lyrics from LRCLIB',
+        'Kugou': 'Lyrics from Kugou',
+        'Jellyfin': 'Lyrics from your Jellyfin server',
+        'Your file': 'Lyrics from your own file',
+        'Your file (plain)': 'Lyrics from your own file',
+        'Your lyrics': 'Your own lyrics',
+        'Cascade': 'Lyrics from Cascade Server',
+        'Karaoke': 'Lyrics from Cascade Server',
+        'Synced': 'Lyrics from Cascade Server',
+      },
+    );
+    expect(lyricsCredit(Lyrics(lines, 'Somewhere new')), isNull, reason: 'no credit rather than a guess');
+    for (final p in lyricsCreditParts(Lyrics(lines, 'LRCLIB'))) {
+      expect(safeCreditUrl(p.url), isNotNull);
+    }
+    for (final from in [...lyricSources.where((s) => s != 'Unison'), ...serverLyricSources]) {
+      expect(lyricsCredit(Lyrics(lines, from)), isNotNull, reason: from);
+    }
     expect(lyricsCredit(const Lyrics([], 'LRCLIB', instrumental: true)), isNull);
     expect(
       lyricsCredit(Lyrics(lines, 'SpicyLyrics', credit: (provider: 'SpicyLyrics', url: null, uploader: (name: 'A', url: null), maker: (name: 'B', url: null)))),
