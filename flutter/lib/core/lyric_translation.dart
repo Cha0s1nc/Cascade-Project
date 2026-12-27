@@ -8,7 +8,12 @@
 // use (core/translation_models.dart). Apple's Translation framework (macOS 26+)
 // is the other, through the Mac runner.
 
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 import 'package:cascade/core/language.dart';
+import 'package:cascade/core/romanized.dart';
 
 /// Languages Cascade has its own (Mozilla) model for.
 const translationModelKeys = ['ja', 'ko', 'zh-Hans', 'zh-Hant', 'es'];
@@ -134,6 +139,8 @@ String guessLanguage(String text) {
     default:
       return top.key;
   }
+  // Romaji scores as Portuguese below; it is none of these (romanized.dart).
+  if (romanizedLanguage(text) != null) return 'und';
   final words = _word.allMatches(text.toLowerCase()).map((m) => m[0]!).toList();
   if (words.isEmpty) return 'und';
   final scores = {for (final e in _wordSets.entries) e.key: words.where(e.value.contains).length};
@@ -141,6 +148,18 @@ String guessLanguage(String text) {
   // Too little to go on: no idea, never a guess.
   if (best.value < 2 || best.value < words.length * 0.12) return 'und';
   return best.key;
+}
+
+/// A sheet's mark, to know it again by: nothing of its words can be read back.
+String sheetMark(List<String> lines) => sha1.convert(utf8.encode(sheetSample(lines))).toString().substring(0, 16);
+
+/// What a sheet is written in, for saying so: a translation key, 'en', another
+/// language's code, or null for no idea.
+String? sheetLanguage(List<String> lines) {
+  final key = translationLanguageFor(lines);
+  if (key != null) return key;
+  final lang = detectLanguage(sheetSample(lines), guessLanguage);
+  return lang == '' ? null : lang;
 }
 
 /// The language a sheet would be translated from, or null when neither engine

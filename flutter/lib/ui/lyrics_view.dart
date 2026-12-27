@@ -170,7 +170,7 @@ class _LyricsViewState extends State<LyricsView> with SingleTickerProviderStateM
   /// are on, from the line being sung.
   void _showSheet() {
     final lines = widget.lyrics.lines;
-    lyricTranslator?.show(lines, [for (final l in lines) l.text], () => max(0, _active)).ignore();
+    lyricTranslator?.show(lines, [for (final l in lines) l.text], () => max(0, _active), starts: [for (final l in lines) l.start]).ignore();
   }
 
   void _translated() {

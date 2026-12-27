@@ -31,10 +31,7 @@ final _bearer = RegExp(r'''(authorization["']?\s*[:=]\s*["']?(?:bearer|basic)\s+
 // Jellyfin's own Authorization header: MediaBrowser Client="…", Token="…".
 final _quotedToken = RegExp(r'''(\b(?:token|api_?key|access_?token)\s*=\s*")[^"]*"''', caseSensitive: false);
 // JSON fields, as in a sign-in response: "AccessToken": "…".
-final _jsonField = RegExp(
-  r'''("(?:access_?token|refresh_?token|api_?key|token|password|pw|secret)"\s*:\s*")[^"]*"''',
-  caseSensitive: false,
-);
+final _jsonField = RegExp(r'''("(?:access_?token|refresh_?token|api_?key|token|password|pw|secret)"\s*:\s*")[^"]*"''', caseSensitive: false);
 // A user name and password inside an address: https://user:pass@host.
 final _userinfo = RegExp(r'([a-z][a-z0-9+.-]*://)[^/\s@:]+:[^/\s@]*@', caseSensitive: false);
 
@@ -60,6 +57,33 @@ void _cleanOldFile(File f) {
     const max = 2 << 20;
     if (text.length > max) text = text.substring(text.length - max);
     f.writeAsStringSync(redact(text), flush: true);
+  } catch (_) {}
+}
+
+File? _problems;
+const _problemBytes = 64 * 1024;
+
+/// Keeps [logProblem]'s lines in [file] over restarts, and puts the ones
+/// already there at the top of the log viewer.
+void keepProblems(File file) {
+  _problems = file;
+  try {
+    if (file.existsSync()) recentLog.insertAll(0, file.readAsLinesSync().map((l) => '(kept) ${redact(l)}'));
+  } catch (_) {}
+}
+
+/// [log], for a failure that comes and goes: what it was is still there after a
+/// restart, on every system. Never a lyric or a song's name.
+void logProblem(String message) {
+  log(message);
+  final f = _problems;
+  if (f == null) return;
+  try {
+    final old = f.existsSync() ? f.readAsStringSync() : '';
+    // At its limit the older half goes, from a line's start.
+    final kept = old.length < _problemBytes ? old : old.substring(old.indexOf('\n', old.length ~/ 2) + 1);
+    f.parent.createSync(recursive: true);
+    f.writeAsStringSync('$kept${redact('${DateTime.now().toIso8601String()} $message')}\n');
   } catch (_) {}
 }
 

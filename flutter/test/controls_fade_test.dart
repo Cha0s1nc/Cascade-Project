@@ -65,6 +65,7 @@ Future<TestGesture> open(
   WidgetTester tester, {
   String layout = 'under',
   Map? item = flac,
+  Map lyrics = sheet,
   bool converting = false,
   bool still = false,
   Size size = const Size(1440, 900),
@@ -89,7 +90,13 @@ Future<TestGesture> open(
     'dev',
     token: 't',
     userId: 'u',
-    client: MockClient((q) async => http.Response(jsonEncode(q.url.path.endsWith('/Lyrics') ? sheet : item), 200)),
+    client: MockClient(
+      (q) async => http.Response.bytes(
+        utf8.encode(jsonEncode(q.url.path.endsWith('/Lyrics') ? lyrics : item)),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      ),
+    ),
   );
   // A new song each time: its details are kept for the session.
   final song = Song('A song', 'Someone', 'An album', 2026, 290, reckoner.art, id: 's${_songs++}');

@@ -1079,8 +1079,12 @@ abstract final class PillLook {
   static const padding = EdgeInsets.symmetric(horizontal: 9, vertical: 4);
   static const fade = Motion.long;
 
-  /// The source menu keeps its own width, as the pill is narrower than its rows.
-  static const double menuWidth = 160;
+  /// The pill's menu keeps its own width, as the pill is narrower than its rows.
+  static const double menuWidth = 236;
+
+  /// How far the Translate pill fades at rest, 1 being not at all: it has to be
+  /// found when it applies, and seen to be on.
+  static const double translateOff = 0.45, translateOn = 0.7;
 
   /// Clear room above and below that still takes a tap, for a finger.
   static const double touchRoom = 8;
@@ -1090,14 +1094,27 @@ abstract final class PillLook {
 /// there), [on] while the pointer is over the pill itself or the keyboard is on
 /// it, which lights it too. [active] is a switch that is on, filled in the accent.
 class SmallPill extends StatelessWidget {
-  const SmallPill({super.key, required this.label, required this.lit, required this.on, this.icon, this.trailing, this.active = false, this.phone = false});
+  const SmallPill({
+    super.key,
+    required this.label,
+    required this.lit,
+    required this.on,
+    this.icon,
+    this.trailing,
+    this.active = false,
+    this.phone = false,
+    this.rest = 0,
+  });
   final String label;
   final IconData? icon, trailing;
   final bool lit, on, active, phone;
 
+  /// How much of the lit look stays at rest.
+  final double rest;
+
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(end: lit || on ? 1 : 0),
+    tween: Tween(end: lit || on ? 1 : rest),
     duration: calm(context) ? Duration.zero : PillLook.fade,
     curve: Curves.easeOut,
     builder: (_, t, _) {
@@ -1185,6 +1202,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
       _pin = _pinned();
       _forced = _forceable(_saved);
       _lyrics = _fetch();
+      lyricTranslator?.inOwnScript = _inOwnScript;
     }
   }
 
@@ -1327,7 +1345,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
       waitDuration: const Duration(milliseconds: 500),
       child: Hover(
         radius: 99,
-        onTap: () => _sourceMenu(pill),
+        onTap: () => _sourceMenu(pill, l),
         builder: (_, on) => SmallPill(
           label: l == null || l.lines.isEmpty
               ? 'Lyrics: ${_forced ?? 'none found'}'
@@ -1344,44 +1362,191 @@ class _LyricsPanelState extends State<LyricsPanel> {
     ),
   );
 
-  /// Translate, for a sheet something here can translate (the desktop's
-  /// Translate button): Show original while on, the progress while busy, and
-  /// Install X… while the sheet waits on a language in macOS.
+  /// Translate, for a sheet something here can translate, and while translations
+  /// are on, what became of this one: translated, its progress, or what stands
+  /// in the way (pressed, the way past it). Not for English lyrics.
   Widget? _translatePill(Lyrics? l) {
     final t = lyricTranslator;
-    if (t == null || l == null || l.lines.isEmpty || t.languageFor([for (final x in l.lines) x.text]) == null) return null;
-    final on = t.settings.lyricsTranslateOn;
-    final label = t.status.isNotEmpty
-        ? t.status
-        : t.pendingInstall != null
-        ? 'Install ${translationLanguageName(t.pendingInstall!)}…'
-        : on
-        ? 'Show original'
-        : 'Translate';
+    if (t == null || l == null || l.lines.isEmpty) return null;
+    final lines = [for (final x in l.lines) x.text];
+    final on = t.settings.lyricsTranslateOn, trouble = t.troubleWith(lines), busy = on && t.status.isNotEmpty;
+    if (!busy && trouble == null && t.languageFor(lines) == null) return null;
+    final name = translationLanguageName(t.languageOf(lines) ?? '');
+    final (label, icon, says) = switch (trouble) {
+      _ when busy => (t.status, Icons.translate_rounded, 'Translating: ${t.status}'),
+      TranslationTrouble.failed => ('Try again', Icons.refresh_rounded, 'Translation failed. Try again'),
+      TranslationTrouble.partly => ('Try again', Icons.refresh_rounded, 'Some lines would not translate. Try again'),
+      TranslationTrouble.needsInstall => ('Install $name…', Icons.translate_rounded, 'Install $name in macOS'),
+      TranslationTrouble.unknown => ('Pick a language', Icons.translate_rounded, 'Pick the language to translate from'),
+      TranslationTrouble.noEngine || TranslationTrouble.romanized => ("Can't translate", Icons.info_outline_rounded, 'Why these lyrics are not translated'),
+      null when on => ('Translated', Icons.check_rounded, 'Translating every song. Show the original'),
+      null => ('Translate', Icons.translate_rounded, 'Translate lyrics'),
+    };
     return TipTarget(
       tip: 'translate',
-      text: 'Translate adds an English translation under each line. The first time, a translation model for this language may need to download.',
-      child: Hover(
-        radius: 99,
-        label: on ? 'Show original' : 'Translate lyrics',
-        onTap: () async {
-          t.settings.markTipSeen('translate');
-          if (on && t.pendingInstall != null) return _installPrompt(t, t.pendingInstall!);
-          await t.toggle();
-          // Only a press asks to install; a song change never opens a dialog.
-          if (t.pendingInstall case final key? when mounted && t.settings.lyricsTranslateOn) _installPrompt(t, key);
-        },
-        builder: (_, hover) => SmallPill(
-          label: label,
-          icon: Icons.translate_rounded,
-          // Its progress, and a language to install, stay in view: they are news.
-          lit: _lit || t.status.isNotEmpty || t.pendingInstall != null,
-          on: hover,
-          active: on,
-          phone: widget.phone,
+      text:
+          'Translate adds an English translation under each line, and stays on for the next songs. The first time, a translation model for this language may need to download.',
+      child: Builder(
+        builder: (pill) => Tooltip(
+          message: t.whyNot(lines) ?? (on && !busy ? 'On for every song. Click to show the original.' : ''),
+          waitDuration: const Duration(milliseconds: 500),
+          child: Hover(
+            radius: 99,
+            label: says,
+            onTap: () async {
+              t.settings.markTipSeen('translate');
+              switch (trouble) {
+                // With Cascade's own model on offer, its size is said first.
+                case TranslationTrouble.failed when t.modelOffer(lines) != null:
+                  return _pillMenu(pill, _translateItems(lines), lines);
+                case TranslationTrouble.failed || TranslationTrouble.partly:
+                  return t.retry().ignore();
+                case TranslationTrouble.needsInstall:
+                  return _installPrompt(t, t.pendingInstall!);
+                case TranslationTrouble.unknown:
+                  return _languageMenu(pill, lines);
+                case TranslationTrouble.noEngine || TranslationTrouble.romanized:
+                  return _pillMenu(pill, _translateItems(lines), lines);
+                case null:
+                  return _translate(t, !on);
+              }
+            },
+            builder: (_, hover) => ExcludeSemantics(
+              child: SmallPill(
+                label: label,
+                icon: icon,
+                lit: _lit || busy || trouble != null,
+                on: hover,
+                active: on,
+                phone: widget.phone,
+                rest: on ? PillLook.translateOn : PillLook.translateOff,
+              ),
+            ),
+          ),
         ),
       ),
     );
+  }
+
+  /// Translations on or off for every song. Only this asks to install a
+  /// language; a song change never opens a dialog.
+  Future<void> _translate(LyricTranslator t, bool on) async {
+    await t.setOn(on);
+    if (t.pendingInstall case final key? when mounted && t.settings.lyricsTranslateOn) await _installPrompt(t, key);
+  }
+
+  /// The translation rows of the lyrics menu: always there, so translation can
+  /// be reached on any song, whatever its language was taken for.
+  List<PopupMenuEntry<String>> _translateItems(List<String> lines) {
+    final t = lyricTranslator;
+    if (t == null || lines.isEmpty) return const [];
+    final on = t.settings.lyricsTranslationEnabled && t.settings.lyricsTranslateOn, trouble = t.troubleWith(lines);
+    final code = t.languageOf(lines), name = code == 'en' ? 'English' : translationLanguageName(code ?? '');
+    // One it has no name for is one it has nothing for either.
+    final lang = name == code || name.isEmpty ? null : name;
+    return [
+      _menuItem('translate', on ? Icons.check_rounded : null, 'Translate to English', note: 'Stays on for every song', accent: true),
+      if (t.whyNot(lines) case final why?)
+        PopupMenuItem(
+          enabled: false,
+          height: 0,
+          padding: const EdgeInsets.fromLTRB(38, 2, 16, 6),
+          child: Text(why, style: ts(12, c: K.text2, h: 1.4)),
+        ),
+      if (trouble == TranslationTrouble.failed || trouble == TranslationTrouble.partly || trouble == TranslationTrouble.noEngine)
+        _menuItem('retry', Icons.refresh_rounded, 'Try again'),
+      if (t.modelOffer(lines) case final offer?)
+        _menuItem('model', Icons.download_rounded, "Use Cascade's own model", note: '${(offer.bytes / 1e6).round()} MB to download, once'),
+      if (trouble == TranslationTrouble.needsInstall) _menuItem('install', Icons.download_rounded, 'Install $lang…'),
+      if (t.choices.isNotEmpty) _menuItem('language', Icons.language_rounded, lang == null ? 'Pick the language…' : 'Language: $lang…'),
+    ];
+  }
+
+  PopupMenuItem<String> _menuItem(String v, IconData? icon, String label, {String? note, bool accent = false}) => PopupMenuItem(
+    value: v,
+    height: note == null ? 34 : 46,
+    child: Row(
+      children: [
+        SizedBox(width: 22, child: icon == null ? null : Icon(icon, size: 16, color: accent ? K.accent : K.text2)),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13)),
+              if (note != null)
+                Text(
+                  note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ts(11, c: K.text3),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Opens [items] under [pill] and does what was picked; a source is any value
+  /// that is not one of the named rows.
+  Future<void> _pillMenu(BuildContext pill, List<PopupMenuEntry<String>> items, List<String> lines) async {
+    final w = max(PillLook.menuWidth, pill.size!.width);
+    _menuOpen.value = true;
+    final v = await showMenu<String>(
+      context: pill,
+      position: _underPill(pill, w, centered: widget.center, gap: widget.phone ? 6 - PillLook.touchRoom : 6),
+      constraints: BoxConstraints.tightFor(width: w),
+      popUpAnimationStyle: Motion.menu,
+      items: items,
+    );
+    if (!mounted) return;
+    _menuOpen.value = false;
+    final t = lyricTranslator;
+    switch (v) {
+      case null:
+        return;
+      case 'fix':
+        return NowPlayingScope.read(context).setFixing(true);
+      case 'translate' when t != null:
+        return _translate(t, !(t.settings.lyricsTranslationEnabled && t.settings.lyricsTranslateOn));
+      case 'retry' when t != null:
+        return t.retry();
+      case 'model' when t != null:
+        return t.useOwnModel();
+      case 'install' when t?.pendingInstall != null:
+        return _installPrompt(t!, t.pendingInstall!);
+      case 'language' when pill.mounted:
+        return _languageMenu(pill, lines);
+      case 'auto':
+        return _force(null);
+      case final source:
+        return _force(source);
+    }
+  }
+
+  /// Which language [lines] are in, for a guess that is wrong or missing. Kept
+  /// for this sheet; picking one also translates it.
+  Future<void> _languageMenu(BuildContext pill, List<String> lines) async {
+    final t = lyricTranslator!, picked = t.pickedFor(lines);
+    final w = max(PillLook.menuWidth, pill.size!.width);
+    _menuOpen.value = true;
+    final v = await showMenu<String>(
+      context: pill,
+      position: _underPill(pill, w, centered: widget.center, gap: widget.phone ? 6 - PillLook.touchRoom : 6),
+      constraints: BoxConstraints(minWidth: w, maxWidth: w, maxHeight: 360),
+      semanticLabel: 'Language of these lyrics',
+      popUpAnimationStyle: Motion.menu,
+      items: [
+        _menuItem('auto', picked == null ? Icons.check_rounded : null, 'Work it out for me', accent: true),
+        for (final k in t.choices) _menuItem(k, picked == k ? Icons.check_rounded : null, translationLanguageName(k), accent: true),
+      ],
+    );
+    if (!mounted) return;
+    _menuOpen.value = false;
+    if (v == null) return;
+    await t.pickLanguage(lines, v == 'auto' ? null : v);
+    if (v != 'auto' && mounted && !(t.settings.lyricsTranslationEnabled && t.settings.lyricsTranslateOn)) await _translate(t, true);
   }
 
   /// The desktop's install prompt: Apple Translation can take this language
@@ -1417,41 +1582,30 @@ class _LyricsPanelState extends State<LyricsPanel> {
     t.dismissInstall();
   }
 
-  Future<void> _sourceMenu(BuildContext pill) async {
-    PopupMenuItem<String> item(String v, Widget? lead, String label) => PopupMenuItem(
-      value: v,
-      height: 34,
-      child: Row(
-        children: [
-          SizedBox(width: 22, child: lead),
-          Flexible(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13)),
-          ),
-        ],
-      ),
-    );
-    // Level with the pill's edge, or centered under a centered one.
-    final w = max(PillLook.menuWidth, pill.size!.width);
-    _menuOpen.value = true;
-    final v = await showMenu<String>(
-      context: pill,
-      position: _underPill(pill, w, centered: widget.center, gap: widget.phone ? 6 - PillLook.touchRoom : 6),
-      constraints: BoxConstraints.tightFor(width: w),
-      popUpAnimationStyle: Motion.menu,
-      items: [
-        for (final (v, label) in [('auto', 'Best available'), for (final s in _forceChoices) (s, s)])
-          item(v, (_forced ?? 'auto') == v ? Icon(Icons.check_rounded, size: 16, color: K.accent) : null, label),
-        if (widget.phone && canFixMatch(context, widget.song)) ...[
-          const PopupMenuDivider(),
-          item('fix', Icon(Icons.tune_rounded, size: 16, color: K.text2), 'Fix the match…'),
-        ],
-      ],
-    );
-    if (!mounted) return;
-    _menuOpen.value = false;
-    if (v == null) return;
-    if (v == 'fix') return NowPlayingScope.read(context).setFixing(true);
-    _force(v == 'auto' ? null : v);
+  Future<void> _sourceMenu(BuildContext pill, Lyrics? l) {
+    final lines = [for (final x in l?.lines ?? const <LyricLine>[]) x.text];
+    final translate = _translateItems(lines);
+    return _pillMenu(pill, [
+      for (final (v, label) in [('auto', 'Best available'), for (final s in _forceChoices) (s, s)])
+        _menuItem(v, (_forced ?? 'auto') == v ? Icons.check_rounded : null, label, accent: true),
+      if (widget.phone && canFixMatch(context, widget.song)) ...[const PopupMenuDivider(), _menuItem('fix', Icons.tune_rounded, 'Fix the match…')],
+      if (translate.isNotEmpty) ...[const PopupMenuDivider(), ...translate],
+    ], lines);
+  }
+
+  /// The song from the first source that has it in [lang]'s own script, for
+  /// putting English under a romanized sheet. Asks no more than the usual
+  /// search does, and never outside the server when only that may be asked.
+  Future<List<({int? start, String text})>?> _inOwnScript(String lang) async {
+    final f = LibraryScope.read(context).lyrics;
+    if (f == null || f.serverOnly) return null;
+    for (final source in const ['LRCLIB', 'Kugou', 'Unison', 'Jellyfin']) {
+      final l = await f.fetch(widget.song, forced: source);
+      if (l == null || !l.synced) continue;
+      final found = translationLanguageFor([for (final x in l.lines) x.text]);
+      if (found?.split('-').first == lang.split('-').first) return [for (final x in l.lines) (start: x.start, text: x.text)];
+    }
+    return null;
   }
 }
 

@@ -196,6 +196,22 @@ class Settings extends ChangeNotifier {
     _changed(_p?.setBool('lyricsTranslateOn', on));
   }
 
+  /// The language picked by hand for a sheet whose guess was wrong or missing,
+  /// by [sheetMark] (core/lyric_translation.dart), the latest last.
+  late final Map<String, String> _lyricLanguages = {
+    for (final e in _p?.getStringList('lyricsLanguagePicked') ?? const <String>[])
+      if (e.split('=') case [final mark, final lang]) mark: lang,
+  };
+  String? lyricLanguage(String mark) => _lyricLanguages[mark];
+  void setLyricLanguage(String mark, String? lang) {
+    _lyricLanguages.remove(mark);
+    if (lang != null) _lyricLanguages[mark] = lang;
+    while (_lyricLanguages.length > 300) {
+      _lyricLanguages.remove(_lyricLanguages.keys.first);
+    }
+    _changed(_p?.setStringList('lyricsLanguagePicked', [for (final e in _lyricLanguages.entries) '${e.key}=${e.value}']));
+  }
+
   /// Apple Translation on a Mac that has it (default on), and the languages
   /// the person chose Cascade's model for instead of installing them in macOS.
   late bool appleTranslationEnabled = _p?.getBool('appleTranslationEnabled') ?? true;

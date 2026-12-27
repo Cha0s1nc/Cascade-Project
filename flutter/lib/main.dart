@@ -85,6 +85,7 @@ Future<void> main(List<String> args) async {
   final downloads = Downloads()..folder = accounts.active?.downloads ?? 'downloads';
   await downloads.load();
   final support = (await appDataDir()).path;
+  keepProblems(File('$support/problems.log'));
   final cacheDir = Directory('$support/cache');
   final models = TranslationModels(
     Directory('$support/translation-models'),

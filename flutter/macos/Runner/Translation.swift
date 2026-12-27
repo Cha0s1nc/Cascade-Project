@@ -6,6 +6,7 @@
 //   supported() -> Bool               macOS 26+: TranslationSession without a view
 //   availability([keys]) -> {key: "installed" | "supported" | "unsupported"}
 //   translate(source, text) -> String  installed pairs only, which is all Dart asks
+//   reset(source)                      forget a session that stopped answering
 //   openSettings()                     Language & Region, to install a language
 import Cocoa
 import FlutterMacOS
@@ -46,6 +47,10 @@ final class CascadeTranslation {
           result(FlutterError(code: "translate", message: String(describing: error), details: nil))
         }
       }
+    case "reset":
+      // A line got no answer in time: the next one starts a new session.
+      if let source = args["source"] as? String { sessions[source] = nil }
+      result(nil)
     case "openSettings":
       NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Localization-Settings.extension")!)
       result(nil)

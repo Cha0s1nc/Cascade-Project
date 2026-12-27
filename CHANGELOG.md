@@ -63,7 +63,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 - [lrcmux](https://lrcmux.dev) for Deezer's word timing, off until you turn it on, same deal as lrc.red
 - [AMLL](https://github.com/amll-dev/amll-ttml-db)'s lyric database, mostly Chinese, Japanese and Korean songs, if your server's admin turns it on in [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install) 1.5
 - The setup wizard asks which of these you want
-- Translation of Japanese, Korean, Chinese and Spanish lyrics on your device: Apple Translation on the Mac, Cascade's own models everywhere else
+- Translation of Japanese, Korean, Chinese and Spanish lyrics on your device: Apple Translation on the Mac, Cascade's own models everywhere else. Turn it on or off from the lyrics pill's menu on any song, pick the language if Cascade guesses wrong, and one bad line doesn't kill the whole song anymore
 - Every source gets credited under the lyrics, not just Spicy Lyrics and Unison
 - Smaller lyrics pill that's see-through until you hover over the lyrics
 - Your own Spicy Lyrics key in Settings, Integrations
