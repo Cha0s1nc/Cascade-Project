@@ -95,6 +95,7 @@ void main() {
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(const MethodChannel('window_manager'), (c) async {
         asked.add(c.method);
+        if (c.method == 'getBounds') return {'x': 0.0, 'y': 0.0, 'width': width, 'height': 800.0};
         return c.method.startsWith('is') ? false : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(const MethodChannel('window_manager'), null));
@@ -118,7 +119,6 @@ void main() {
       await tester.pump();
       expect(asked, contains('close'));
       expect(find.text('Welcome to Cascade'), findsOneWidget, reason: 'the wizard stays, unfinished, so it comes back next launch');
-      player.dispose();
     }, skip: !(Platform.isLinux || Platform.isWindows));
   }
 }
