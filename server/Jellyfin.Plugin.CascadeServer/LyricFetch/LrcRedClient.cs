@@ -20,7 +20,7 @@ public record LrcRedLyrics([property: JsonPropertyName("isrc")] string Isrc, [pr
 /// </summary>
 public class LrcRedClient
 {
-    private const string UserAgent = "CascadeServer/1.4.0 (https://cascade.chaosinc.xyz; contact@chaosinc.xyz)";
+    private const string UserAgent = "CascadeServer/1.5.0 (https://cascade.chaosinc.xyz; contact@chaosinc.xyz)";
 
     private readonly ILogger _logger;
 

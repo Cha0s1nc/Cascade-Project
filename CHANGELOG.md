@@ -59,6 +59,10 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 #### Lyrics
 - Word by word lyrics on way more songs, no key needed: [Unison](https://unison.betterlyrics.org) is a new source (made by hand, credited under the lyrics), LRCLIB's word timing gets used, and Kugou gets asked again when it randomly answers nothing
 - Even more of it from [lrc.red](https://lrc.red), off until you turn it on in Settings, Lyrics. Heads up, those look like Apple Music's lyrics
+- [Karaoke Mugen](https://kara.moe) for anime and Japanese songs, timed by hand by karaoke fans and credited under the lyrics. A lot of it is romaji, and there's a switch if you don't want that
+- [lrcmux](https://lrcmux.dev) for Deezer's word timing, off until you turn it on, same deal as lrc.red
+- [AMLL](https://github.com/amll-dev/amll-ttml-db)'s lyric database, mostly Chinese, Japanese and Korean songs, if your server's admin turns it on in [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install) 1.5
+- The setup wizard asks which of these you want
 - Translation of Japanese, Korean, Chinese and Spanish lyrics on your device: Apple Translation on the Mac, Cascade's own models everywhere else
 - Every source gets credited under the lyrics, not just Spicy Lyrics and Unison
 - Smaller lyrics pill that's see-through until you hover over the lyrics
