@@ -331,10 +331,10 @@ class Settings extends ChangeNotifier {
     _changed(_p?.setStringList('recentSearches', recentSearches));
   }
 
-  /// Per-song SpicyLyrics fixes, this account's (core/spicy_lyrics.dart SpicyOverride).
+  /// Per-song lyrics fixes, this account's (core/spicy_lyrics.dart SpicyOverride).
   late Map<String, SpicyOverride> spicyOverrides = parseSpicyOverrides(_p?.getString('spicyOverrides'));
-  void setSpicyOverride(String itemId, {String? spicyId, int offsetMs = 0}) {
-    spicyOverrides = withSpicyOverride(spicyOverrides, itemId, spicyId: spicyId, offsetMs: offsetMs);
+  void setSpicyOverride(String itemId, {String? spicyId, int offsetMs = 0, LyricPick? pick}) {
+    spicyOverrides = withSpicyOverride(spicyOverrides, itemId, spicyId: spicyId, offsetMs: offsetMs, pick: pick);
     _changed(_p?.setString('spicyOverrides', encodeSpicyOverrides(spicyOverrides)));
   }
 

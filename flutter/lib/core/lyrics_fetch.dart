@@ -2,6 +2,7 @@
 // through the Cascade Server plugin when it has a key, else the first of
 // Unison and Kugou (word timed), LRCLIB and Jellyfin's own, all asked at once. A source
 // can be forced instead. Results, misses included, are kept per song.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +14,7 @@ import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/karaoke_mugen.dart';
 import 'package:cascade/core/lrcmux.dart';
 import 'package:cascade/core/lyric_formats.dart';
+import 'package:cascade/core/lyric_match.dart';
 import 'package:cascade/core/lyric_sources.dart';
 import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/spicy_client.dart';
@@ -21,7 +23,7 @@ import 'package:cascade/core/spicy_lyrics.dart';
 /// What a fetch found: the lines and where they came from, or that the
 /// song is instrumental.
 class Lyrics {
-  const Lyrics(this.lines, this.source, {this.credit, this.instrumental = false, this.held = false});
+  const Lyrics(this.lines, this.source, {this.credit, this.instrumental = false, this.held = false, this.romanized = false});
   final List<LyricLine> lines;
   final String source;
   final SpicyCredit? credit;
@@ -32,6 +34,9 @@ class Lyrics {
   /// (lyrics.dart hasRealWordEnds). Never Kugou, whose words run on over a
   /// pause, so one before a gap would swell with nothing being sung.
   final bool held;
+
+  /// A song in another script written in Latin letters (Karaoke Mugen's romaji).
+  final bool romanized;
 
   bool get synced => lines.isNotEmpty && lines.first.start != null;
   bool get karaoke => lines.any((l) => l.words != null && l.words!.isNotEmpty);
@@ -69,6 +74,20 @@ String decryptKrc(String base64Content) {
   }
   return utf8.decode(zlib.decode(raw));
 }
+
+/// An LRCLIB record's lyrics: word timed, else line timed, else plain.
+Lyrics? _lrclibSheet(Map d) {
+  if (d['instrumental'] == true) return const Lyrics([], 'LRCLIB', instrumental: true);
+  final lines = parseLRC(d['syncedLyrics'] as String? ?? '');
+  final timed = d['lyricsfile'] is String ? parseLyricsfile(d['lyricsfile'] as String, lines) : null;
+  if (timed != null) return Lyrics(timed, 'LRCLIB', held: hasRealWordEnds(timed));
+  if (lines.isNotEmpty) return Lyrics(lines, 'LRCLIB');
+  final plain = d['plainLyrics'] as String?;
+  return plain != null && plain.isNotEmpty ? Lyrics(_plain(plain), 'LRCLIB (plain)') : null;
+}
+
+/// What one source found for Fix the match. `failed`: it could not be asked.
+typedef SourceFound = ({String source, List<LyricMatch> found, bool failed});
 
 List<LyricLine> _plain(String text) => [
   for (final t in text.split('\n').map((t) => t.trim()))
@@ -119,6 +138,19 @@ class LyricsFetcher {
 
   /// When lrcmux may be asked next: one at a time, and later when it says so.
   static DateTime _lrcmuxNext = DateTime(0);
+
+  /// lrcmux's answer, at its pace: null for a miss, or while it wants to be left alone.
+  Future<Object?> _askLrcmux(Uri url) async {
+    final now = DateTime.now(), wait = _lrcmuxNext.difference(now);
+    if (wait > _timeout) return null; // told to stay away for a while
+    _lrcmuxNext = (wait.isNegative ? now : _lrcmuxNext).add(lrcmuxSpacing);
+    if (!wait.isNegative) await Future<void>.delayed(wait);
+    final res = await _http.get(url, headers: _contactAgent).timeout(_timeout);
+    if (res.statusCode == 429) {
+      _lrcmuxNext = DateTime.now().add(Duration(seconds: int.tryParse(res.headers['retry-after'] ?? '') ?? 60));
+    }
+    return res.statusCode == 200 ? jsonDecode(utf8.decode(res.bodyBytes)) : null;
+  }
 
   final _cache = <String, Lyrics?>{};
 
@@ -210,14 +242,25 @@ class LyricsFetcher {
   /// asked for first, and when SpicyLyrics no longer has it, the automatic
   /// match is asked for instead. A changed pin needs [forget] first.
   ///
+  /// [pick] is a match picked at another source (Fix the match), which comes
+  /// before everything else. A source that is off now, or no longer has it, is
+  /// passed over for the automatic choice.
+  ///
   /// [lookAhead] is a fetch for a song not playing yet: SpicyLyrics asked
   /// from here (no plugin) waits until it plays, so a song only skipped past
   /// tells no one, and that answer is not kept.
-  Future<Lyrics?> fetch(Song s, {String? forced, String? pin, bool lookAhead = false}) async {
+  Future<Lyrics?> fetch(Song s, {String? forced, String? pin, LyricPick? pick, bool lookAhead = false}) async {
     // Never kept as an answer: back online, a song without any is asked for.
     if (jf.offline != null && local == null) return _cache[s.id] ?? saved?.call(s.id);
     if (forced == null && _cache.containsKey(s.id)) return _cache[s.id];
     if (!isSpotifyTrackId(pin)) pin = null;
+    if (pick != null && forced == null) {
+      final l = await _picked(s, pick).catchError((Object _) => null);
+      if (l != null) {
+        _keep(s.id, l);
+        return l;
+      }
+    }
     final meta = _meta(s.title);
     List<LyricLine> clean(List<LyricLine> l) => l.where((x) => !meta.hasMatch(x.text)).toList();
 
@@ -241,15 +284,7 @@ class LyricsFetcher {
 
     Future<Lyrics?> mux() async {
       if (!_lrcmux) return null;
-      final now = DateTime.now(), wait = _lrcmuxNext.difference(now);
-      if (wait > _timeout) return null; // told to stay away for a while
-      _lrcmuxNext = (wait.isNegative ? now : _lrcmuxNext).add(lrcmuxSpacing);
-      if (!wait.isNegative) await Future<void>.delayed(wait);
-      final res = await _http.get(lrcmuxUrl(s.title, artist, s.album, s.seconds), headers: _contactAgent).timeout(_timeout);
-      if (res.statusCode == 429) {
-        _lrcmuxNext = DateTime.now().add(Duration(seconds: int.tryParse(res.headers['retry-after'] ?? '') ?? 60));
-      }
-      final found = res.statusCode == 200 ? parseLrcmux(jsonDecode(utf8.decode(res.bodyBytes)), s.title, artist, s.seconds) : null;
+      final found = parseLrcmux(await _askLrcmux(lrcmuxUrl(s.title, artist, s.album, s.seconds)), s.title, artist, s.seconds);
       return found == null ? null : Lyrics(found.lines, lrcmuxSource, credit: found.credit, held: found.held);
     }
 
@@ -285,17 +320,7 @@ class LyricsFetcher {
     Future<Lyrics?> lrclib() async {
       final q = {'artist_name': artist, 'track_name': s.title, 'album_name': s.album, 'duration': '${s.seconds}'};
       final res = await _http.get(Uri.https('lrclib.net', '/api/get', q), headers: _agent).timeout(_timeout);
-      if (res.statusCode != 200) return null;
-      final d = jsonDecode(res.body) as Map;
-      if (d['instrumental'] == true) return const Lyrics([], 'LRCLIB', instrumental: true);
-      final synced = d['syncedLyrics'] as String?;
-      final lines = parseLRC(synced ?? '');
-      final timed = d['lyricsfile'] is String ? parseLyricsfile(d['lyricsfile'] as String, lines) : null;
-      if (timed != null) return Lyrics(timed, 'LRCLIB', held: hasRealWordEnds(timed));
-      if (lines.isNotEmpty) return Lyrics(lines, 'LRCLIB');
-      final plain = d['plainLyrics'] as String?;
-      if (plain != null && plain.isNotEmpty) return Lyrics(_plain(plain), 'LRCLIB (plain)');
-      return null;
+      return res.statusCode == 200 ? _lrclibSheet(jsonDecode(utf8.decode(res.bodyBytes)) as Map) : null;
     }
 
     Future<Lyrics?> jellyfin() async {
@@ -495,6 +520,209 @@ class LyricsFetcher {
     final skipped = lookAhead && !(await plugin()).present && await _ownKey() != null;
     if (!skipped) _keep(s.id, found);
     return found;
+  }
+
+  /// Sheets downloaded while Fix the match looked, so picking one asks nothing.
+  final _sheets = <LyricPick, Lyrics>{};
+
+  bool get _onlyServer => _serverOnly && local == null;
+
+  /// Whether [source] may be asked now: its switch is on, and it is the server
+  /// itself where only that is asked.
+  bool _mayAsk(String source) => switch (source) {
+    amllSource => local == null,
+    'Cascade' => _onlyServer,
+    _ when _onlyServer => false,
+    mugenSource => _mugen,
+    lrcRedSource => _lrcRed,
+    lrcmuxSource => _lrcmux,
+    _ => true,
+  };
+
+  /// The lyrics of a match picked at [LyricPick.source], by its id there. No
+  /// length check: the person chose it.
+  Future<Lyrics?> _picked(Song s, LyricPick p) async {
+    if (!_mayAsk(p.source)) return null;
+    if (_sheets[p] case final had?) return had;
+    Future<http.Response?> get(Uri url, Map<String, String> headers) async {
+      final res = await _http.get(url, headers: headers).timeout(_timeout);
+      return res.statusCode == 200 ? res : null;
+    }
+
+    Object? json(http.Response? r) => r == null ? null : jsonDecode(utf8.decode(r.bodyBytes));
+    Lyrics? of(({List<LyricLine> lines, SpicyCredit credit, bool held})? f) => f == null ? null : Lyrics(f.lines, p.source, credit: f.credit, held: f.held);
+
+    final Lyrics? found;
+    switch (p.source) {
+      case 'Unison' when int.tryParse(p.id) != null:
+        found = of(parseUnison(json(await get(Uri.https('unison.betterlyrics.org', '/lyrics/${p.id}'), _agent)), 0));
+      case mugenSource when isMugenId(p.id):
+        final hit = mugenHit(json(await get(mugenSongUrl(p.id), _contactAgent)));
+        final ass = hit == null ? null : await get(mugenFileUrl(hit.file), _contactAgent);
+        final f = ass == null ? null : parseMugen(utf8.decode(ass.bodyBytes, allowMalformed: true), hit!, 0);
+        found = f == null ? null : Lyrics(f.lines, p.source, credit: f.credit, held: f.held, romanized: f.romanized);
+      case lrcRedSource when isIsrc(p.id):
+        final ttml = await get(lrcRedLyricsUrl(p.id), _contactAgent);
+        found = ttml == null ? null : of(parseLrcRed(utf8.decode(ttml.bodyBytes), p.id, 0));
+      case lrcmuxSource:
+        final url = lrcmuxPickUrl(p.id);
+        final q = url?.queryParameters ?? const {};
+        found = url == null ? null : of(parseLrcmux(await _askLrcmux(url), q['title'] ?? '', q['artist'] ?? '', 0));
+      case amllSource:
+        final info = await plugin();
+        if (!info.caps.contains('amll')) return null;
+        final d = json(await get(Uri.parse('${_pluginUrl(info.legacy, s.id)}/Amll?file=${Uri.encodeQueryComponent(p.id)}'), jf.headers));
+        found = d is Map ? of(parseAmll(d['amll'], 0)) : null;
+      case 'Kugou':
+        final k = kugouPick(p.id);
+        if (k == null) return null;
+        final d = json(
+          await get(
+            Uri.http('lyrics.kugou.com', '/download', {'ver': '1', 'client': 'pc', 'id': k.id, 'accesskey': k.accesskey, 'fmt': 'krc', 'charset': 'utf8'}),
+            const {},
+          ),
+        );
+        final content = d is Map ? d['content'] : null;
+        if (content is! String || content.isEmpty) return null;
+        final meta = _meta(s.title), lines = parseKrc(decryptKrc(content)).where((l) => !meta.hasMatch(l.text)).toList();
+        found = lines.isEmpty ? null : Lyrics(lines, 'Kugou');
+      case 'LRCLIB' when int.tryParse(p.id) != null:
+        final d = json(await get(Uri.https('lrclib.net', '/api/get/${p.id}'), _agent));
+        found = d is Map ? _lrclibSheet(d) : null;
+      case 'Jellyfin':
+        found = await fetch(s, forced: 'Jellyfin');
+      case 'Cascade' when serverLyricSources.contains(p.id):
+        found = await fetch(s, forced: p.id);
+      default:
+        return null;
+    }
+    if (found != null) _sheets[p] = found;
+    return found;
+  }
+
+  /// Fix the match: every source that may be asked is searched at once, by the
+  /// song's own tags or by what the person [typed], and each is told of as it
+  /// answers, so a slow or dead one holds up nothing. Of a source that answers
+  /// with names alone, only the best that can be this song is downloaded.
+  Stream<SourceFound> findMatches(Song s, {String? typed}) {
+    final artist = lookupArtist(s.albumArtist, s.artist), q = typed?.trim() ?? '${searchTitle(s.title)} $artist'.trim();
+    final want = LyricWanted(title: s.title, artist: artist, seconds: s.seconds, typed: typed);
+    Future<Object?> json(Uri url, Map<String, String> headers) async {
+      final res = await _http.get(url, headers: headers).timeout(_timeout);
+      if (res.statusCode == 404) return null;
+      if (res.statusCode != 200) throw StateError('HTTP ${res.statusCode}');
+      return jsonDecode(utf8.decode(res.bodyBytes));
+    }
+
+    LyricMatch own(LyricPick p, Lyrics l) =>
+        LyricMatch(pick: p, title: s.title, artist: artist, album: s.album, seconds: s.seconds.toDouble()).withSheet(l.lines, held: l.held);
+
+    // LRCLIB's search answers with the lyrics themselves.
+    late final lrclib = () async {
+      final d = await json(
+        Uri.https('lrclib.net', '/api/search', typed == null ? {'track_name': searchTitle(s.title), 'artist_name': artist} : {'q': q}),
+        _agent,
+      );
+      final out = <LyricMatch>[];
+      for (final r in d is List ? d.whereType<Map>() : const <Map>[]) {
+        final l = r['id'] is int ? _lrclibSheet(r) : null;
+        if (l == null || l.lines.isEmpty) continue;
+        final p = (source: 'LRCLIB', id: '${r['id']}');
+        _sheets[p] = l;
+        out.add(
+          LyricMatch(
+            pick: p,
+            title: '${r['trackName'] ?? ''}',
+            artist: '${r['artistName'] ?? ''}',
+            album: r['albumName'] as String?,
+            seconds: secondsOf(r['duration']),
+          ).withSheet(l.lines, held: l.held),
+        );
+      }
+      return [for (final m in rankMatches(out, want).take(matchesPerSource)) m.match];
+    }();
+
+    final asks = <String, Future<List<LyricMatch>?> Function()>{
+      'SpicyLyrics': () async {
+        final key = _onlyServer ? null : await _ownKey();
+        final onServer = key == null && (await plugin()).caps.contains('spicy-search');
+        if (key == null && !onServer) return null;
+        final tracks = key != null
+            ? await searchSpicy(
+                typed == null ? spicySearchUrl(title: s.title, artist: s.searchArtist, album: s.album, seconds: s.seconds.toDouble()) : spicySearchUrl(q: q),
+                key,
+              )
+            : await searchSpicyOnServer(s.id, q: typed);
+        return [
+          for (final t in tracks.take(matchesPerSource))
+            LyricMatch(
+              pick: (source: 'SpicyLyrics', id: t.id),
+              title: t.title,
+              artist: t.artists,
+              album: t.album,
+              seconds: t.seconds,
+              vouched: t.tier == 'exact',
+            ),
+        ];
+      },
+      'Unison': () async => unisonMatches(await json(Uri.https('unison.betterlyrics.org', '/lyrics/search', {'q': q}), _agent)),
+      amllSource: () async {
+        final p = await plugin();
+        if (!p.caps.contains('amll')) return null;
+        final d = await json(Uri.parse('${_pluginUrl(p.legacy, s.id)}/Amll/Search${typed == null ? '' : '?q=${Uri.encodeQueryComponent(q)}'}'), jf.headers);
+        return amllMatches(d);
+      },
+      mugenSource: () async => mugenMatches(await json(mugenSearchUrl(typed ?? s.title, typed == null ? artist : ''), _contactAgent)),
+      lrcRedSource: () async => lrcRedMatches(await json(typed == null ? lrcRedSearchUrl(s.title, artist) : lrcRedSearchUrl(q, ''), _contactAgent)),
+      lrcmuxSource: () async {
+        // It has no search, only a lookup, so typed words are looked up as the
+        // song LRCLIB takes them for.
+        final as = typed == null ? null : (await lrclib.catchError((Object _) => const <LyricMatch>[])).firstOrNull;
+        if (typed != null && as == null) return const [];
+        final d = await _askLrcmux(as == null ? lrcmuxUrl(s.title, artist, s.album, s.seconds) : lrcmuxUrl(as.title, as.artist, '', as.seconds?.round() ?? 0));
+        return [?lrcmuxMatch(d)];
+      },
+      'Kugou': () async => kugouResults(
+        await json(
+          Uri.http('lyrics.kugou.com', '/search', {
+            'ver': '1',
+            'man': 'yes',
+            'client': 'pc',
+            'keyword': typed == null ? kugouSearches(s.title, artist).first : q,
+            'duration': '${s.seconds * 1000}',
+          }),
+          const {},
+        ),
+      ),
+      'LRCLIB': () => lrclib,
+      'Jellyfin': () async => [if (await fetch(s, forced: 'Jellyfin') case final l? when l.lines.isNotEmpty) own((source: 'Jellyfin', id: s.id), l)],
+      'Cascade': () async => [
+        for (final kind in serverLyricSources)
+          if (await fetch(s, forced: kind) case final l? when l.lines.isNotEmpty) own((source: 'Cascade', id: kind), l),
+      ],
+    };
+
+    final out = StreamController<SourceFound>();
+    Future<void> ask(String source, Future<List<LyricMatch>?> Function() f) async {
+      try {
+        var found = await f().timeout(_kugouTimeout);
+        if (found == null) return; // not set up here
+        final top = found.any((m) => m.lines != null) || source == 'SpicyLyrics' ? null : worthADownload(found, want);
+        final sheet = top == null ? null : await _picked(s, top.pick).catchError((Object _) => null);
+        if (sheet != null) {
+          found = [for (final m in found) identical(m, top) ? m.withSheet(sheet.lines, held: sheet.held, romanized: sheet.romanized) : m];
+        }
+        if (!out.isClosed) out.add((source: source, found: found, failed: false));
+      } catch (_) {
+        if (!out.isClosed) out.add((source: source, found: const [], failed: true));
+      }
+    }
+
+    Future.wait([
+      for (final MapEntry(:key, :value) in asks.entries)
+        if (key == 'SpicyLyrics' || _mayAsk(key)) ask(key, value),
+    ]).whenComplete(out.close);
+    return out.stream;
   }
 
   void _keep(String id, Lyrics? found) {

@@ -310,17 +310,33 @@ public class LyricsController : ControllerBase
     /// has AMLL's index. See the <c>amll</c> parameter of <see cref="GetLyrics"/>.
     /// </summary>
     /// <param name="itemId">The Jellyfin item ID.</param>
+    /// <param name="file">A file from the search, picked by hand, instead of the one that fits.</param>
     /// <response code="200">Returns <c>{ "type": "amll", "source": "AMLL", "amll": { "file", "by", "ttml" } }</c>.</response>
     /// <response code="404">AMLL has none for this song, or is off.</response>
     [HttpGet("Amll")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetAmll([FromRoute] Guid itemId)
-        => _libraryManager.GetItemById(itemId) is Audio item && await AmllAsync(item) is { } found ? found : NotFound();
+    public async Task<IActionResult> GetAmll([FromRoute] Guid itemId, [FromQuery] string? file = null)
+        => _libraryManager.GetItemById(itemId) is Audio item && await AmllAsync(item, file) is { } found ? found : NotFound();
 
-    private async Task<IActionResult?> AmllAsync(BaseItem item)
-        => await LiveAsync((f, client, ct) => f.TryAmllAsync(item, client, ct)) is { } found ? Ok(new { type = "amll", source = "AMLL", amll = found }) : null;
+    /// <summary>
+    /// AMLL's files for a song, for picking one by hand (Fix the match). Only the index this
+    /// server has is searched, so nothing is sent anywhere.
+    /// </summary>
+    /// <param name="itemId">The Jellyfin item ID.</param>
+    /// <param name="q">Words typed; without them, the song's own title and artist.</param>
+    /// <response code="200">Returns <c>{ "results": [{ "file", "title", "artist", "album", "titles", "artists" }] }</c>, newest first.</response>
+    /// <response code="404">No such song, or AMLL is off.</response>
+    [HttpGet("Amll/Search")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SearchAmll([FromRoute] Guid itemId, [FromQuery] string? q = null)
+        => _libraryManager.GetItemById(itemId) is Audio item && await LiveAsync((f, client, ct) => f.SearchAmllAsync(item, q, client, ct)) is { } found ? Ok(found) : NotFound();
+
+    private async Task<IActionResult?> AmllAsync(BaseItem item, string? file = null)
+        => await LiveAsync((f, client, ct) => file is null ? f.TryAmllAsync(item, client, ct) : f.AmllFileAsync(file, client, ct)) is { } found ? Ok(new { type = "amll", source = "AMLL", amll = found }) : null;
 
     private OkObjectResult Mugen(JsonElement found) => Ok(new { type = "mugen", source = "Karaoke Mugen", mugen = found });
 

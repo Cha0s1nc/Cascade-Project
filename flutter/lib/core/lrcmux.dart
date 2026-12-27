@@ -3,6 +3,7 @@
 // plainly whose lyrics they are. Pure; lyrics_fetch.dart does the asking.
 import 'dart:math';
 
+import 'lyric_match.dart' show LyricMatch, isIsrc, secondsOf, timingOf;
 import 'lyric_sources.dart' show sameSong;
 import 'lyrics.dart';
 import 'spicy_lyrics.dart' show SpicyCredit;
@@ -36,6 +37,48 @@ const _shortestWord = 80 * _ticksPerMs;
 
 /// How long such a word is taken to last at most when the next one is far off (0.5 s).
 const _markedWord = 500 * _ticksPerMs;
+
+/// What an answer found, for picking it by hand, or null for a miss. The id is
+/// the lookup that finds it again: its ISRC, or its own names and length.
+LyricMatch? lrcmuxMatch(Object? json) {
+  final t = json is Map && json['track'] is Map ? json['track'] as Map : const {};
+  final title = '${t['title'] ?? ''}', artist = '${t['artist'] ?? ''}', seconds = secondsOf(t['duration']);
+  final found = parseLrcmux(json, title, artist, seconds?.round() ?? 0);
+  if (found == null) return null;
+  return LyricMatch(
+    pick: (
+      source: lrcmuxSource,
+      id: Uri(
+        queryParameters: {
+          'title': title,
+          'artist': artist,
+          if (isIsrc(t['isrc'])) 'isrc': '${t['isrc']}',
+          if (seconds != null) 'duration': '${seconds.round()}',
+        },
+      ).query,
+    ),
+    title: title,
+    artist: artist,
+    album: t['album'] is String ? t['album'] as String : null,
+    seconds: seconds,
+    lines: found.lines,
+    timing: timingOf(found.lines),
+    held: found.held,
+  );
+}
+
+/// The lookup in a pick's id.
+Uri? lrcmuxPickUrl(String id) {
+  final Map<String, String> q;
+  try {
+    q = Uri.splitQueryString(id);
+  } catch (_) {
+    return null;
+  }
+  if ((q['title'] ?? '').isEmpty || (q['artist'] ?? '').isEmpty) return null;
+  final url = lrcmuxUrl(q['title']!, q['artist']!, '', int.tryParse(q['duration'] ?? '') ?? 0);
+  return url.replace(queryParameters: {...url.queryParameters, if (isIsrc(q['isrc'])) 'isrc': q['isrc']!});
+}
 
 /// An answer's lines and credit, or null when it is not Deezer's word times
 /// for this song. Some of Deezer's words end 12 ms after they start; left

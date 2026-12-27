@@ -5,6 +5,7 @@
 // the asking, one search and one file per song.
 import 'dart:math';
 
+import 'lyric_match.dart' show LyricMatch, SheetTiming, matchesPerSource, secondsOf;
 import 'lyric_sources.dart' show nameKey, sameName, searchTitle;
 import 'lyrics.dart';
 import 'spicy_lyrics.dart' show SpicyCredit;
@@ -23,9 +24,11 @@ Uri mugenSearchUrl(String title, String artist) => Uri.https('kara.moe', '/api/k
   'size': '15',
   'ignoreCollections': 'true',
 });
+Uri mugenSongUrl(String kid) => Uri.https('kara.moe', '/api/karas/$kid');
 Uri mugenFileUrl(String file) => Uri.https('kara.moe', '/downloads/lyrics/$file');
 
 final _notWord = RegExp(r"[^\p{L}\p{M}\p{N}']+", unicode: true);
+bool isMugenId(String id) => _kid.hasMatch(id);
 final _kid = RegExp(r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 final _file = RegExp(r'^[\w-]+\.ass$');
 
@@ -44,52 +47,82 @@ const _maxDiffSec = 2;
 /// languages it is sung in.
 typedef MugenHit = ({String kid, String file, List<String> authors, List<String> langs});
 
+List<Map> _tags(Map k, String type) => [
+  for (final t in k[type] is List ? k[type] as List : const [])
+    if (t is Map && t['name'] is String) t,
+];
+List<String> _names(Map k, String type) => [for (final t in _tags(k, type)) (t['name'] as String).trim()];
+
+/// One karaoke of an answer, or null when it is not theirs to license or has no
+/// file ([_unclear]).
+MugenHit? mugenHit(Object? k) {
+  if (k is! Map || k['repository'] != 'kara.moe') return null;
+  final kid = '${k['kid']}', authors = _names(k, 'authors');
+  final infos = [
+    for (final l in k['lyrics_infos'] is List ? k['lyrics_infos'] as List : const [])
+      if (l is Map) l,
+  ];
+  final file = '${(infos.where((l) => l['default'] == true).firstOrNull ?? infos.firstOrNull)?['filename']}';
+  if (!_kid.hasMatch(kid) || !_file.hasMatch(file) || authors.isEmpty) return null;
+  if ([...authors, ..._names(k, 'groups')].any((n) => _unclear.contains(nameKey(n)))) return null;
+  return (kid: kid, file: file, authors: authors, langs: _names(k, 'langs'));
+}
+
+List<String> _titles(Map k) => [
+  for (final t in [...k['titles'] is Map ? (k['titles'] as Map).values : const [], ...k['titles_aliases'] is List ? k['titles_aliases'] as List : const []])
+    '$t',
+];
+
+/// Its singers under every spelling the answer has: "Kenshi Yonezu", "Yonezu Kenshi", 米津玄師.
+List<String> _singers(Map k, Map i18n) => [
+  for (final t in [..._tags(k, 'singers'), ..._tags(k, 'singergroups')])
+    for (final n in [t['name'], ...i18n[t['tid']] is Map ? (i18n[t['tid']] as Map).values : const []]) '$n',
+];
+
+Map _i18n(Object? json) => json is Map && json['i18n'] is Map ? json['i18n'] as Map : const {};
+
 /// The search answer's karaoke of this song: the title and the singer are its
 /// own and the length fits, the exact title first, then the nearest length.
 MugenHit? mugenPick(Object? json, String title, String artist, int seconds) {
-  final found = json is Map ? json['content'] : null, i18n = json is Map && json['i18n'] is Map ? json['i18n'] as Map : const {};
+  final found = json is Map ? json['content'] : null, i18n = _i18n(json);
   if (found is! List || seconds <= 0) return null;
   final want = nameKey(searchTitle(title)), singer = nameKey(artist);
   ({bool exact, double off, MugenHit hit})? best;
   for (final k in found) {
-    if (k is! Map || k['repository'] != 'kara.moe' || k['duration'] is! num) continue;
-    List<Map> tags(String type) => [
-      for (final t in k[type] is List ? k[type] as List : const [])
-        if (t is Map && t['name'] is String) t,
-    ];
-    List<String> names(String type) => [for (final t in tags(type)) (t['name'] as String).trim()];
-    final kid = '${k['kid']}', authors = names('authors');
-    final infos = [
-      for (final l in k['lyrics_infos'] is List ? k['lyrics_infos'] as List : const [])
-        if (l is Map) l,
-    ];
-    final file = '${(infos.where((l) => l['default'] == true).firstOrNull ?? infos.firstOrNull)?['filename']}';
-    if (!_kid.hasMatch(kid) || !_file.hasMatch(file) || authors.isEmpty) continue;
-    if ([...authors, ...names('groups')].any((n) => _unclear.contains(nameKey(n)))) continue;
-    final versions = [for (final v in names('versions')) nameKey(v)];
+    final hit = mugenHit(k);
+    if (hit == null || k['duration'] is! num) continue;
+    final versions = [for (final v in _names(k as Map, 'versions')) nameKey(v)];
     if (versions.any((v) => _otherVersions.contains(v) && !' ${nameKey(title)} '.contains(' $v '))) continue;
-
     final off = ((k['duration'] as num) - seconds).abs().toDouble();
     if (off > _maxDiffSec) continue;
-    final titles = [
-      for (final t in [...k['titles'] is Map ? (k['titles'] as Map).values : const [], ...k['titles_aliases'] is List ? k['titles_aliases'] as List : const []])
-        nameKey(searchTitle('$t')),
-    ];
+    final titles = [for (final t in _titles(k)) nameKey(searchTitle(t))];
     final exact = titles.any((t) => t.replaceAll(' ', '') == want.replaceAll(' ', ''));
     if (!exact && !titles.any((t) => sameName(want, t) == true)) continue;
-    // The singer under every spelling it knows: "Kenshi Yonezu", "Yonezu Kenshi", 米津玄師.
-    final sung = [
-      for (final t in [...tags('singers'), ...tags('singergroups')])
-        for (final n in [t['name'], ...i18n[t['tid']] is Map ? (i18n[t['tid']] as Map).values : const []]) _sameSinger(singer, nameKey(n)),
-    ];
+    final sung = [for (final n in _singers(k, i18n)) _sameSinger(singer, nameKey(n))];
     // Not one it can be compared with: only the very same title will do, and no cover.
     if (!sung.contains(true) && (sung.contains(false) || !exact || versions.contains('cover'))) continue;
-    if (best == null || (exact && !best.exact) || (exact == best.exact && off < best.off)) {
-      best = (exact: exact, off: off, hit: (kid: kid, file: file, authors: authors, langs: names('langs')));
-    }
+    if (best == null || (exact && !best.exact) || (exact == best.exact && off < best.off)) best = (exact: exact, off: off, hit: hit);
   }
   return best?.hit;
 }
+
+/// Every karaoke of a search answer, for picking one by hand.
+List<LyricMatch> mugenMatches(Object? json) => [
+  for (final k in (json is Map && json['content'] is List ? json['content'] as List : const []).where((k) => mugenHit(k) != null).take(matchesPerSource))
+    () {
+      final titles = _titles(k as Map), singers = _singers(k, _i18n(json)), versions = _names(k, 'versions');
+      return LyricMatch(
+        pick: (source: mugenSource, id: '${k['kid']}'),
+        timing: SheetTiming.words,
+        // The version by its name, since that is what is wrong with most of them.
+        title: '${titles.firstOrNull ?? ''}${versions.isEmpty ? '' : ' (${versions.join(', ')})'}',
+        artist: _names(k, 'singers').followedBy(_names(k, 'singergroups')).join(', '),
+        titles: [for (final t in titles) '$t${versions.isEmpty ? '' : ' (${versions.join(', ')})'}'],
+        artists: [for (final s in singers) s, for (final s in singers) s.split(' ').reversed.join(' ')],
+        seconds: secondsOf(k['duration']),
+      );
+    }(),
+];
 
 /// [sameName], whichever way round the family name goes.
 bool? _sameSinger(String a, String b) => sameName(a, b) == false && _sorted(a) == _sorted(b) ? true : sameName(a, b);
@@ -99,6 +132,9 @@ String _sorted(String s) => (s.split(' ')..sort()).join(' ');
 const _otherScripts = {'jpn', 'kor', 'chi', 'yue', 'rus', 'ukr', 'ara', 'heb', 'gre', 'tha', 'hin'};
 final _otherScript = RegExp(r'(?=\p{L})\P{Script=Latin}', unicode: true);
 
+bool _inLatin(List<LyricLine> lines, List<String> langs) =>
+    langs.any(_otherScripts.contains) && lines.where((l) => _otherScript.hasMatch(l.text)).length * 4 < lines.length;
+
 /// Its file's lines and credit. `romanized`: a song in another script written
 /// in Latin letters (romaji), so a sheet in the song's own script is the better
 /// one. Null when it has no word times or runs past the song.
@@ -106,11 +142,10 @@ final _otherScript = RegExp(r'(?=\p{L})\P{Script=Latin}', unicode: true);
   final lines = parseAssKaraoke(ass);
   if (lines == null || !_kid.hasMatch(hit.kid) || hit.authors.isEmpty) return null;
   if (seconds > 0 && lines.last.start! > (seconds + _maxDiffSec) * _ticksPerSec) return null;
-  final native = lines.where((l) => _otherScript.hasMatch(l.text)).length;
   return (
     lines: lines,
     held: hasRealWordEnds(lines),
-    romanized: hit.langs.any(_otherScripts.contains) && native * 4 < lines.length,
+    romanized: _inLatin(lines, hit.langs),
     credit: (provider: mugenProvider, url: 'https://kara.moe/kara/${hit.kid}', uploader: null, maker: (name: hit.authors.join(', '), url: null)),
   );
 }

@@ -75,7 +75,9 @@ Choose **Use a folder on this computer** on the setup card (or **Settings > Acco
 
 Nothing goes to a Jellyfin server in Local mode. Lyrics and artwork lookups (Unison, Kugou, LRCLIB, iTunes) and translation model downloads work as they do with a server.
 
-**Spicy Lyrics without the plugin:** in Local mode, or with a server that does not have Cascade Server, **Settings > Lyrics > Spicy Lyrics key** takes your own Spicy Lyrics key from an app you make in the Spicy Lyrics dashboard: its secret key (`sl_sk_...`), or a public key (`sl_pk_...`) if the app has the no-origin option on. Cascade does not ship a key, and yours stays on your computer. With one set, for the song playing only, its title, artist and album go to ListenBrainz Labs to find its Spotify id, and that id goes to Spicy Lyrics. Answers are kept on your computer for 25 days. **Fix the match** in Now Playing (the Flutter app) searches Spicy Lyrics' track search with the song's title, artist, album and length, or with what you type: straight from your computer with your own key, or through Cascade Server when the server has a key and a plugin new enough to search. With neither, it takes a pasted Spotify link.
+**Spicy Lyrics without the plugin:** in Local mode, or with a server that does not have Cascade Server, **Settings > Lyrics > Spicy Lyrics key** takes your own Spicy Lyrics key from an app you make in the Spicy Lyrics dashboard: its secret key (`sl_sk_...`), or a public key (`sl_pk_...`) if the app has the no-origin option on. Cascade does not ship a key, and yours stays on your computer. With one set, for the song playing only, its title, artist and album go to ListenBrainz Labs to find its Spotify id, and that id goes to Spicy Lyrics. Answers are kept on your computer for 25 days.
+
+**Fix the match** in Now Playing (the new app) searches every lyrics source that is on, all at once, by the song's title and artist or by what you type, and lists what they have with the best match first. It goes by whether the title, artist and length are the song's, whether the words agree with the other sources, and how finely they are timed. Your pick is kept for your account and comes before the automatic choice, and you can nudge its timing. Spicy Lyrics is searched when you or your server has a key, and a pasted Spotify link picks that track's Spicy Lyrics. With **Only from your server** on, only your server is asked.
 
 ### What Cascade talks to besides your server
 
@@ -89,6 +91,7 @@ The Flutter app, beyond your Jellyfin server. Nothing here gets your Jellyfin ad
 | lrcmux | Only with **Also use lrcmux** on (off by default), for songs Unison, Karaoke Mugen and lrc.red don't have or can't time held notes for | The song's title, artist, album and length, and Cascade's contact address |
 | ListenBrainz Labs | Only with your own Spicy Lyrics key, for the song playing | Its title, artist and album, to find its Spotify id |
 | Spicy Lyrics | Only with your own Spicy Lyrics key | The Spotify id of the song playing, or a Fix the match search |
+| Any of the lyrics sources above that are on | Opening **Fix the match**, or searching in it | The song's title and artist, or what you type |
 | GitHub releases | Checking for updates, and downloading one | Nothing beyond the download itself |
 | Mozilla's model servers, GitHub releases | The first translation in a language with Cascade's own models | Nothing beyond the download itself (no lyrics) |
 | announcements.cascade.chaosinc.xyz | Showing Cascade's announcements | Nothing beyond the request |

@@ -52,7 +52,7 @@ void main() {
 
   test('a fix is clamped, kept through the store, and clearing both parts removes it', () {
     var m = withSpicyOverride(const {}, 's1', spicyId: _pin, offsetMs: 9000);
-    expect(m['s1'], (spicyId: _pin, offsetMs: maxSpicyOffsetMs));
+    expect(m['s1'], (spicyId: _pin, offsetMs: maxSpicyOffsetMs, pick: null));
     m = withSpicyOverride(m, 's2', offsetMs: -120);
     expect(parseSpicyOverrides(encodeSpicyOverrides(m)), m);
     expect(withSpicyOverride(m, 's1'), isNot(contains('s1')));

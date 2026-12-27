@@ -175,7 +175,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     f.lrcmux = s.lrcmuxLyrics;
     _lyricsFill
         .run(
-          (song) => f.fetch(song, pin: s.spicyOverrides[song.id]?.spicyId),
+          (song) => f.fetch(song, pin: s.spicyOverrides[song.id]?.spicyId, pick: s.spicyOverrides[song.id]?.pick),
           song: j.song,
           offline: () => j.offline != null || _library.jf != j,
         )

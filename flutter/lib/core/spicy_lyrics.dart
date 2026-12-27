@@ -202,11 +202,16 @@ int backoffMs(int status, {String? retryAfter, String? resetIn, required int now
   return status == 429 ? 60000 : 0;
 }
 
+/// A match picked at another source, by its name there (lyrics_fetch.dart) and
+/// that source's own id for it.
+typedef LyricPick = ({String source, String id});
+
 /// A person's fix for one song (data-model.md SpicyLyrics override): a pinned
-/// SpicyLyrics match, a timing shift, or both. Kept per account in the store
-/// key spicyOverrides. A pin that SpicyLyrics no longer answers falls back to
-/// the automatic match (lyrics_fetch.dart) and keeps the shift.
-typedef SpicyOverride = ({String? spicyId, int offsetMs});
+/// SpicyLyrics match or one picked at another source, a timing shift, or both.
+/// Kept per account in the store key spicyOverrides, where the classic app
+/// reads the SpicyLyrics ones too. A match its source no longer has falls back
+/// to the automatic one (lyrics_fetch.dart) and keeps the shift.
+typedef SpicyOverride = ({String? spicyId, int offsetMs, LyricPick? pick});
 
 /// The furthest a sync can be nudged either way.
 const maxSpicyOffsetMs = 5000;
@@ -240,13 +245,18 @@ List<String> spotifyIdsFromListenBrainz(Object? body) {
   }.toList();
 }
 
-SpicyOverride? _override(Object? id, Object? offset) {
+SpicyOverride? _override(Object? id, Object? offset, Object? picked) {
   final spicyId = isSpotifyTrackId(id) ? id as String : null;
+  // One or the other: a SpicyLyrics pin wins, as the classic app would have it.
+  final pick = switch (picked) {
+    {'source': String source, 'id': String id} when spicyId == null && source.isNotEmpty && id.isNotEmpty && id.length <= 500 => (source: source, id: id),
+    _ => null,
+  };
   final ms = offset is num && offset.isFinite ? offset.round().clamp(-maxSpicyOffsetMs, maxSpicyOffsetMs) : 0;
-  return spicyId == null && ms == 0 ? null : (spicyId: spicyId, offsetMs: ms);
+  return spicyId == null && pick == null && ms == 0 ? null : (spicyId: spicyId, offsetMs: ms, pick: pick);
 }
 
-/// spicyOverrides as stored, `{itemId: {spicyId?, offsetMs}}`. Anything malformed is dropped.
+/// spicyOverrides as stored, `{itemId: {spicyId?, offsetMs, pick?: {source, id}}}`. Anything malformed is dropped.
 Map<String, SpicyOverride> parseSpicyOverrides(String? json) {
   Object? d;
   try {
@@ -255,17 +265,22 @@ Map<String, SpicyOverride> parseSpicyOverrides(String? json) {
   return {
     if (d is Map)
       for (final MapEntry(:key, :value) in d.entries)
-        if (key is String && value is Map) key: ?_override(value['spicyId'], value['offsetMs']),
+        if (key is String && value is Map) key: ?_override(value['spicyId'], value['offsetMs'], value['pick']),
   };
 }
 
 String encodeSpicyOverrides(Map<String, SpicyOverride> m) => jsonEncode({
-  for (final MapEntry(:key, :value) in m.entries) key: {'spicyId': ?value.spicyId, 'offsetMs': value.offsetMs},
+  for (final MapEntry(:key, :value) in m.entries)
+    key: {
+      'spicyId': ?value.spicyId,
+      'offsetMs': value.offsetMs,
+      if (value.pick case final p?) 'pick': {'source': p.source, 'id': p.id},
+    },
 });
 
 /// [m] with [itemId]'s fix set (the shift clamped), or removed when it pins nothing and shifts nothing.
-Map<String, SpicyOverride> withSpicyOverride(Map<String, SpicyOverride> m, String itemId, {String? spicyId, int offsetMs = 0}) {
-  final o = _override(spicyId, offsetMs), out = {...m};
+Map<String, SpicyOverride> withSpicyOverride(Map<String, SpicyOverride> m, String itemId, {String? spicyId, int offsetMs = 0, LyricPick? pick}) {
+  final o = _override(spicyId, offsetMs, pick == null ? null : {'source': pick.source, 'id': pick.id}), out = {...m};
   if (o == null) {
     out.remove(itemId);
   } else {

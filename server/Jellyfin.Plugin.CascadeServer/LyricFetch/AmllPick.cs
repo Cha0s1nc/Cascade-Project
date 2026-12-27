@@ -8,8 +8,17 @@ using Jellyfin.Plugin.CascadeServer.LyricFormat;
 
 namespace Jellyfin.Plugin.CascadeServer.LyricFetch;
 
-/// <summary>One file in AMLL's index, its names ready to compare. <c>By</c> is its submitter's GitHub login, when it has one.</summary>
-public record AmllEntry(string File, string? By, IReadOnlyList<string> Titles, IReadOnlyList<string> Artists, IReadOnlyList<string> Albums, IReadOnlyList<string> Isrcs);
+/// <summary>One file in AMLL's index, its names ready to compare. <c>By</c> is its submitter's GitHub login, when it has one, and <c>Shown</c> its names as written.</summary>
+public record AmllEntry(string File, string? By, IReadOnlyList<string> Titles, IReadOnlyList<string> Artists, IReadOnlyList<string> Albums, IReadOnlyList<string> Isrcs, AmllFound Shown);
+
+/// <summary>A search result for the app: the file and its names, every spelling of them.</summary>
+public record AmllFound(
+    [property: JsonPropertyName("file")] string File,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("artist")] string Artist,
+    [property: JsonPropertyName("album")] string? Album,
+    [property: JsonPropertyName("titles")] IReadOnlyList<string> Titles,
+    [property: JsonPropertyName("artists")] IReadOnlyList<string> Artists);
 
 /// <summary>An AMLL answer for the app: the file, who submitted it, and its TTML.</summary>
 public record AmllLyrics([property: JsonPropertyName("file")] string File, [property: JsonPropertyName("by")] string? By, [property: JsonPropertyName("ttml")] string Ttml);
@@ -22,6 +31,9 @@ public static partial class AmllPick
 {
     /// <summary>How far past the end of the file a sheet may run, in seconds.</summary>
     private const double EndToleranceSec = 1.5;
+
+    /// <summary>Whether a name is one of the index's files, and nothing that leads elsewhere.</summary>
+    public static bool IsFile(string? name) => name is not null && FileRegex().IsMatch(name);
 
     /// <summary>The entries of raw-lyrics-index.jsonl, in its order, oldest first. Lines it cannot read are skipped.</summary>
     public static List<AmllEntry> Read(string jsonl)
@@ -36,13 +48,15 @@ public static partial class AmllPick
                 if (!FileRegex().IsMatch(file)) continue;
                 var meta = doc.RootElement.GetProperty("metadata").EnumerateArray().ToLookup(m => m[0].GetString()!, m => m[1].EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToList());
                 List<string> Of(string key) => meta[key].SelectMany(v => v).ToList();
+                List<string> titles = Of("musicName"), artists = Of("artists");
                 all.Add(new(
                     file,
                     Of("ttmlAuthorGithubLogin").FirstOrDefault(l => LoginRegex().IsMatch(l)),
-                    Of("musicName").Select(Title).ToList(),
-                    Of("artists").Select(KugouMatch.Plain).ToList(),
+                    titles.Select(Title).ToList(),
+                    artists.Select(KugouMatch.Plain).ToList(),
                     Of("album").Select(Album).ToList(),
-                    Of("isrc").Select(i => i.Trim().ToUpperInvariant()).ToList()));
+                    Of("isrc").Select(i => i.Trim().ToUpperInvariant()).ToList(),
+                    new(file, titles.FirstOrDefault() ?? string.Empty, artists.FirstOrDefault() ?? string.Empty, Of("album").FirstOrDefault(), titles, artists)));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException)
             {
@@ -65,6 +79,20 @@ public static partial class AmllPick
         return index.LastOrDefault(e => e.Titles.Contains(wantTitle) && e.Albums.Contains(wantAlbum) && e.Artists.Any(a => KugouMatch.SameName(wantArtist, a) == true)) is { } found
             ? (found, false)
             : null;
+    }
+
+    /// <summary>
+    /// The files for a song looked for by hand, newest first and at most <paramref name="max"/>:
+    /// by its title and artist, or by words typed that hold both a title and one of its artists,
+    /// or are the title.
+    /// </summary>
+    public static List<AmllFound> Search(IReadOnlyList<AmllEntry> index, string title, string artist, string? typed, int max)
+    {
+        string wantTitle = Title(title), wantArtist = KugouMatch.Plain(artist), words = KugouMatch.Plain(typed ?? string.Empty), close = words.Replace(" ", string.Empty, StringComparison.Ordinal);
+        bool Hit(AmllEntry e) => typed is null
+            ? e.Titles.Contains(wantTitle) && e.Artists.Any(a => KugouMatch.SameName(wantArtist, a) != false)
+            : close.Length > 0 && e.Titles.Any(t => t.Length > 0 && (t == close || (close.Contains(t, StringComparison.Ordinal) && e.Artists.Any(a => a.Length > 0 && $" {words} ".Contains($" {a} ", StringComparison.Ordinal)))));
+        return index.Reverse().Where(Hit).Take(max).Select(e => e.Shown).ToList();
     }
 
     /// <summary>

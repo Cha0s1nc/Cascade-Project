@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -71,6 +72,18 @@ public class AmllClient
             return (null, false);
         }
     }
+
+    /// <summary>One file by its name in the index, for a match picked by hand. Null when it is not in there.</summary>
+    public async Task<AmllLyrics?> FileAsync(HttpClient client, string file, CancellationToken ct)
+    {
+        if (await IndexAsync(client, ct) is not { } index || index.FirstOrDefault(e => e.File == file) is not { } entry) return null;
+        using var response = await client.GetAsync(Root + "raw-lyrics/" + entry.File, ct);
+        return response.IsSuccessStatusCode ? new(entry.File, entry.By, await response.Content.ReadAsStringAsync(ct)) : null;
+    }
+
+    /// <summary>The files that could be a song, or that match words typed. Only the index is read.</summary>
+    public async Task<IReadOnlyList<AmllFound>> SearchAsync(HttpClient client, string title, string artist, string? typed, CancellationToken ct)
+        => await IndexAsync(client, ct) is { } index ? AmllPick.Search(index, title, artist, typed, 5) : [];
 
     private async Task<IReadOnlyList<AmllEntry>?> IndexAsync(HttpClient client, CancellationToken ct)
     {

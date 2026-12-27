@@ -56,6 +56,13 @@ public class LyricSourcesTests
             Assert.Equal(c.GetProperty("byIsrc").GetBoolean(), hit.ByIsrc);
         }
 
+        List<string> Files(string title, string artist, string? typed) => AmllPick.Search(index, title, artist, typed, 5).Select(f => f.File).ToList();
+        Assert.Equal(["3000-3,4-cc-cc.ttml", "2000-2-bbbb.ttml", "1000-1-aaaa.ttml"], Files("Paper Moon", "The Example", null));
+        Assert.Equal(["4000-4-dddd.ttml"], Files("x", "y", "someone else paper moon"));
+        Assert.Equal(["2000-2-bbbb.ttml"], Files("x", "y", "紙の月"));
+        Assert.Empty(Files("x", "y", "moon"));
+        Assert.False(AmllPick.IsFile("../../evil.ttml"));
+
         foreach (var c in amll.GetProperty("lengths").EnumerateArray())
             Assert.True(c.GetProperty("fits").GetBoolean() == AmllPick.FitsLength(Str(c, "ttml"), c.GetProperty("seconds").GetInt32(), c.GetProperty("byIsrc").GetBoolean()), Str(c, "why"));
     }

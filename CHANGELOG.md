@@ -51,7 +51,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 #### Now Playing
 - Soft color blobs from the cover for the background, and the accent follows the album
 - Vinyl cover style: sleeves and records through the crossfade, spinning at the song's tempo with [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install)
-- Fix the match: search Spicy Lyrics for the right lyrics, pin them and nudge the timing
+- Fix the match: searches every lyric source at once, puts the best match on top and says why, then you pick one and nudge the timing. No Spicy Lyrics needed
 - Lyrics and Queue switch over their own panel
 - The file's format is a small pill now, click it for the bit depth, sample rate and bitrate. If your server converts the song, it says so and shows both
 - Click into another app and the controls fade out, leaving the cover and lyrics. Move the mouse over Cascade and they're back (Compact mode too)

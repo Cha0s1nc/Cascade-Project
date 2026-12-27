@@ -376,6 +376,26 @@ public class LyricsFetcher
         return json;
     }
 
+    /// <summary>One AMLL file picked by hand, as the JSON of <see cref="AmllLyrics"/>. Kept the way a found one is.</summary>
+    public async Task<string?> AmllFileAsync(string file, HttpClient client, CancellationToken ct)
+    {
+        if (!Plugin.Config.AmllLyrics || !AmllPick.IsFile(file)) return null;
+        var key = "file-" + file;
+        if (_amllCache.Get(key) is { } cached) return cached;
+        if (await _amll.FileAsync(client, file, ct) is not { } found) return null;
+        var json = JsonSerializer.Serialize(found);
+        _amllCache.Put(key, json);
+        return json;
+    }
+
+    /// <summary>AMLL's files for a song, or for words typed, as <c>{ "results": [...] }</c>.</summary>
+    public async Task<string?> SearchAmllAsync(Audio audio, string? typed, HttpClient client, CancellationToken ct)
+    {
+        if (!Plugin.Config.AmllLyrics) return null;
+        var (title, artist) = TitleArtist(audio);
+        return JsonSerializer.Serialize(new { results = await _amll.SearchAsync(client, title, artist, string.IsNullOrWhiteSpace(typed) ? null : typed, ct) });
+    }
+
     /// <summary>
     /// Karaoke Mugen's karaoke of a song someone plays, as the JSON of <see cref="MugenLyrics"/>,
     /// unless an administrator turned it off. Kept the way Unison's is.

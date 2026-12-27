@@ -33,6 +33,7 @@ import 'package:cascade/ui/lyrics_view.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/controls_fade.dart';
+import 'package:cascade/ui/fix_match.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/settings_panel.dart' show sleepMinutes;
 import 'package:cascade/ui/style_menu.dart';
@@ -1144,8 +1145,12 @@ class _LyricsPanelState extends State<LyricsPanel> {
   Future<Lyrics?>? _lyrics;
   String? _forced;
 
-  /// This song's pinned match, to ask again when Fix the match changes it.
-  String? _pin;
+  /// This song's picked match, to ask again when Fix the match changes it.
+  (String?, LyricPick?) _pin = (null, null);
+  (String?, LyricPick?) _pinned() {
+    final o = _settings!.spicyOverrides[widget.song.id];
+    return (o?.spicyId, o?.pick);
+  }
 
   // The fetched lyrics with this song's timing fix applied, kept until either changes.
   Lyrics? _raw, _shifted;
@@ -1177,7 +1182,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
       _mugen = _settings!.mugenLyrics;
       _lrcRed = _settings!.lrcRedLyrics;
       _lrcmux = _settings!.lrcmuxLyrics;
-      _pin = _settings!.spicyOverrides[widget.song.id]?.spicyId;
+      _pin = _pinned();
       _forced = _forceable(_saved);
       _lyrics = _fetch();
     }
@@ -1213,7 +1218,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
       _lrcmux = mux;
       return _force(_forceable(saved));
     }
-    final pin = _settings!.spicyOverrides[widget.song.id]?.spicyId;
+    final pin = _pinned();
     if (pin != _pin) {
       _pin = pin;
       LibraryScope.read(context).lyrics?.forget(widget.song.id);
@@ -1230,10 +1235,10 @@ class _LyricsPanelState extends State<LyricsPanel> {
     f.lrcRed = _settings?.lrcRedLyrics ?? false;
     f.lrcmux = _settings?.lrcmuxLyrics ?? false;
     final fixes = _settings?.spicyOverrides ?? const {};
-    final found = await f.fetch(widget.song, forced: _forced, pin: fixes[widget.song.id]?.spicyId);
+    final found = await f.fetch(widget.song, forced: _forced, pin: fixes[widget.song.id]?.spicyId, pick: fixes[widget.song.id]?.pick);
     // The next song's too, so its sheet is there the moment it starts.
     final next = mounted ? PlayerScope.read(context).upNext.firstOrNull : null;
-    if (next != null && !next.live && !f.has(next.id)) f.fetch(next, pin: fixes[next.id]?.spicyId, lookAhead: true).ignore();
+    if (next != null && !next.live && !f.has(next.id)) f.fetch(next, pin: fixes[next.id]?.spicyId, pick: fixes[next.id]?.pick, lookAhead: true).ignore();
     return found;
   }
 
@@ -1301,7 +1306,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
               ),
             // A computer's opens over the art instead (_FixDrawer).
             if (widget.phone && NowPlayingScope.of(context).fixing)
-              _FixMatch(key: ValueKey(widget.song.id), song: widget.song, settings: _settings!, onClose: () => NowPlayingScope.read(context).setFixing(false)),
+              FixMatch(key: ValueKey(widget.song.id), song: widget.song, settings: _settings!, onClose: () => NowPlayingScope.read(context).setFixing(false)),
             Expanded(child: body),
             if (lyricsCredit(l) != null)
               Padding(
@@ -1509,7 +1514,7 @@ class _FixDrawer extends StatelessWidget {
                       opacity: t,
                       child: Transform.translate(
                         offset: Offset(calm(context) ? 0 : (1 - t) * 48, 0),
-                        child: _FixMatch(
+                        child: FixMatch(
                           key: ValueKey(song.id),
                           song: song,
                           settings: PlayerScope.read(context).settings,
@@ -1528,220 +1533,6 @@ class _FixDrawer extends StatelessWidget {
 
 /// Whether Fix the match is offered for [song]: a real song, signed in.
 bool canFixMatch(BuildContext context, Song song) => !song.live && !LibraryScope.read(context).demo && LibraryScope.read(context).lyrics != null;
-
-/// "Fix the match": pick the right SpicyLyrics track for this song and nudge
-/// its timing, kept per account (core/spicy_lyrics.dart SpicyOverride). Sits
-/// over the lyrics rather than in a dialog, so a nudge shows on them live.
-/// Searching uses the person's own SpicyLyrics key, else Cascade Server's
-/// (its 'spicy-search' capability); a pasted Spotify link works with neither.
-/// A pick or a clear changes the song's override, and LyricsPanel asks again.
-class _FixMatch extends StatefulWidget {
-  const _FixMatch({super.key, required this.song, required this.settings, required this.onClose, this.tall = false});
-  final Song song;
-  final Settings settings;
-  final VoidCallback onClose;
-
-  /// In the drawer over the art: the results take the height.
-  final bool tall;
-
-  @override
-  State<_FixMatch> createState() => _FixMatchState();
-}
-
-class _FixMatchState extends State<_FixMatch> {
-  late final _query = TextEditingController(text: '${widget.song.title} ${widget.song.searchArtist}'.trim());
-  final _focus = FocusNode();
-  String? _key, _message;
-  List<SpicyTrack> _results = const [];
-  bool _busy = false, _server = false;
-
-  bool get _canSearch => _key != null || _server;
-
-  SpicyOverride? get _fix => widget.settings.spicyOverrides[widget.song.id];
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.requestFocus();
-    () async {
-      final lib = LibraryScope.read(context);
-      _key = await lib.accounts?.tokens.read(spicyKeySlot);
-      _server = _key == null && ((await lib.lyrics?.plugin())?.caps.contains('spicy-search') ?? false);
-      if (!mounted) return;
-      if (!_canSearch) return setState(() => _message = 'Paste a Spotify song link, or save your SpicyLyrics key in Settings, under Advanced, to search.');
-      _search();
-    }();
-  }
-
-  @override
-  void dispose() {
-    _query.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  /// By the song's own tags, or by free text [q].
-  Future<void> _search({String? q}) async {
-    final f = LibraryScope.read(context).lyrics;
-    if (f == null || !_canSearch) return;
-    final s = widget.song;
-    setState(() => _busy = true);
-    try {
-      final r = _key != null
-          ? await f.searchSpicy(
-              q == null ? spicySearchUrl(title: s.title, artist: s.searchArtist, album: s.album, seconds: s.seconds.toDouble()) : spicySearchUrl(q: q),
-              _key!,
-            )
-          : await f.searchSpicyOnServer(s.id, q: q);
-      if (!mounted) return;
-      setState(() {
-        _results = r;
-        _message = r.isEmpty ? 'SpicyLyrics found nothing for that.' : null;
-      });
-    } catch (e) {
-      if (mounted) setState(() => _message = e is StateError ? e.message : 'Could not reach SpicyLyrics.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _submit(String text) {
-    final id = parseSpotifyTrackId(text);
-    if (id != null) return _pin(id);
-    if (!_canSearch) return setState(() => _message = 'That is not a Spotify song link. Copy one from Share, Copy Song Link.');
-    if (text.trim().isNotEmpty) _search(q: text);
-  }
-
-  void _pin(String? id) {
-    widget.settings.setSpicyOverride(widget.song.id, spicyId: id, offsetMs: _fix?.offsetMs ?? 0);
-    setState(() {});
-  }
-
-  void _nudge(int ms) {
-    widget.settings.setSpicyOverride(widget.song.id, spicyId: _fix?.spicyId, offsetMs: (_fix?.offsetMs ?? 0) + ms);
-    setState(() {});
-  }
-
-  void _clear() {
-    widget.settings.setSpicyOverride(widget.song.id);
-    setState(() {});
-  }
-
-  /// The results: the drawer's height, or up to 180 px over the lyrics.
-  Widget _sized(Widget list) => widget.tall
-      ? Expanded(
-          child: Padding(padding: const EdgeInsets.only(top: 8), child: list),
-        )
-      : ConstrainedBox(constraints: const BoxConstraints(maxHeight: 180), child: list);
-
-  static String _length(double? s) => s == null ? '' : '${s ~/ 60}:${(s.round() % 60).toString().padLeft(2, '0')}';
-
-  @override
-  Widget build(BuildContext context) {
-    final fix = _fix, ms = fix?.offsetMs ?? 0;
-    final timing = ms == 0 ? 'On time' : '${(ms.abs() / 1000).toStringAsFixed(2)} s ${ms > 0 ? 'later' : 'earlier'}';
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): widget.onClose},
-      child: FocusTraversalGroup(
-        child: Container(
-          margin: widget.tall ? null : const EdgeInsets.only(bottom: 10),
-          padding: EdgeInsets.all(widget.tall ? 18 : 12),
-          decoration: BoxDecoration(
-            color: K.surface.withValues(alpha: 0.94),
-            borderRadius: BorderRadius.circular(widget.tall ? 18 : 14),
-            boxShadow: widget.tall ? const [BoxShadow(color: Color(0x59000000), blurRadius: 32, offset: Offset(0, 12))] : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Fix the match', style: ts(widget.tall ? 15 : 13, w: FontWeight.w600)),
-                  ),
-                  IconBtn(Icons.close_rounded, 'Close', widget.onClose, size: 16),
-                ],
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _query,
-                focusNode: _focus,
-                onSubmitted: _submit,
-                style: ts(13),
-                cursorColor: K.accent,
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: K.surface2,
-                  labelText: _canSearch ? 'Search SpicyLyrics or paste a Spotify link' : 'Spotify song link',
-                  labelStyle: ts(12, c: K.text3),
-                  suffixIcon: _busy
-                      ? const Padding(
-                          padding: EdgeInsets.all(10),
-                          child: SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                        )
-                      : null,
-                ),
-              ),
-              if (_message case final m?)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(m, style: ts(12, c: K.text2)),
-                ),
-              if (_results.isEmpty && widget.tall)
-                const Spacer()
-              else if (_results.isNotEmpty)
-                _sized(
-                  ListView(
-                    shrinkWrap: !widget.tall,
-                    children: [
-                      for (final t in _results)
-                        ListTile(
-                          dense: true,
-                          selected: fix?.spicyId == t.id,
-                          selectedColor: K.accent,
-                          leading: fix?.spicyId == t.id ? const Icon(Icons.check_rounded, size: 18) : const SizedBox(width: 18),
-                          minLeadingWidth: 18,
-                          title: Text('${t.title} · ${t.artists}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13)),
-                          subtitle: Text(
-                            [
-                              t.album ?? 'Single',
-                              _length(t.seconds),
-                              if (t.tier.isNotEmpty) t.tier.replaceAll('_', ' '),
-                            ].where((x) => x.isNotEmpty).join(' · '),
-                            style: ts(11.5, c: K.text3),
-                          ),
-                          onTap: () => _pin(t.id),
-                        ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  IconBtn(Icons.remove_rounded, 'Lyrics 50 ms earlier', ms <= -maxSpicyOffsetMs ? null : () => _nudge(-50)),
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        timing,
-                        textAlign: TextAlign.center,
-                        style: ts(12.5, c: K.text2),
-                      ),
-                    ),
-                  ),
-                  IconBtn(Icons.add_rounded, 'Lyrics 50 ms later', ms >= maxSpicyOffsetMs ? null : () => _nudge(50)),
-                  const SizedBox(width: 8),
-                  Pill('Clear', primary: false, onTap: fix == null ? null : _clear),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// The demo's lyrics, timed against the demo song.
 final _demo = Lyrics([
