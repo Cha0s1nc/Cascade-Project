@@ -76,6 +76,21 @@ void main() {
     expect(asked.every((u) => u.host == 'jf.test'), isTrue);
   });
 
+  test("the plugin's lrcmux answer is used, credited to Deezer", () async {
+    final fx = jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map;
+    final asked = <Uri>[];
+    final client = MockClient((req) async {
+      asked.add(req.url);
+      if (req.url.path == '/CascadeServer/Info') return http.Response('{"capabilities":["lrcmux"]}', 200);
+      return http.Response.bytes(utf8.encode(jsonEncode({'type': 'lrcmux', 'lrcmux': ((fx['lrcmux'] as List).first as Map)['answer']})), 200);
+    });
+    final f = LyricsFetcher(Jellyfin('https://jf.test', 'D', token: 't'), client: client)..serverOnly = true;
+    final l = await f.fetch(const Song('Paper Moon', 'The Example', 'Glow', 2020, 200, inRainbows, id: 's1'));
+    expect((l?.source, l?.held, l?.credit?.provider), ('lrcmux', true, 'Lyrics from Deezer, through lrcmux'));
+    expect(asked.last.queryParameters, {'lrcmux': 'true'});
+    expect(asked.every((u) => u.host == 'jf.test'), isTrue);
+  });
+
   test('a forced kind takes only that kind of file', () async {
     expect(await _fetcher(type: 'synced').f.fetch(_song, forced: 'Karaoke'), isNull);
     expect((await _fetcher(type: 'synced').f.fetch(_song, forced: 'Synced'))?.source, 'Synced');

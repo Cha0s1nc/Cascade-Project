@@ -39,6 +39,7 @@ import 'package:cascade/ui/audio_calibration.dart';
 import 'package:cascade/ui/controls.dart';
 import 'package:cascade/ui/eq_editor.dart';
 import 'package:cascade/ui/local_mode.dart';
+import 'package:cascade/ui/lyric_switches.dart';
 import 'package:cascade/ui/pages/common.dart';
 import 'package:cascade/ui/scopes.dart';
 import 'package:cascade/ui/sign_in.dart';
@@ -432,16 +433,11 @@ class _SettingsPanelState extends State<SettingsPanel> {
               ? 'Best available takes SpicyLyrics through Cascade Server, then the plugin\'s karaoke or synced file'
               : 'Best available tries SpicyLyrics first, then Unison, Kugou, LRCLIB and your server',
           value: s.lyricsSource,
-          items: {'auto': 'Best available', for (final x in s.serverOnlyLyrics ? serverLyricSources : forcedLyricSources(lrcRed: s.lrcRedLyrics)) x: x},
+          items: {'auto': 'Best available', for (final x in s.serverOnlyLyrics ? serverLyricSources : forcedLyricSources(lrcRed: s.lrcRedLyrics, lrcmux: s.lrcmuxLyrics)) x: x},
           onChanged: s.setLyricsSource,
         ),
-        ToggleRow(
-          'Also use lrc.red',
-          s.lrcRedLyrics,
-          s.setLrcRedLyrics,
-          subtitle:
-              'Word by word lyrics for a lot more songs. They come from lrc.red and appear to be Apple Music\'s, without its okay, so this is your call. While it\'s off, nothing is sent there.${s.serverOnlyLyrics ? ' Not used while only your server is asked.' : ''}',
-        ),
+        for (final x in lyricSwitches(s))
+          ToggleRow(x.title, x.on, x.set, subtitle: '${x.subtitle}${s.serverOnlyLyrics ? ' Not used while only your server is asked.' : ''}'),
       ]),
       const _StyleGroup(lyrics: true),
       if (lyricTranslator case final t?) _TranslationGroup(t),

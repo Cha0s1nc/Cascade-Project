@@ -32,6 +32,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool LrcRedLyrics { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether lrcmux is asked for songs people play in
+    /// server-only mode. Off by default: the lyrics are Deezer's, without its okay.
+    /// </summary>
+    public bool LrcmuxLyrics { get; set; }
+
+    /// <summary>
     /// Gets or sets the users (ids, any Guid format) allowed to link songs to Spotify
     /// tracks for the whole server. Administrators always may. Everyone else links for
     /// themselves only: Cascade keeps their links on their own computer.

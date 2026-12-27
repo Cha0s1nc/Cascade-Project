@@ -418,5 +418,402 @@
       ],
       "isrc": null
     }
+  ],
+  "lrcmux": [
+    {
+      "why": "real pauses, a stanza break, spaces inside words, and a line out of order that keeps only its own time",
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "track": {
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "album": "Glow",
+          "duration": 200
+        },
+        "meta": {
+          "level": "word",
+          "source": {
+            "id": "deezer",
+            "name": "Deezer"
+          },
+          "instrumental": false
+        },
+        "lines": [
+          {
+            "text": "paper lanterns, floating",
+            "start": 1000,
+            "end": 4000,
+            "words": [
+              {
+                "text": "paper ",
+                "start": 1000,
+                "end": 1300
+              },
+              {
+                "text": "lanterns, ",
+                "start": 1300,
+                "end": 1900
+              },
+              {
+                "text": "floating",
+                "start": 2400,
+                "end": 4000
+              }
+            ]
+          },
+          {
+            "text": "",
+            "start": 4000,
+            "end": 5000,
+            "words": []
+          },
+          {
+            "text": "over quiet water",
+            "start": 5000,
+            "end": 7000,
+            "words": [
+              {
+                "text": "over",
+                "start": 5000,
+                "end": 5300
+              },
+              {
+                "text": "quiet",
+                "start": 5600,
+                "end": 6000
+              },
+              {
+                "text": "water",
+                "start": 6000,
+                "end": 7000
+              }
+            ]
+          },
+          {
+            "text": "mixed up",
+            "start": 8000,
+            "end": 9000,
+            "words": [
+              {
+                "text": "mixed",
+                "start": 8500,
+                "end": 8600
+              },
+              {
+                "text": "up",
+                "start": 8000,
+                "end": 8500
+              }
+            ]
+          }
+        ]
+      },
+      "fits": true,
+      "held": true,
+      "lines": [
+        {
+          "start": 10000000,
+          "end": 40000000,
+          "text": "paper lanterns, floating",
+          "words": [
+            [
+              10000000,
+              13000000,
+              "paper "
+            ],
+            [
+              13000000,
+              19000000,
+              "lanterns, "
+            ],
+            [
+              24000000,
+              40000000,
+              "floating"
+            ]
+          ]
+        },
+        {
+          "start": 50000000,
+          "end": 70000000,
+          "text": "over quiet water",
+          "words": [
+            [
+              50000000,
+              53000000,
+              "over "
+            ],
+            [
+              56000000,
+              60000000,
+              "quiet "
+            ],
+            [
+              60000000,
+              70000000,
+              "water"
+            ]
+          ]
+        },
+        {
+          "start": 85000000,
+          "end": null,
+          "text": "mixed up",
+          "words": null
+        }
+      ]
+    },
+    {
+      "why": "12 ms words run up to the next one, so the holes after them are not pauses and nothing swells",
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "track": {
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "album": "Glow",
+          "duration": 200
+        },
+        "meta": {
+          "level": "word",
+          "source": {
+            "id": "deezer",
+            "name": "Deezer"
+          },
+          "instrumental": false
+        },
+        "lines": [
+          {
+            "text": "paper moon over water",
+            "start": 1000,
+            "end": 4000,
+            "words": [
+              {
+                "text": "paper",
+                "start": 1000,
+                "end": 1012
+              },
+              {
+                "text": "moon",
+                "start": 1300,
+                "end": 1312
+              },
+              {
+                "text": "over",
+                "start": 1600,
+                "end": 1612
+              },
+              {
+                "text": "water",
+                "start": 1900,
+                "end": 1912
+              }
+            ]
+          }
+        ]
+      },
+      "fits": true,
+      "held": false,
+      "lines": [
+        {
+          "start": 10000000,
+          "end": 24000000,
+          "text": "paper moon over water",
+          "words": [
+            [
+              10000000,
+              13000000,
+              "paper "
+            ],
+            [
+              13000000,
+              16000000,
+              "moon "
+            ],
+            [
+              16000000,
+              19000000,
+              "over "
+            ],
+            [
+              19000000,
+              24000000,
+              "water"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "why": "another version, by its length",
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "track": {
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "album": "Glow",
+          "duration": 204
+        },
+        "meta": {
+          "level": "word",
+          "source": {
+            "id": "deezer",
+            "name": "Deezer"
+          },
+          "instrumental": false
+        },
+        "lines": [
+          {
+            "text": "paper moon",
+            "start": 1000,
+            "end": 2000,
+            "words": [
+              {
+                "text": "paper",
+                "start": 1000,
+                "end": 1400
+              },
+              {
+                "text": "moon",
+                "start": 1400,
+                "end": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "why": "somebody else's song",
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "track": {
+          "title": "Paper Moon",
+          "artist": "Someone Else",
+          "album": "Glow",
+          "duration": 200
+        },
+        "meta": {
+          "level": "word",
+          "source": {
+            "id": "deezer",
+            "name": "Deezer"
+          },
+          "instrumental": false
+        },
+        "lines": [
+          {
+            "text": "paper moon",
+            "start": 1000,
+            "end": 2000,
+            "words": [
+              {
+                "text": "paper",
+                "start": 1000,
+                "end": 1400
+              },
+              {
+                "text": "moon",
+                "start": 1400,
+                "end": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "why": "not Deezer's",
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "track": {
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "album": "Glow",
+          "duration": 200
+        },
+        "meta": {
+          "level": "word",
+          "source": {
+            "id": "kugou",
+            "name": "Kugou"
+          },
+          "instrumental": false
+        },
+        "lines": [
+          {
+            "text": "paper moon",
+            "start": 1000,
+            "end": 2000,
+            "words": [
+              {
+                "text": "paper",
+                "start": 1000,
+                "end": 1400
+              },
+              {
+                "text": "moon",
+                "start": 1400,
+                "end": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "fits": false
+    },
+    {
+      "why": "only line times",
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "track": {
+          "title": "Paper Moon",
+          "artist": "The Example",
+          "album": "Glow",
+          "duration": 200
+        },
+        "meta": {
+          "level": "line",
+          "source": {
+            "id": "deezer",
+            "name": "Deezer"
+          },
+          "instrumental": false
+        },
+        "lines": [
+          {
+            "text": "paper moon",
+            "start": 1000,
+            "end": 2000,
+            "words": [
+              {
+                "text": "paper",
+                "start": 1000,
+                "end": 1400
+              },
+              {
+                "text": "moon",
+                "start": 1400,
+                "end": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "fits": false
+    }
   ]
 }

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/core/lrcmux.dart';
 import 'package:cascade/core/lyric_formats.dart';
 import 'package:cascade/core/lyric_sources.dart';
 import 'package:cascade/core/lyrics.dart';
@@ -153,6 +154,57 @@ void main() {
     f.clear();
     expect((await f.fetch(song))?.source, 'Unison');
     expect(red, isEmpty, reason: 'Unison had it');
+  });
+
+  test("lrcmux: Deezer's word times for this song only, and short words are no pauses", () {
+    for (final c in cases('lrcmux')) {
+      final got = parseLrcmux(c['answer'], c['title'] as String, c['artist'] as String, c['seconds'] as int);
+      expect(got != null, c['fits'], reason: c['why'] as String);
+      if (got == null) continue;
+      expect(got.lines.map((l) => {'start': l.start, 'end': l.end, 'text': l.text, 'words': _words(l.words)}), c['lines'], reason: c['why'] as String);
+      expect(got.held, c['held'], reason: c['why'] as String);
+    }
+    expect(parseLrcmux(null, 'a', 'b', 1), isNull);
+    expect(parseLrcmux({'error': 'not found'}, 'a', 'b', 1), isNull);
+  });
+
+  test('lrcmux: nothing is sent while its switch is off, and on it asks for Deezer and waits when told to', () async {
+    const song = Song('Paper Moon', 'The Example', 'Glow', 2020, 200, inRainbows, id: 's1');
+    final asked = <http.BaseRequest>[];
+    var busy = false;
+    final client = MockClient((req) async {
+      if (req.url.host != 'api.lrcmux.dev') return http.Response('', 404);
+      asked.add(req);
+      return busy ? http.Response('', 429, headers: {'retry-after': '120'}) : http.Response.bytes(utf8.encode(jsonEncode(cases('lrcmux').first['answer'])), 200);
+    });
+    final f = LyricsFetcher(
+      Jellyfin('local://library', 'local', token: 'local'),
+      client: client,
+      local: (_) async => null,
+    );
+    expect(await f.fetch(song), isNull);
+    expect(await f.fetch(song, forced: 'lrcmux'), isNull);
+    expect(asked, isEmpty);
+
+    f.lrcmux = true;
+    final l = await f.fetch(song);
+    expect((l?.source, l?.held, l?.credit?.provider), ('lrcmux', true, 'Lyrics from Deezer, through lrcmux'));
+    expect(asked.single.headers['User-Agent'], 'Cascade Flutter (https://cascade.chaosinc.xyz; contact@chaosinc.xyz)');
+    expect(asked.single.url.queryParameters, {
+      'title': 'Paper Moon',
+      'artist': 'The Example',
+      'album': 'Glow',
+      'duration': '200',
+      'sources': 'deezer',
+      'level': 'word',
+      'strict': 'true',
+      'format': 'json',
+    });
+
+    busy = true;
+    expect(await f.fetch(song, forced: 'lrcmux'), isNull);
+    expect(await f.fetch(song, forced: 'lrcmux'), isNull);
+    expect(asked, hasLength(2), reason: 'not asked again until the wait it gave is over');
   });
 
   group('the order', () {

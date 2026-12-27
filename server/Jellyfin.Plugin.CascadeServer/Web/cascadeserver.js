@@ -72,6 +72,7 @@
             var users = r[1] || [];
             $('#csDisableSidecarWrites').checked = !!config.DisableSidecarWrites;
             $('#csLrcRed').checked = !!config.LrcRedLyrics;
+            $('#csLrcmux').checked = !!config.LrcmuxLyrics;
             $('#csSpicyKey').value = config.SpicyLyricsSecretKey || '';
             renderUserList('#csLinkUsers', 'csLinkUser', users, config.ServerWideSpotifyLinkUsers);
             renderUserList('#csExplicitUsers', 'csExplicitUser', users, config.ExplicitEditUsers);
@@ -105,6 +106,7 @@
         ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
             config.DisableSidecarWrites = $('#csDisableSidecarWrites').checked;
             config.LrcRedLyrics = $('#csLrcRed').checked;
+            config.LrcmuxLyrics = $('#csLrcmux').checked;
             config.SpicyLyricsSecretKey = $('#csSpicyKey').value.trim();
             // Administrators are implied, so only the users actually picked are saved.
             function picked(cls) {

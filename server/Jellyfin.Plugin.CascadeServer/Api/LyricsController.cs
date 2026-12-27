@@ -135,6 +135,11 @@ public class LyricsController : ControllerBase
     /// administrator has it on, it can then get <c>{ "type": "lrcred", "source": "lrc.red",
     /// "lrcRed": { "isrc", "ttml" } }</c> for a song Unison lacks.
     /// </param>
+    /// <param name="lrcmux">
+    /// Set by a client that shows lrcmux's lyrics as Deezer's. While an administrator has it on,
+    /// it can then get <c>{ "type": "lrcmux", "source": "lrcmux", "lrcmux": {...} }</c>, lrcmux's
+    /// answer exactly as received, for a song Unison and lrc.red lack.
+    /// </param>
     /// <response code="200">
     /// Returns <c>{ "lrc": "...", "type": "karaoke"|"synced", "owner": "mine"|"everyone" }</c>,
     /// with <c>ttml=true</c> possibly <c>{ "type": "ttml", "source": "cascade", "owner", "lyrics": {...} }</c>
@@ -147,7 +152,7 @@ public class LyricsController : ControllerBase
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false, [FromQuery] bool lrcRed = false)
+    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false, [FromQuery] bool lrcRed = false, [FromQuery] bool lrcmux = false)
     {
         var item = _libraryManager.GetItemById(itemId);
 
@@ -224,6 +229,8 @@ public class LyricsController : ControllerBase
                 return Ok(new { type = "unison", source = "unison", unison = made });
             if (lrcRed && await LiveAsync((f, client, ct) => f.TryLrcRedAsync(item, client, ct)) is { } red)
                 return Ok(new { type = "lrcred", source = "lrc.red", lrcRed = red });
+            if (lrcmux && await LiveAsync((f, client, ct) => f.TryLrcmuxAsync(item, client, ct)) is { } mux)
+                return Ok(new { type = "lrcmux", source = "lrcmux", lrcmux = mux });
 
             // 3. Sidecar .lrc - synced (line-level)
             if (System.IO.File.Exists(files.Lrc))

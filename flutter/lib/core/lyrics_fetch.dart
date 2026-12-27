@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/core/lrcmux.dart';
 import 'package:cascade/core/lyric_formats.dart';
 import 'package:cascade/core/lyric_sources.dart';
 import 'package:cascade/core/lyrics.dart';
@@ -34,10 +35,15 @@ class Lyrics {
   bool get karaoke => lines.any((l) => l.words != null && l.words!.isNotEmpty);
 }
 
-/// The sources a person can force, in the menu's order; lrc.red only while its
-/// switch is on (settings.dart lrcRedLyrics).
+/// The sources a person can force, in the menu's order; lrc.red and lrcmux
+/// only while their switches are on (settings.dart lrcRedLyrics, lrcmuxLyrics).
 const lyricSources = ['Unison', 'Kugou', 'LRCLIB', 'Jellyfin'];
-List<String> forcedLyricSources({required bool lrcRed}) => [lyricSources.first, if (lrcRed) lrcRedSource, ...lyricSources.skip(1)];
+List<String> forcedLyricSources({required bool lrcRed, required bool lrcmux}) => [
+  lyricSources.first,
+  if (lrcRed) lrcRedSource,
+  if (lrcmux) lrcmuxSource,
+  ...lyricSources.skip(1),
+];
 
 /// The forced choices in server-only mode: the Cascade Server plugin's own
 /// files of that kind (the desktop's cascade-karaoke and cascade-synced).
@@ -102,8 +108,11 @@ class LyricsFetcher {
   static const _kugouTimeout = Duration(seconds: 10);
   static const _agent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz)'};
 
-  /// What lrc.red's rules ask for: the app, a link and an address to reach us.
-  static const _lrcRedAgent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz; contact@chaosinc.xyz)'};
+  /// What lrc.red and lrcmux ask for: the app, a link and an address to reach us.
+  static const _contactAgent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz; contact@chaosinc.xyz)'};
+
+  /// When lrcmux may be asked next: one at a time, and later when it says so.
+  static DateTime _lrcmuxNext = DateTime(0);
 
   final _cache = <String, Lyrics?>{};
 
@@ -124,6 +133,14 @@ class LyricsFetcher {
   set lrcRed(bool on) {
     if (on != _lrcRed) _cache.clear();
     _lrcRed = on;
+  }
+
+  /// lrcmux is asked (settings.dart lrcmuxLyrics, off by default), as [lrcRed].
+  bool get lrcmux => _lrcmux;
+  bool _lrcmux = false;
+  set lrcmux(bool on) {
+    if (on != _lrcmux) _cache.clear();
+    _lrcmux = on;
   }
 
   /// The plugin: whether it answered, which routes, and what it can do.
@@ -200,12 +217,26 @@ class LyricsFetcher {
 
     Future<Lyrics?> red() async {
       if (!_lrcRed) return null;
-      final sr = await _http.get(lrcRedSearchUrl(s.title, artist), headers: _lrcRedAgent).timeout(_timeout);
+      final sr = await _http.get(lrcRedSearchUrl(s.title, artist), headers: _contactAgent).timeout(_timeout);
       final isrc = sr.statusCode == 200 ? lrcRedPick(jsonDecode(utf8.decode(sr.bodyBytes)), s.title, artist, s.seconds) : null;
       if (isrc == null) return null;
-      final res = await _http.get(lrcRedLyricsUrl(isrc), headers: _lrcRedAgent).timeout(_timeout);
+      final res = await _http.get(lrcRedLyricsUrl(isrc), headers: _contactAgent).timeout(_timeout);
       final found = res.statusCode == 200 ? parseLrcRed(utf8.decode(res.bodyBytes), isrc, s.seconds) : null;
       return found == null ? null : Lyrics(found.lines, lrcRedSource, credit: found.credit, held: found.held);
+    }
+
+    Future<Lyrics?> mux() async {
+      if (!_lrcmux) return null;
+      final now = DateTime.now(), wait = _lrcmuxNext.difference(now);
+      if (wait > _timeout) return null; // told to stay away for a while
+      _lrcmuxNext = (wait.isNegative ? now : _lrcmuxNext).add(lrcmuxSpacing);
+      if (!wait.isNegative) await Future<void>.delayed(wait);
+      final res = await _http.get(lrcmuxUrl(s.title, artist, s.album, s.seconds), headers: _contactAgent).timeout(_timeout);
+      if (res.statusCode == 429) {
+        _lrcmuxNext = DateTime.now().add(Duration(seconds: int.tryParse(res.headers['retry-after'] ?? '') ?? 60));
+      }
+      final found = res.statusCode == 200 ? parseLrcmux(jsonDecode(utf8.decode(res.bodyBytes)), s.title, artist, s.seconds) : null;
+      return found == null ? null : Lyrics(found.lines, lrcmuxSource, credit: found.credit, held: found.held);
     }
 
     // Which searches, and which answers are this song: lyric_sources.dart.
@@ -295,13 +326,17 @@ class LyricsFetcher {
 
     Future<Lyrics?> safe(Future<Lyrics?> Function() f) => f().catchError((Object _) => null);
 
-    // Unison, then lrc.red only for a song Unison lacks or whose held notes it
-    // cannot tell, so lrc.red hears of no more songs than it has to.
+    // Unison, then lrc.red, then lrcmux: each only for a song the ones before
+    // lack or cannot tell the held notes of, so it hears of no more songs than
+    // it has to. The first that can tell them wins, else the first there is.
     Future<Lyrics?> wordTimed() async {
-      final u = await safe(unison);
-      if (!_lrcRed || u?.held == true) return u;
-      final r = await safe(red);
-      return u == null || r?.held == true ? r ?? u : u;
+      Lyrics? best;
+      for (final ask in [unison, red, mux]) {
+        final l = await safe(ask);
+        if (l?.held == true) return l;
+        best ??= l;
+      }
+      return best;
     }
 
     // The plugin alone: SpicyLyrics when it has them and they fit this file,
@@ -322,6 +357,7 @@ class LyricsFetcher {
           if (syllable && pin != null) 'spotifyId=$pin',
           if (live && p.caps.contains('unison')) 'unison=true',
           if (live && p.caps.contains('lrc-red')) 'lrcRed=true',
+          if (live && p.caps.contains('lrcmux')) 'lrcmux=true',
         ];
         final res = await _http.get(Uri.parse('${_pluginUrl(p.legacy, s.id)}${q.isEmpty ? '' : '?${q.join('&')}'}'), headers: jf.headers).timeout(_timeout);
         if (res.statusCode != 200) throw JellyfinError('HTTP ${res.statusCode}', res.statusCode);
@@ -329,8 +365,8 @@ class LyricsFetcher {
       }
 
       final syllable = want == null && p.caps.contains('syllable');
-      // It passes on Unison's answers, and lrc.red's where its admin turned that
-      // on, to an app that shows their credit.
+      // It passes on Unison's answers, and lrc.red's and lrcmux's where its admin
+      // turned those on, to an app that shows their credit.
       final live = want == null;
       Map d;
       try {
@@ -360,6 +396,11 @@ class LyricsFetcher {
         if (found != null) return Lyrics(found.lines, lrcRedSource, credit: found.credit, held: found.held);
         d = await ask(false);
       }
+      if (d['type'] == 'lrcmux') {
+        final found = parseLrcmux(d['lrcmux'], s.title, artist, s.seconds);
+        if (found != null) return Lyrics(found.lines, lrcmuxSource, credit: found.credit, held: found.held);
+        d = await ask(false);
+      }
       final lrc = d['lrc'] as String?;
       if (lrc == null || (want != null && d['type'] != want)) return null;
       final lines = clean(parseLRC(lrc));
@@ -377,6 +418,7 @@ class LyricsFetcher {
       return safe(switch (forced) {
         'Unison' => unison,
         lrcRedSource => red,
+        lrcmuxSource => mux,
         'Kugou' => () => kugou().timeout(_kugouTimeout),
         'LRCLIB' => lrclib,
         _ => jellyfin,

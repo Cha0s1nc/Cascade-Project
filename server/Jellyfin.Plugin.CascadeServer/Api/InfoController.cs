@@ -67,6 +67,10 @@ public class InfoController : ControllerBase
     // can answer type "lrcred".
     private const string LrcRed = "lrc-red";
 
+    // Only while an administrator has lrcmux on: GET /CascadeServer/Lyrics/{itemId}?lrcmux=true
+    // can answer type "lrcmux".
+    private const string Lrcmux = "lrcmux";
+
     // Only while art links are on (ArtSourceMode "link"): GET /CascadeServer/ArtLink/Artist/{id}
     // and /Album/{id} redirect to a picture for items Jellyfin has no image for.
     private const string ArtLinksCapability = "art-links";
@@ -90,7 +94,7 @@ public class InfoController : ControllerBase
         {
             name = "Cascade Server",
             version = Plugin.Instance?.Version?.ToString() ?? "0.0.0.0",
-            capabilities = (string[])[.. Capabilities, .. spicy ? (string[])[Syllable, SpotifyLink, SpicySearch] : [], .. Jellyfin.Plugin.CascadeServer.ArtLinks.ArtLinkService.Enabled ? (string[])[ArtLinksCapability] : [], .. Plugin.Config.LrcRedLyrics ? (string[])[LrcRed] : [], .. EditorController.Built ? (string[])[LyricsEditor] : []],
+            capabilities = (string[])[.. Capabilities, .. spicy ? (string[])[Syllable, SpotifyLink, SpicySearch] : [], .. Jellyfin.Plugin.CascadeServer.ArtLinks.ArtLinkService.Enabled ? (string[])[ArtLinksCapability] : [], .. Plugin.Config.LrcRedLyrics ? (string[])[LrcRed] : [], .. Plugin.Config.LrcmuxLyrics ? (string[])[Lrcmux] : [], .. EditorController.Built ? (string[])[LyricsEditor] : []],
             // For this user: whether their Spotify links apply to the whole server, or
             // stay on their own computer (see SpotifyLinkPermission).
             spotifyLinkServerWide = spicy && await SpotifyLinkPermission.ServerWideAsync(auth, HttpContext),

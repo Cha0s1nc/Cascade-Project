@@ -65,6 +65,13 @@ bool? _sameName(String a, String b) {
   return _latin.hasMatch(a) && _latin.hasMatch(b) ? false : null;
 }
 
+/// Whether a found title and artist are this song's: at least one matches and
+/// neither is somebody else's.
+bool sameSong(String title, String artist, String foundTitle, String foundArtist) {
+  final same = [_sameName(_plain(searchTitle(title)), _plain(searchTitle(foundTitle))), _sameName(_plain(artist), _plain(foundArtist))];
+  return !same.contains(false) && same.contains(true);
+}
+
 /// How far a candidate's length may be from the song's (5 s).
 const _maxLengthDiffMs = 5000;
 

@@ -163,6 +163,15 @@ class Settings extends ChangeNotifier {
     _changed(_p?.setBool('lrcRedLyrics', on));
   }
 
+  /// lrcmux is asked for lyrics too: off until turned on, since they are
+  /// Deezer's (lrcmux.dart).
+  late bool lrcmuxLyrics = _p?.getBool('lrcmuxLyrics') ?? false;
+  void setLrcmuxLyrics(bool on) {
+    lrcmuxLyrics = on;
+    if (!on && lyricsSource == 'lrcmux') _p?.setString('lyricsForcedSource', lyricsSource = 'auto');
+    _changed(_p?.setBool('lrcmuxLyrics', on));
+  }
+
   /// Lyric translation exists at all (default on); off hides Translate and
   /// downloads nothing. Separate from [lyricsTranslateOn], whether
   /// translations are showing right now (default off).

@@ -41,6 +41,13 @@ public class LyricSourcesTests
             Assert.Equal(c.GetProperty("isrc").GetString(), LrcRedPick.Pick(c, Str(c, "title"), Str(c, "artist"), c.GetProperty("seconds").GetInt32()));
     }
 
+    [Fact]
+    public void WhichLrcmuxAnswerIsTheSong()
+    {
+        foreach (var c in Fixture.GetProperty("lrcmux").EnumerateArray())
+            Assert.True(c.GetProperty("fits").GetBoolean() == LrcmuxPick.Fits(c.GetProperty("answer"), Str(c, "title"), Str(c, "artist"), c.GetProperty("seconds").GetInt32()), Str(c, "why"));
+    }
+
     [Theory]
     [InlineData("Various Artists", "The Example", "The Example")]
     [InlineData("The Example", "The Example, Someone", "The Example")]
