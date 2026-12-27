@@ -145,6 +145,7 @@ In the full-screen overlay, toggle lyrics with the lyrics button in the secondar
 |--------|-------|
 | Your Jellyfin server | Nothing |
 | [Unison](https://unison.betterlyrics.org) | Nothing |
+| [AMLL](https://github.com/amll-dev/amll-ttml-db) (new app only) | The [Cascade Server](server/README.md) plugin, with AMLL turned on there. Mostly Chinese, Japanese and Korean songs |
 | [Karaoke Mugen](https://kara.moe) (new app only) | Nothing. Mostly anime and Japanese songs, often in romaji. Timing by its makers, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | [lrc.red](https://lrc.red) (new app only) | Turning it on in **Settings > Lyrics**. Off by default: its lyrics appear to be Apple Music's |
 | [lrcmux](https://lrcmux.dev) (new app only) | Turning it on in **Settings > Lyrics**. Off by default: its lyrics are Deezer's |

@@ -1448,5 +1448,96 @@
       "seconds": 30,
       "lines": null
     }
-  ]
+  ],
+  "amll": {
+    "index": "{\"metadata\": [[\"album\", [\"Glow\"]], [\"artists\", [\"The Example\"]], [\"isrc\", [\"AAAAA0000001\"]], [\"musicName\", [\"Paper Moon\"]], [\"ttmlAuthorGithubLogin\", [\"lanternfan\"]]], \"rawLyricFile\": \"1000-1-aaaa.ttml\"}\n{\"metadata\": [[\"album\", [\"Glow - Single\"]], [\"artists\", [\"The Example\", \"例\"]], [\"musicName\", [\"Paper Moon\", \"紙の月\"]], [\"ttmlAuthorGithubLogin\", [\"moth\"]]], \"rawLyricFile\": \"2000-2-bbbb.ttml\"}\n{\"metadata\": [[\"album\", [\"Glow Live\"]], [\"artists\", [\"The Example\"]], [\"isrc\", [\"AAAAA0000003\"]], [\"musicName\", [\"Paper Moon\"]], [\"ttmlAuthorGithubLogin\", [\"not a login\"]]], \"rawLyricFile\": \"3000-3,4-cc-cc.ttml\"}\n{\"metadata\": [[\"album\", [\"Glow\"]], [\"artists\", [\"Someone Else\"]], [\"musicName\", [\"Paper Moon\"]]], \"rawLyricFile\": \"4000-4-dddd.ttml\"}\n{\"metadata\": [[\"album\", [\"Glow\"]], [\"artists\", [\"The Example\"]], [\"musicName\", [\"Paper Moon\"]]], \"rawLyricFile\": \"../../evil.ttml\"}\nnot json\n",
+    "picks": [
+      {
+        "why": "the recording, though a newer file has the same names",
+        "title": "Paper Moon",
+        "artist": "The Example",
+        "album": "Glow",
+        "isrc": "AAAAA0000001",
+        "file": "1000-1-aaaa.ttml",
+        "by": "lanternfan",
+        "byIsrc": true
+      },
+      {
+        "why": "no ISRC known: the newest with the same title, artist and album",
+        "title": "Paper Moon (Remastered)",
+        "artist": "The Example",
+        "album": "Glow",
+        "isrc": null,
+        "file": "2000-2-bbbb.ttml",
+        "by": "moth",
+        "byIsrc": false
+      },
+      {
+        "why": "names in another script",
+        "title": "紙の月",
+        "artist": "例",
+        "album": "Glow - EP",
+        "isrc": null,
+        "file": "2000-2-bbbb.ttml",
+        "by": "moth",
+        "byIsrc": false
+      },
+      {
+        "why": "a submitter that is no login is not linked",
+        "title": "Paper Moon",
+        "artist": "The Example",
+        "album": "Glow Live",
+        "isrc": "BBBBB0000009",
+        "file": "3000-3,4-cc-cc.ttml",
+        "by": null,
+        "byIsrc": false
+      },
+      {
+        "why": "another album may be another version",
+        "title": "Paper Moon",
+        "artist": "The Example",
+        "album": "Best Of",
+        "isrc": null,
+        "file": null
+      },
+      {
+        "why": "another song whose name holds this one's",
+        "title": "Paper",
+        "artist": "The Example",
+        "album": "Glow",
+        "isrc": null,
+        "file": null
+      }
+    ],
+    "lengths": [
+      {
+        "why": "fits",
+        "ttml": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body dur=\"0:04.000\"><div><p begin=\"1.000\" end=\"4.000\"><span begin=\"1.000\" end=\"1.400\">paper</span> <span begin=\"1.800\" end=\"2.200\">moon</span> <span begin=\"2.600\" end=\"4.000\">over</span></p></div></body></tt>",
+        "seconds": 6,
+        "byIsrc": false,
+        "fits": true
+      },
+      {
+        "why": "runs past the end",
+        "ttml": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body dur=\"0:09.000\"><div><p begin=\"1.000\" end=\"4.000\"><span begin=\"1.000\" end=\"1.400\">paper</span> <span begin=\"1.800\" end=\"2.200\">moon</span> <span begin=\"2.600\" end=\"4.000\">over</span></p></div></body></tt>",
+        "seconds": 6,
+        "byIsrc": true,
+        "fits": false
+      },
+      {
+        "why": "stops before the middle: a TV cut's",
+        "ttml": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body dur=\"0:04.000\"><div><p begin=\"1.000\" end=\"4.000\"><span begin=\"1.000\" end=\"1.400\">paper</span> <span begin=\"1.800\" end=\"2.200\">moon</span> <span begin=\"2.600\" end=\"4.000\">over</span></p></div></body></tt>",
+        "seconds": 30,
+        "byIsrc": false,
+        "fits": false
+      },
+      {
+        "why": "the recording itself may have a long outro",
+        "ttml": "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body dur=\"0:04.000\"><div><p begin=\"1.000\" end=\"4.000\"><span begin=\"1.000\" end=\"1.400\">paper</span> <span begin=\"1.800\" end=\"2.200\">moon</span> <span begin=\"2.600\" end=\"4.000\">over</span></p></div></body></tt>",
+        "seconds": 30,
+        "byIsrc": true,
+        "fits": true
+      }
+    ]
+  }
 }

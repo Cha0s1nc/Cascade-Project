@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'package:cascade/core/amll.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/karaoke_mugen.dart';
@@ -339,6 +340,16 @@ class LyricsFetcher {
 
     Future<Lyrics?> safe(Future<Lyrics?> Function() f) => f().catchError((Object _) => null);
 
+    // AMLL's database is on the server, which has its index, so nothing but the
+    // server is asked.
+    Future<Lyrics?> amll() async {
+      final p = await plugin();
+      if (!p.caps.contains('amll')) return null;
+      final res = await _http.get(Uri.parse('${_pluginUrl(p.legacy, s.id)}/Amll'), headers: jf.headers).timeout(_timeout);
+      final found = res.statusCode == 200 ? parseAmll((jsonDecode(utf8.decode(res.bodyBytes)) as Map)['amll'], s.seconds) : null;
+      return found == null ? null : Lyrics(found.lines, amllSource, credit: found.credit, held: found.held);
+    }
+
     // Romaji waits its turn behind the sheets in the song's own script.
     Lyrics? romaji;
     late final line = safe(lrclib);
@@ -356,12 +367,12 @@ class LyricsFetcher {
       return null;
     }
 
-    // Unison, then Karaoke Mugen, lrc.red and lrcmux: each only for a song the ones before
+    // Unison, then AMLL, Karaoke Mugen, lrc.red and lrcmux: each only for a song the ones before
     // lack or cannot tell the held notes of, so it hears of no more songs than
     // it has to. The first that can tell them wins, else the first there is.
     Future<Lyrics?> wordTimed() async {
       Lyrics? best;
-      for (final ask in [unison, () => karaoke().timeout(_mugenTimeout), red, mux]) {
+      for (final ask in [unison, amll, () => karaoke().timeout(_mugenTimeout), red, mux]) {
         final l = await safe(ask);
         if (l?.held == true) return l;
         best ??= l;
@@ -386,6 +397,7 @@ class LyricsFetcher {
           if (p.caps.contains('ttml-lyrics')) 'ttml=true',
           if (syllable && pin != null) 'spotifyId=$pin',
           if (live && p.caps.contains('unison')) 'unison=true',
+          if (live && p.caps.contains('amll')) 'amll=true',
           if (live && p.caps.contains('karaoke-mugen')) 'mugen=true',
           if (live && p.caps.contains('lrc-red')) 'lrcRed=true',
           if (live && p.caps.contains('lrcmux')) 'lrcmux=true',
@@ -420,6 +432,11 @@ class LyricsFetcher {
       if (d['type'] == 'unison') {
         final found = parseUnison(d['unison'], s.seconds);
         if (found != null) return Lyrics(found.lines, 'Unison', credit: found.credit, held: found.held);
+        d = await ask(false);
+      }
+      if (d['type'] == 'amll') {
+        final found = parseAmll(d['amll'], s.seconds);
+        if (found != null) return Lyrics(found.lines, amllSource, credit: found.credit, held: found.held);
         d = await ask(false);
       }
       if (d['type'] == 'mugen') {

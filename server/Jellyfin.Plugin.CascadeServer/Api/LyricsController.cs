@@ -11,6 +11,7 @@ using Jellyfin.Plugin.CascadeServer.LyricFetch;
 using Jellyfin.Plugin.CascadeServer.LyricFormat;
 using Jellyfin.Plugin.CascadeServer.LyricStore;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Net;
@@ -131,6 +132,11 @@ public class LyricsController : ControllerBase
     /// get <c>{ "type": "unison", "source": "unison", "unison": {...} }</c>, Unison's answer
     /// exactly as received.
     /// </param>
+    /// <param name="amll">
+    /// Set by a client that shows AMLL's credit. While an administrator has it on, it can then
+    /// get <c>{ "type": "amll", "source": "AMLL", "amll": { "file", "by", "ttml" } }</c> for a
+    /// song Unison lacks.
+    /// </param>
     /// <param name="mugen">
     /// Set by a client that shows Karaoke Mugen's makers and licence. It can then get
     /// <c>{ "type": "mugen", "source": "Karaoke Mugen", "mugen": { "kid", "file", "authors",
@@ -159,7 +165,7 @@ public class LyricsController : ControllerBase
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false, [FromQuery] bool mugen = false, [FromQuery] bool lrcRed = false, [FromQuery] bool lrcmux = false)
+    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false, [FromQuery] bool amll = false, [FromQuery] bool mugen = false, [FromQuery] bool lrcRed = false, [FromQuery] bool lrcmux = false)
     {
         var item = _libraryManager.GetItemById(itemId);
 
@@ -236,6 +242,7 @@ public class LyricsController : ControllerBase
             // Unison: word-timed, so ahead of anything line-level.
             if (unison && await LiveAsync((f, client, ct) => f.TryUnisonAsync(item, client, ct)) is { } made)
                 return Ok(new { type = "unison", source = "unison", unison = made });
+            if (amll && await AmllAsync(item) is { } sheet) return sheet;
             var kara = mugen ? await LiveAsync((f, client, ct) => f.TryMugenAsync(item, client, ct)) : null;
             romaji = kara is { } k && IsRomaji(k) ? Mugen(k) : null;
             if (kara is { } own && romaji is null) return Mugen(own);
@@ -297,6 +304,23 @@ public class LyricsController : ControllerBase
 
         return NotFound();
     }
+
+    /// <summary>
+    /// AMLL's lyrics for a song, for an app that asks the other sources itself: only this server
+    /// has AMLL's index. See the <c>amll</c> parameter of <see cref="GetLyrics"/>.
+    /// </summary>
+    /// <param name="itemId">The Jellyfin item ID.</param>
+    /// <response code="200">Returns <c>{ "type": "amll", "source": "AMLL", "amll": { "file", "by", "ttml" } }</c>.</response>
+    /// <response code="404">AMLL has none for this song, or is off.</response>
+    [HttpGet("Amll")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetAmll([FromRoute] Guid itemId)
+        => _libraryManager.GetItemById(itemId) is Audio item && await AmllAsync(item) is { } found ? found : NotFound();
+
+    private async Task<IActionResult?> AmllAsync(BaseItem item)
+        => await LiveAsync((f, client, ct) => f.TryAmllAsync(item, client, ct)) is { } found ? Ok(new { type = "amll", source = "AMLL", amll = found }) : null;
 
     private OkObjectResult Mugen(JsonElement found) => Ok(new { type = "mugen", source = "Karaoke Mugen", mugen = found });
 

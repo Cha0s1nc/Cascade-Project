@@ -76,6 +76,27 @@ void main() {
     expect(asked.every((u) => u.host == 'jf.test'), isTrue);
   });
 
+  test("the plugin's AMLL answer is used with its submitter, in either mode", () async {
+    final amll = (jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map)['amll'] as Map;
+    const song = Song('Paper Moon', 'The Example', 'Glow', 2020, 6, inRainbows, id: 's1');
+    for (final only in [true, false]) {
+      final asked = <Uri>[];
+      final client = MockClient((req) async {
+        asked.add(req.url);
+        if (req.url.path == '/CascadeServer/Info') return http.Response('{"capabilities":["amll"]}', 200);
+        if (only ? req.url.query != 'amll=true' : req.url.path != '/CascadeServer/Lyrics/s1/Amll') return http.Response('', 404);
+        final found = {'file': '1000-1-aaaa.ttml', 'by': 'lanternfan', 'ttml': ((amll['lengths'] as List).first as Map)['ttml']};
+        return http.Response.bytes(utf8.encode(jsonEncode({'type': 'amll', 'amll': found})), 200);
+      });
+      final f = LyricsFetcher(Jellyfin('https://jf.test', 'D', token: 't'), client: client)..serverOnly = only;
+      final l = await f.fetch(song);
+      expect((l?.source, l?.held, l?.lines.first.text), ('AMLL', true, 'paper moon over'));
+      expect(l?.credit?.url, 'https://github.com/amll-dev/amll-ttml-db/blob/main/raw-lyrics/1000-1-aaaa.ttml');
+      expect(l?.credit?.uploader, (name: 'lanternfan', url: 'https://github.com/lanternfan'));
+      if (only) expect(asked.every((u) => u.host == 'jf.test'), isTrue);
+    }
+  });
+
   test("the plugin's Karaoke Mugen answer is used with its makers", () async {
     final file = ((jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map)['mugenFile'] as List).first as Map;
     const kid = '00000000-0000-4000-8000-000000000001';

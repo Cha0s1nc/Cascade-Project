@@ -25,6 +25,13 @@ public class PluginConfiguration : BasePluginConfiguration
     public string SpicyLyricsSecretKey { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets a value indicating whether AMLL's lyric database is downloaded (its index,
+    /// then the files of songs people play). Off by default: some of its lyrics come from
+    /// elsewhere under other terms, and the files do not say which.
+    /// </summary>
+    public bool AmllLyrics { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether Karaoke Mugen is asked for songs people play in
     /// server-only mode. On by default: its timing is free to use, with credit.
     /// </summary>

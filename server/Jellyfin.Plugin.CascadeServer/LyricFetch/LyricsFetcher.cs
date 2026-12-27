@@ -26,8 +26,8 @@ namespace Jellyfin.Plugin.CascadeServer.LyricFetch;
 ///
 /// SpicyLyrics and Unison are only ever cached for a while, never stored
 /// (<see cref="TrySpicyAsync"/>, <see cref="TryUnisonAsync"/>), and so are Karaoke Mugen
-/// (<see cref="TryMugenAsync"/>), lrc.red
-/// and lrcmux, which an administrator has to turn on (<see cref="TryLrcRedAsync"/>,
+/// (<see cref="TryMugenAsync"/>), and AMLL, lrc.red and lrcmux, which an administrator has
+/// to turn on (<see cref="TryAmllAsync"/>, <see cref="TryLrcRedAsync"/>,
 /// <see cref="TryLrcmuxAsync"/>).
 ///
 /// Store (<see cref="EnsureAsync"/>): by default, sidecars next to the audio file
@@ -53,6 +53,8 @@ public class LyricsFetcher
     private readonly SpicyLyricsCache _unisonCache;
     private readonly LrcRedClient _lrcRed;
     private readonly SpicyLyricsCache _lrcRedCache;
+    private readonly AmllClient _amll;
+    private readonly SpicyLyricsCache _amllCache;
     private readonly MugenClient _mugen;
     private readonly SpicyLyricsCache _mugenCache;
     private readonly LrcmuxClient _lrcmux;
@@ -72,6 +74,8 @@ public class LyricsFetcher
         _unisonCache = new SpicyLyricsCache(appPaths, "unison-cache");
         _lrcRed = new LrcRedClient(logger);
         _lrcRedCache = new SpicyLyricsCache(appPaths, "lrcred-cache");
+        _amll = new AmllClient(logger, appPaths);
+        _amllCache = new SpicyLyricsCache(appPaths, "amll-cache");
         _mugen = new MugenClient(logger);
         _mugenCache = new SpicyLyricsCache(appPaths, "mugen-cache");
         _lrcmux = new LrcmuxClient(logger);
@@ -344,6 +348,31 @@ public class LyricsFetcher
 
         var json = JsonSerializer.Serialize(found);
         _lrcRedCache.Put(key, json);
+        return json;
+    }
+
+    /// <summary>
+    /// AMLL's sheet for a song someone plays, as the JSON of <see cref="AmllLyrics"/>, when an
+    /// administrator turned it on. Kept the way Unison's is.
+    /// </summary>
+    public async Task<string?> TryAmllAsync(BaseItem item, HttpClient client, CancellationToken ct)
+    {
+        if (item is not Audio audio || !Plugin.Config.AmllLyrics) return null;
+        var key = $"{audio.Id:N}";
+        if (_amllCache.Get(key) is { } cached) return cached;
+        var (title, artist) = TitleArtist(audio);
+        if (SpicyLyricsCache.IsRecentMiss("amll:" + key) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(artist)) return null;
+
+        var isrc = audio.Path is null ? null : SpicyIds.NormalizeIsrc(TagReader.Read(audio.Path).Isrc);
+        var (found, asked) = await _amll.FetchAsync(client, title, artist, audio.Album ?? string.Empty, (int)(DurationSec(audio) ?? 0), isrc, ct);
+        if (found is null)
+        {
+            if (asked) SpicyLyricsCache.MarkMiss("amll:" + key);
+            return null;
+        }
+
+        var json = JsonSerializer.Serialize(found);
+        _amllCache.Put(key, json);
         return json;
     }
 

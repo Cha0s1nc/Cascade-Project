@@ -71,6 +71,7 @@
             var config = r[0];
             var users = r[1] || [];
             $('#csDisableSidecarWrites').checked = !!config.DisableSidecarWrites;
+            $('#csAmll').checked = !!config.AmllLyrics;
             $('#csMugen').checked = config.KaraokeMugen !== false;
             $('#csLrcRed').checked = !!config.LrcRedLyrics;
             $('#csLrcmux').checked = !!config.LrcmuxLyrics;
@@ -106,6 +107,7 @@
         // Read fresh, so a field this page does not show is kept as it is.
         ApiClient.getPluginConfiguration(PLUGIN_ID).then(function (config) {
             config.DisableSidecarWrites = $('#csDisableSidecarWrites').checked;
+            config.AmllLyrics = $('#csAmll').checked;
             config.KaraokeMugen = $('#csMugen').checked;
             config.LrcRedLyrics = $('#csLrcRed').checked;
             config.LrcmuxLyrics = $('#csLrcmux').checked;

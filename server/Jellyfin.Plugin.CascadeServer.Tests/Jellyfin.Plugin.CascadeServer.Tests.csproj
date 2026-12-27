@@ -29,6 +29,7 @@
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\LrcRedPick.cs" Link="Pure\LrcRedPick.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\LrcmuxPick.cs" Link="Pure\LrcmuxPick.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\MugenPick.cs" Link="Pure\MugenPick.cs" />
+    <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\AmllPick.cs" Link="Pure\AmllPick.cs" />
     <None Include="..\..\shared\fixtures\lyric-sources.json" Link="lyric-sources.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFormat\EditorSessions.cs" Link="Pure\EditorSessions.cs" />
     <Compile Include="..\Jellyfin.Plugin.CascadeServer\LyricFetch\SpicyIds.cs" Link="Pure\SpicyIds.cs" />

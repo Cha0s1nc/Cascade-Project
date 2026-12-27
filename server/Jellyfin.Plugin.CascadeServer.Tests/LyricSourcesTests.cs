@@ -42,6 +42,25 @@ public class LyricSourcesTests
     }
 
     [Fact]
+    public void WhichAmllFileIsTheSong()
+    {
+        var amll = Fixture.GetProperty("amll");
+        var index = AmllPick.Read(Str(amll, "index"));
+        Assert.Equal(4, index.Count);
+        foreach (var c in amll.GetProperty("picks").EnumerateArray())
+        {
+            var got = AmllPick.Pick(index, Str(c, "title"), Str(c, "artist"), Str(c, "album"), c.GetProperty("isrc").GetString());
+            Assert.True(c.GetProperty("file").GetString() == got?.Entry.File, Str(c, "why"));
+            if (got is not { } hit) continue;
+            Assert.Equal(c.GetProperty("by").GetString(), hit.Entry.By);
+            Assert.Equal(c.GetProperty("byIsrc").GetBoolean(), hit.ByIsrc);
+        }
+
+        foreach (var c in amll.GetProperty("lengths").EnumerateArray())
+            Assert.True(c.GetProperty("fits").GetBoolean() == AmllPick.FitsLength(Str(c, "ttml"), c.GetProperty("seconds").GetInt32(), c.GetProperty("byIsrc").GetBoolean()), Str(c, "why"));
+    }
+
+    [Fact]
     public void WhichKaraokeIsTheSong()
     {
         foreach (var c in Fixture.GetProperty("mugenPick").EnumerateArray())
