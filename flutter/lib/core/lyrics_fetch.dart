@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/core/karaoke_mugen.dart';
 import 'package:cascade/core/lrcmux.dart';
 import 'package:cascade/core/lyric_formats.dart';
 import 'package:cascade/core/lyric_sources.dart';
@@ -35,11 +36,12 @@ class Lyrics {
   bool get karaoke => lines.any((l) => l.words != null && l.words!.isNotEmpty);
 }
 
-/// The sources a person can force, in the menu's order; lrc.red and lrcmux
-/// only while their switches are on (settings.dart lrcRedLyrics, lrcmuxLyrics).
+/// The sources a person can force, in the menu's order; the ones with a switch
+/// only while it is on (settings.dart mugenLyrics, lrcRedLyrics, lrcmuxLyrics).
 const lyricSources = ['Unison', 'Kugou', 'LRCLIB', 'Jellyfin'];
-List<String> forcedLyricSources({required bool lrcRed, required bool lrcmux}) => [
+List<String> forcedLyricSources({required bool mugen, required bool lrcRed, required bool lrcmux}) => [
   lyricSources.first,
+  if (mugen) mugenSource,
   if (lrcRed) lrcRedSource,
   if (lrcmux) lrcmuxSource,
   ...lyricSources.skip(1),
@@ -104,6 +106,9 @@ class LyricsFetcher {
 
   static const _timeout = Duration(seconds: 8);
 
+  /// For Karaoke Mugen's search and file together: the others wait on it too.
+  static const _mugenTimeout = Duration(seconds: 6);
+
   /// For all of Kugou's searches and downloads together: the others wait on it.
   static const _kugouTimeout = Duration(seconds: 10);
   static const _agent = {'User-Agent': 'Cascade Flutter (https://cascade.chaosinc.xyz)'};
@@ -124,6 +129,14 @@ class LyricsFetcher {
   set serverOnly(bool on) {
     if (on != _serverOnly) _cache.clear();
     _serverOnly = on;
+  }
+
+  /// Karaoke Mugen is asked (settings.dart mugenLyrics, on by default), as [lrcRed].
+  bool get mugen => _mugen;
+  bool _mugen = true;
+  set mugen(bool on) {
+    if (on != _mugen) _cache.clear();
+    _mugen = on;
   }
 
   /// lrc.red is asked (settings.dart lrcRedLyrics, off by default). Changing it
@@ -326,12 +339,29 @@ class LyricsFetcher {
 
     Future<Lyrics?> safe(Future<Lyrics?> Function() f) => f().catchError((Object _) => null);
 
-    // Unison, then lrc.red, then lrcmux: each only for a song the ones before
+    // Romaji waits its turn behind the sheets in the song's own script.
+    Lyrics? romaji;
+    late final line = safe(lrclib);
+    Future<Lyrics?> karaoke() async {
+      if (!_mugen) return null;
+      final sr = await _http.get(mugenSearchUrl(s.title, artist), headers: _contactAgent);
+      final hit = sr.statusCode == 200 ? mugenPick(jsonDecode(utf8.decode(sr.bodyBytes)), s.title, artist, s.seconds) : null;
+      if (hit == null) return null;
+      final res = await _http.get(mugenFileUrl(hit.file), headers: _contactAgent);
+      final found = res.statusCode == 200 ? parseMugen(utf8.decode(res.bodyBytes, allowMalformed: true), hit, s.seconds) : null;
+      if (found == null || (forced == null && !mugenStartsWith(found.lines, (await line)?.lines))) return null;
+      final l = Lyrics(found.lines, mugenSource, credit: found.credit, held: found.held);
+      if (!found.romanized || forced != null) return l;
+      romaji = l;
+      return null;
+    }
+
+    // Unison, then Karaoke Mugen, lrc.red and lrcmux: each only for a song the ones before
     // lack or cannot tell the held notes of, so it hears of no more songs than
     // it has to. The first that can tell them wins, else the first there is.
     Future<Lyrics?> wordTimed() async {
       Lyrics? best;
-      for (final ask in [unison, red, mux]) {
+      for (final ask in [unison, () => karaoke().timeout(_mugenTimeout), red, mux]) {
         final l = await safe(ask);
         if (l?.held == true) return l;
         best ??= l;
@@ -356,6 +386,7 @@ class LyricsFetcher {
           if (p.caps.contains('ttml-lyrics')) 'ttml=true',
           if (syllable && pin != null) 'spotifyId=$pin',
           if (live && p.caps.contains('unison')) 'unison=true',
+          if (live && p.caps.contains('karaoke-mugen')) 'mugen=true',
           if (live && p.caps.contains('lrc-red')) 'lrcRed=true',
           if (live && p.caps.contains('lrcmux')) 'lrcmux=true',
         ];
@@ -365,8 +396,8 @@ class LyricsFetcher {
       }
 
       final syllable = want == null && p.caps.contains('syllable');
-      // It passes on Unison's answers, and lrc.red's and lrcmux's where its admin
-      // turned those on, to an app that shows their credit.
+      // It passes on Unison's answers, and those of the others its admin has on,
+      // to an app that shows their credit.
       final live = want == null;
       Map d;
       try {
@@ -389,6 +420,11 @@ class LyricsFetcher {
       if (d['type'] == 'unison') {
         final found = parseUnison(d['unison'], s.seconds);
         if (found != null) return Lyrics(found.lines, 'Unison', credit: found.credit, held: found.held);
+        d = await ask(false);
+      }
+      if (d['type'] == 'mugen') {
+        final found = parseMugenAnswer(d['mugen'], s.seconds);
+        if (found != null) return Lyrics(found.lines, mugenSource, credit: found.credit, held: found.held);
         d = await ask(false);
       }
       if (d['type'] == 'lrcred') {
@@ -417,6 +453,7 @@ class LyricsFetcher {
     if (forced != null) {
       return safe(switch (forced) {
         'Unison' => unison,
+        mugenSource => () => karaoke().timeout(_mugenTimeout),
         lrcRedSource => red,
         lrcmuxSource => mux,
         'Kugou' => () => kugou().timeout(_kugouTimeout),
@@ -430,10 +467,12 @@ class LyricsFetcher {
     if (local != null && pin == null) {
       if (await safe(jellyfin) case final own? when own.synced) return _cache[s.id] = own;
     }
-    final r = await Future.wait([safe(() => spicy(pin)), wordTimed(), safe(() => kugou().timeout(_kugouTimeout)), safe(lrclib), safe(jellyfin)]);
+    final r = await Future.wait([safe(() => spicy(pin)), wordTimed(), safe(() => kugou().timeout(_kugouTimeout)), line, safe(jellyfin)]);
     // Kugou's search guesses where LRCLIB's lookup is exact: when the two hold
     // different words, Kugou found another song.
     if (!lyricsTextMatch(r[2]?.lines, r[3]?.lines)) r[2] = null;
+    // Word times beat the script: romaji still goes ahead of line times.
+    r.insert(r[3]?.karaoke == true ? 4 : 3, romaji);
     final instrumental = r.whereType<Lyrics>().where((l) => l.instrumental).firstOrNull;
     final found = instrumental ?? r.whereType<Lyrics>().firstOrNull;
     final skipped = lookAhead && !(await plugin()).present && await _ownKey() != null;

@@ -154,6 +154,15 @@ class Settings extends ChangeNotifier {
     _changed(_p?.setBool('serverOnlyMode', on));
   }
 
+  /// Karaoke Mugen is asked for lyrics too (karaoke_mugen.dart). On unless
+  /// turned off: its timing is free to use, with credit.
+  late bool mugenLyrics = _p?.getBool('mugenLyrics') ?? true;
+  void setMugenLyrics(bool on) {
+    mugenLyrics = on;
+    if (!on && lyricsSource == 'Karaoke Mugen') _p?.setString('lyricsForcedSource', lyricsSource = 'auto');
+    _changed(_p?.setBool('mugenLyrics', on));
+  }
+
   /// lrc.red is asked for lyrics too: off until turned on, since its lyrics
   /// appear to be Apple Music's (lyric_sources.dart lrcRedSource).
   late bool lrcRedLyrics = _p?.getBool('lrcRedLyrics') ?? false;

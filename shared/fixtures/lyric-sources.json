@@ -815,5 +815,638 @@
       },
       "fits": false
     }
+  ],
+  "mugenPick": [
+    {
+      "why": "a TV cut, an instrumental, an unknown maker, a borrowed collection and a file name that is a path all go; the exact title leads",
+      "title": "Paper Moon (Remastered)",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "i18n": {},
+        "content": [
+          {
+            "kid": "00000000-0000-4000-8000-000000000001",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 90,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000001.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          },
+          {
+            "kid": "00000000-0000-4000-8000-000000000002",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 200,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000002.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [
+              {
+                "tid": "toffvocal",
+                "name": "Off Vocal"
+              }
+            ],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          },
+          {
+            "kid": "00000000-0000-4000-8000-000000000003",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 200,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000003.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tkaramoe",
+                "name": "Kara.moe"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          },
+          {
+            "kid": "00000000-0000-4000-8000-000000000004",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 200,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000004.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [
+              {
+                "tid": "tbakaclub",
+                "name": "Bakaclub"
+              }
+            ],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          },
+          {
+            "kid": "00000000-0000-4000-8000-000000000005",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 200,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000005.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          },
+          {
+            "kid": "00000000-0000-4000-8000-000000000006",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 200,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "../../evil.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          },
+          {
+            "kid": "00000000-0000-4000-8000-000000000007",
+            "titles": {
+              "eng": "Paper Moon Rising"
+            },
+            "titles_aliases": [],
+            "duration": 200,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000007.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          },
+          {
+            "kid": "00000000-0000-4000-8000-000000000008",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 201,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000008.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          }
+        ]
+      },
+      "kid": "00000000-0000-4000-8000-000000000008"
+    },
+    {
+      "why": "the title in another language, and the singer with the family name first",
+      "title": "紙の月",
+      "artist": "Rei Shizuka",
+      "seconds": 200,
+      "answer": {
+        "i18n": {
+          "tshizukarei": {
+            "jpn": "静 麗",
+            "qro": "Shizuka Rei"
+          }
+        },
+        "content": [
+          {
+            "kid": "00000000-0000-4000-8000-000000000001",
+            "titles": {
+              "eng": "Paper Moon",
+              "jpn": "紙の月",
+              "qro": "Kami no Tsuki"
+            },
+            "titles_aliases": [],
+            "duration": 199,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000001.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "tshizukarei",
+                "name": "Shizuka Rei"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "tjpn",
+                "name": "jpn"
+              }
+            ]
+          }
+        ]
+      },
+      "kid": "00000000-0000-4000-8000-000000000001"
+    },
+    {
+      "why": "the singer only under a spelling the answer lists apart",
+      "title": "Kami no Tsuki",
+      "artist": "静麗",
+      "seconds": 200,
+      "answer": {
+        "i18n": {
+          "tshizukarei": {
+            "jpn": "静 麗"
+          }
+        },
+        "content": [
+          {
+            "kid": "00000000-0000-4000-8000-000000000001",
+            "titles": {
+              "qro": "Kami no Tsuki"
+            },
+            "titles_aliases": [],
+            "duration": 199,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000001.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "tshizukarei",
+                "name": "Shizuka Rei"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "tjpn",
+                "name": "jpn"
+              }
+            ]
+          }
+        ]
+      },
+      "kid": "00000000-0000-4000-8000-000000000001"
+    },
+    {
+      "why": "somebody else's cover",
+      "title": "Paper Moon",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "content": [
+          {
+            "kid": "00000000-0000-4000-8000-000000000001",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 200,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000001.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "tsomeoneelse",
+                "name": "Someone Else"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [
+              {
+                "tid": "tcover",
+                "name": "Cover"
+              }
+            ],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          }
+        ]
+      },
+      "kid": null
+    },
+    {
+      "why": "four seconds off",
+      "title": "Paper Moon",
+      "artist": "The Example",
+      "seconds": 200,
+      "answer": {
+        "content": [
+          {
+            "kid": "00000000-0000-4000-8000-000000000001",
+            "titles": {
+              "eng": "Paper Moon"
+            },
+            "titles_aliases": [],
+            "duration": 204,
+            "repository": "kara.moe",
+            "lyrics_infos": [
+              {
+                "default": true,
+                "filename": "00000000-0000-4000-8000-000000000001.ass"
+              }
+            ],
+            "singers": [
+              {
+                "tid": "ttheexample",
+                "name": "The Example"
+              }
+            ],
+            "singergroups": [],
+            "authors": [
+              {
+                "tid": "tlanternfan",
+                "name": "lanternfan"
+              }
+            ],
+            "versions": [],
+            "groups": [],
+            "langs": [
+              {
+                "tid": "teng",
+                "name": "eng"
+              }
+            ]
+          }
+        ]
+      },
+      "kid": null
+    }
+  ],
+  "mugenFile": [
+    {
+      "why": "romaji: the marked lines, not the effects made from them; empty syllables are pauses, syllables of a word touch, and a line drawn twice is one",
+      "ass": "[Script Info]\nTitle: made up\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nComment: 0,0:00:00.00,0:00:00.00,Default,,0,0,0,template pre-line all keeptags,!retime(\"line\",0,0)!{\\an8}\nComment: 0,0:00:05.00,0:00:08.00,Default,,0,0,0,karaoke,{\\k50}{\\k20}mi{\\kf30}zu {\\k25}{\\k40}no{\\k30} {\\k60}u{\\k45}e\nComment: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,karaoke,{\\k20}ka{\\k30}mi, {\\k100\\i1}no\nComment: 0,0:00:01.00,0:00:04.00,Choir,,0,0,0,karaoke,{\\k20}ka{\\k30}mi, {\\k100}no\nDialogue: 0,0:00:00.10,0:00:04.20,Default,,0,0,0,fx,{\\k20\\fad(300,200)}ka{\\k30}mi no\n",
+      "langs": [
+        "jpn"
+      ],
+      "seconds": 30,
+      "held": true,
+      "romanized": true,
+      "lines": [
+        {
+          "start": 10000000,
+          "end": 25000000,
+          "text": "kami, no",
+          "words": [
+            [
+              10000000,
+              12000000,
+              "ka"
+            ],
+            [
+              12000000,
+              15000000,
+              "mi, "
+            ],
+            [
+              15000000,
+              25000000,
+              "no"
+            ]
+          ]
+        },
+        {
+          "start": 55000000,
+          "end": 80000000,
+          "text": "mizu no ue",
+          "words": [
+            [
+              55000000,
+              57000000,
+              "mi"
+            ],
+            [
+              57000000,
+              60000000,
+              "zu "
+            ],
+            [
+              62500000,
+              66500000,
+              "no "
+            ],
+            [
+              69500000,
+              75500000,
+              "u"
+            ],
+            [
+              75500000,
+              80000000,
+              "e"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "why": "kanji with their readings, in a file with only shown lines",
+      "ass": "[Script Info]\nTitle: made up\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,{\\k20}紙|かみ{\\k30}#|み{\\k40}の{\\k50}月|つき\n",
+      "langs": [
+        "jpn"
+      ],
+      "seconds": 30,
+      "held": false,
+      "romanized": false,
+      "lines": [
+        {
+          "start": 10000000,
+          "end": 24000000,
+          "text": "紙の月",
+          "words": [
+            [
+              10000000,
+              15000000,
+              "紙"
+            ],
+            [
+              15000000,
+              19000000,
+              "の"
+            ],
+            [
+              19000000,
+              24000000,
+              "月"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "why": "runs past the song: another version",
+      "ass": "[Script Info]\nTitle: made up\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nComment: 0,0:01:01.00,0:01:04.00,Default,,0,0,0,karaoke,{\\k20}pa{\\k30}per\n",
+      "langs": [
+        "eng"
+      ],
+      "seconds": 30,
+      "lines": null
+    },
+    {
+      "why": "no syllable times",
+      "ass": "[Script Info]\nTitle: made up\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,paper moon\n",
+      "langs": [
+        "eng"
+      ],
+      "seconds": 30,
+      "lines": null
+    }
   ]
 }

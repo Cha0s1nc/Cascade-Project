@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'package:cascade/core/album_colors.dart';
 import 'package:cascade/core/data.dart';
+import 'package:cascade/core/karaoke_mugen.dart' show isMugenCredit, mugenLicense;
 import 'package:cascade/core/lyrics.dart';
 import 'package:cascade/core/lyric_translation.dart';
 import 'package:cascade/core/lyrics_fetch.dart';
@@ -1003,14 +1004,15 @@ final _sourceCredits = <String, ({String name, String? url})>{
 
 /// Who the lyrics are from, under them. SpicyLyrics' terms want the provider,
 /// and a community sync's uploader and maker, on screen wherever its lyrics
-/// show, and Unison's the submitter, both linked, so this stays when the
-/// controls hide.
+/// show, Unison's the submitter, both linked, and Karaoke Mugen's the makers
+/// and the licence, so this stays when the controls hide.
 List<({String role, String name, String? url})> lyricsCreditParts(Lyrics? l) {
   if (l?.credit case final c?) {
     return [
       (role: '', name: c.provider, url: c.url),
       if (c.uploader case final u?) (role: 'Uploaded by ', name: u.name, url: u.url),
       if (c.maker case final m?) (role: 'Synced by ', name: m.name, url: m.url),
+      if (isMugenCredit(c)) (role: '', name: mugenLicense.name, url: mugenLicense.url),
     ];
   }
   if (l == null || l.lines.isEmpty) return const [];
@@ -1162,7 +1164,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
 
   Settings? _settings;
   String? _saved;
-  bool _serverOnly = false, _lrcRed = false, _lrcmux = false;
+  bool _serverOnly = false, _mugen = true, _lrcRed = false, _lrcmux = false;
 
   @override
   void didChangeDependencies() {
@@ -1172,6 +1174,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
       lyricsEdited.addListener(_edited);
       _saved = _settings!.lyricsSource;
       _serverOnly = _settings!.serverOnlyLyrics;
+      _mugen = _settings!.mugenLyrics;
       _lrcRed = _settings!.lrcRedLyrics;
       _lrcmux = _settings!.lrcmuxLyrics;
       _pin = _settings!.spicyOverrides[widget.song.id]?.spicyId;
@@ -1191,7 +1194,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
 
   /// A saved source, or null for one that cannot be forced now.
   String? _forceable(String? s) => _forceChoices.contains(s) || serverLyricSources.contains(s) ? s : null;
-  List<String> get _forceChoices => forcedLyricSources(lrcRed: _lrcRed, lrcmux: _lrcmux);
+  List<String> get _forceChoices => forcedLyricSources(mugen: _mugen, lrcRed: _lrcRed, lrcmux: _lrcmux);
 
   /// The lyrics editor closed on this song: ask again, for what was saved.
   void _edited() {
@@ -1201,9 +1204,11 @@ class _LyricsPanelState extends State<LyricsPanel> {
   /// The Style menu changed the source or the sizes: follow it live.
   void _settingsChanged() {
     final saved = _settings!.lyricsSource, only = _settings!.serverOnlyLyrics, red = _settings!.lrcRedLyrics, mux = _settings!.lrcmuxLyrics;
-    if (saved != _saved || only != _serverOnly || red != _lrcRed || mux != _lrcmux) {
+    final mugen = _settings!.mugenLyrics;
+    if (saved != _saved || only != _serverOnly || mugen != _mugen || red != _lrcRed || mux != _lrcmux) {
       _saved = saved;
       _serverOnly = only;
+      _mugen = mugen;
       _lrcRed = red;
       _lrcmux = mux;
       return _force(_forceable(saved));
@@ -1221,6 +1226,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
     final f = LibraryScope.read(context).lyrics;
     if (f == null) return _demo;
     f.serverOnly = _settings?.serverOnlyLyrics ?? false;
+    f.mugen = _settings?.mugenLyrics ?? true;
     f.lrcRed = _settings?.lrcRedLyrics ?? false;
     f.lrcmux = _settings?.lrcmuxLyrics ?? false;
     final fixes = _settings?.spicyOverrides ?? const {};

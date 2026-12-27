@@ -72,6 +72,10 @@ bool sameSong(String title, String artist, String foundTitle, String foundArtist
   return !same.contains(false) && same.contains(true);
 }
 
+/// A name reduced to its letters and digits for comparing, and [_sameName] of two.
+String nameKey(Object? v) => _plain(v);
+bool? sameName(String a, String b) => _sameName(a, b);
+
 /// How far a candidate's length may be from the song's (5 s).
 const _maxLengthDiffMs = 5000;
 

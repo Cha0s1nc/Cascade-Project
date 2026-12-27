@@ -25,7 +25,8 @@ namespace Jellyfin.Plugin.CascadeServer.LyricFetch;
 /// preservation, so we keep everything each source will give us.
 ///
 /// SpicyLyrics and Unison are only ever cached for a while, never stored
-/// (<see cref="TrySpicyAsync"/>, <see cref="TryUnisonAsync"/>), and so are lrc.red
+/// (<see cref="TrySpicyAsync"/>, <see cref="TryUnisonAsync"/>), and so are Karaoke Mugen
+/// (<see cref="TryMugenAsync"/>), lrc.red
 /// and lrcmux, which an administrator has to turn on (<see cref="TryLrcRedAsync"/>,
 /// <see cref="TryLrcmuxAsync"/>).
 ///
@@ -52,6 +53,8 @@ public class LyricsFetcher
     private readonly SpicyLyricsCache _unisonCache;
     private readonly LrcRedClient _lrcRed;
     private readonly SpicyLyricsCache _lrcRedCache;
+    private readonly MugenClient _mugen;
+    private readonly SpicyLyricsCache _mugenCache;
     private readonly LrcmuxClient _lrcmux;
     private readonly SpicyLyricsCache _lrcmuxCache;
     private readonly IApplicationPaths _appPaths;
@@ -69,6 +72,8 @@ public class LyricsFetcher
         _unisonCache = new SpicyLyricsCache(appPaths, "unison-cache");
         _lrcRed = new LrcRedClient(logger);
         _lrcRedCache = new SpicyLyricsCache(appPaths, "lrcred-cache");
+        _mugen = new MugenClient(logger);
+        _mugenCache = new SpicyLyricsCache(appPaths, "mugen-cache");
         _lrcmux = new LrcmuxClient(logger);
         _lrcmuxCache = new SpicyLyricsCache(appPaths, "lrcmux-cache");
         _appPaths = appPaths;
@@ -339,6 +344,30 @@ public class LyricsFetcher
 
         var json = JsonSerializer.Serialize(found);
         _lrcRedCache.Put(key, json);
+        return json;
+    }
+
+    /// <summary>
+    /// Karaoke Mugen's karaoke of a song someone plays, as the JSON of <see cref="MugenLyrics"/>,
+    /// unless an administrator turned it off. Kept the way Unison's is.
+    /// </summary>
+    public async Task<string?> TryMugenAsync(BaseItem item, HttpClient client, CancellationToken ct)
+    {
+        if (item is not Audio audio || !Plugin.Config.KaraokeMugen) return null;
+        var key = $"{audio.Id:N}";
+        if (_mugenCache.Get(key) is { } cached) return cached;
+        var (title, artist) = TitleArtist(audio);
+        if (SpicyLyricsCache.IsRecentMiss("mugen:" + key) || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(artist)) return null;
+
+        var (found, asked) = await _mugen.FetchAsync(client, title, artist, (int)(DurationSec(audio) ?? 0), ct);
+        if (found is null)
+        {
+            if (asked) SpicyLyricsCache.MarkMiss("mugen:" + key);
+            return null;
+        }
+
+        var json = JsonSerializer.Serialize(found);
+        _mugenCache.Put(key, json);
         return json;
     }
 

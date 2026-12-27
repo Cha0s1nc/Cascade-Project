@@ -8,6 +8,13 @@ typedef LyricSwitch = ({String title, String subtitle, bool on, ValueChanged<boo
 
 List<LyricSwitch> lyricSwitches(Settings s) => [
   (
+    title: 'Karaoke Mugen',
+    subtitle:
+        'Word by word lyrics timed by hand by karaoke fans, mostly anime and Japanese songs, often in romaji. They get the title and artist of songs Unison doesn\'t have.',
+    on: s.mugenLyrics,
+    set: s.setMugenLyrics,
+  ),
+  (
     title: 'Also use lrc.red',
     subtitle:
         'Word by word lyrics for a lot more songs. They come from lrc.red and appear to be Apple Music\'s, without its okay, so this is your call. While it\'s off, nothing is sent there.',

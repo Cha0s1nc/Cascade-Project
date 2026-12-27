@@ -42,6 +42,27 @@ public class LyricSourcesTests
     }
 
     [Fact]
+    public void WhichKaraokeIsTheSong()
+    {
+        foreach (var c in Fixture.GetProperty("mugenPick").EnumerateArray())
+            Assert.True(c.GetProperty("kid").GetString() == MugenPick.Pick(c.GetProperty("answer"), Str(c, "title"), Str(c, "artist"), c.GetProperty("seconds").GetInt32())?.Kid, Str(c, "why"));
+        Assert.Equal("Uh oh Paper Moon The Example", MugenPick.Query("\"Uh-oh\" - Paper Moon", "-The Example"));
+    }
+
+    [Fact]
+    public void KaraokeFilesKeepTheirTimedLines()
+    {
+        foreach (var c in Fixture.GetProperty("mugenFile").EnumerateArray())
+        {
+            var source = MugenPick.Source(Str(c, "ass"));
+            Assert.DoesNotContain(",fx,", source);
+            if (!c.TryGetProperty("romanized", out var romanized)) continue;
+            Assert.NotEmpty(source);
+            Assert.True(romanized.GetBoolean() == MugenPick.Romanized(source, c.GetProperty("langs").EnumerateArray().Select(l => l.GetString()!).ToList()), Str(c, "why"));
+        }
+    }
+
+    [Fact]
     public void WhichLrcmuxAnswerIsTheSong()
     {
         foreach (var c in Fixture.GetProperty("lrcmux").EnumerateArray())

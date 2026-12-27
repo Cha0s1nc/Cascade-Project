@@ -63,6 +63,10 @@ public class InfoController : ControllerBase
     // person fixing a wrong match by hand (SpicyLyricsSearchController).
     private const string SpicySearch = "spicy-search";
 
+    // While an administrator has Karaoke Mugen on (the default):
+    // GET /CascadeServer/Lyrics/{itemId}?mugen=true can answer type "mugen".
+    private const string KaraokeMugen = "karaoke-mugen";
+
     // Only while an administrator has lrc.red on: GET /CascadeServer/Lyrics/{itemId}?lrcRed=true
     // can answer type "lrcred".
     private const string LrcRed = "lrc-red";
@@ -94,7 +98,7 @@ public class InfoController : ControllerBase
         {
             name = "Cascade Server",
             version = Plugin.Instance?.Version?.ToString() ?? "0.0.0.0",
-            capabilities = (string[])[.. Capabilities, .. spicy ? (string[])[Syllable, SpotifyLink, SpicySearch] : [], .. Jellyfin.Plugin.CascadeServer.ArtLinks.ArtLinkService.Enabled ? (string[])[ArtLinksCapability] : [], .. Plugin.Config.LrcRedLyrics ? (string[])[LrcRed] : [], .. Plugin.Config.LrcmuxLyrics ? (string[])[Lrcmux] : [], .. EditorController.Built ? (string[])[LyricsEditor] : []],
+            capabilities = (string[])[.. Capabilities, .. spicy ? (string[])[Syllable, SpotifyLink, SpicySearch] : [], .. Jellyfin.Plugin.CascadeServer.ArtLinks.ArtLinkService.Enabled ? (string[])[ArtLinksCapability] : [], .. Plugin.Config.KaraokeMugen ? (string[])[KaraokeMugen] : [], .. Plugin.Config.LrcRedLyrics ? (string[])[LrcRed] : [], .. Plugin.Config.LrcmuxLyrics ? (string[])[Lrcmux] : [], .. EditorController.Built ? (string[])[LyricsEditor] : []],
             // For this user: whether their Spotify links apply to the whole server, or
             // stay on their own computer (see SpotifyLinkPermission).
             spotifyLinkServerWide = spicy && await SpotifyLinkPermission.ServerWideAsync(auth, HttpContext),

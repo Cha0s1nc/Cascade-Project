@@ -76,6 +76,26 @@ void main() {
     expect(asked.every((u) => u.host == 'jf.test'), isTrue);
   });
 
+  test("the plugin's Karaoke Mugen answer is used with its makers", () async {
+    final file = ((jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map)['mugenFile'] as List).first as Map;
+    const kid = '00000000-0000-4000-8000-000000000001';
+    final client = MockClient((req) async {
+      if (req.url.path == '/CascadeServer/Info') return http.Response('{"capabilities":["karaoke-mugen"]}', 200);
+      if (req.url.query != 'mugen=true') return http.Response('', 404);
+      final found = {
+        'kid': kid,
+        'file': '$kid.ass',
+        'authors': ['lanternfan'],
+        'langs': file['langs'],
+        'ass': file['ass'],
+      };
+      return http.Response.bytes(utf8.encode(jsonEncode({'type': 'mugen', 'mugen': found})), 200);
+    });
+    final f = LyricsFetcher(Jellyfin('https://jf.test', 'D', token: 't'), client: client)..serverOnly = true;
+    final l = await f.fetch(const Song('Paper Moon', 'The Example', 'Glow', 2020, 30, inRainbows, id: 's1'));
+    expect((l?.source, l?.held, l?.credit?.maker?.name), ('Karaoke Mugen', true, 'lanternfan'));
+  });
+
   test("the plugin's lrcmux answer is used, credited to Deezer", () async {
     final fx = jsonDecode(File('../shared/fixtures/lyric-sources.json').readAsStringSync()) as Map;
     final asked = <Uri>[];

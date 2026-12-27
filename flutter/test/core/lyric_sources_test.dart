@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart';
+import 'package:cascade/core/karaoke_mugen.dart';
 import 'package:cascade/core/lrcmux.dart';
 import 'package:cascade/core/lyric_formats.dart';
 import 'package:cascade/core/lyric_sources.dart';
@@ -156,6 +157,36 @@ void main() {
     expect(red, isEmpty, reason: 'Unison had it');
   });
 
+  test('Karaoke Mugen: which karaoke is the song', () {
+    for (final c in cases('mugenPick')) {
+      expect(mugenPick(c['answer'], c['title'] as String, c['artist'] as String, c['seconds'] as int)?.kid, c['kid'], reason: c['why'] as String);
+    }
+    expect(mugenPick(null, 'a', 'b', 1), isNull);
+    expect(mugenSearchUrl('"Uh-oh" - Paper Moon', '-The Example').queryParameters['filter'], 'Uh oh Paper Moon The Example', reason: 'no search signs');
+  });
+
+  test('Karaoke Mugen: its files, whether they are romanized, and the credit its licence asks for', () {
+    const kid = '00000000-0000-4000-8000-000000000001';
+    for (final c in cases('mugenFile')) {
+      final hit = (kid: kid, file: '$kid.ass', authors: ['lanternfan', 'moth'], langs: (c['langs'] as List).cast<String>());
+      final got = parseMugen(c['ass'] as String, hit, c['seconds'] as int), why = c['why'] as String;
+      expect(got?.lines.map((l) => {'start': l.start, 'end': l.end, 'text': l.text, 'words': _words(l.words)}), c['lines'], reason: why);
+      if (got == null) continue;
+      expect((got.held, got.romanized), (c['held'], c['romanized']), reason: why);
+      expect(got.credit, (
+        provider: 'Lyrics from Karaoke Mugen',
+        url: 'https://kara.moe/kara/$kid',
+        uploader: null,
+        maker: (name: 'lanternfan, moth', url: null),
+      ));
+      expect(isMugenCredit(got.credit), isTrue);
+    }
+    final lines = [LyricLine(20000000, null, 'a', null)];
+    expect(mugenStartsWith(lines, null), isTrue);
+    expect(mugenStartsWith(lines, [LyricLine(0, null, 'title', null), LyricLine(25000000, null, 'a', null)]), isTrue);
+    expect(mugenStartsWith(lines, [LyricLine(80000000, null, 'a', null)]), isFalse, reason: 'the video opens on a scene');
+  });
+
   test("lrcmux: Deezer's word times for this song only, and short words are no pauses", () {
     for (final c in cases('lrcmux')) {
       final got = parseLrcmux(c['answer'], c['title'] as String, c['artist'] as String, c['seconds'] as int);
@@ -175,7 +206,9 @@ void main() {
     final client = MockClient((req) async {
       if (req.url.host != 'api.lrcmux.dev') return http.Response('', 404);
       asked.add(req);
-      return busy ? http.Response('', 429, headers: {'retry-after': '120'}) : http.Response.bytes(utf8.encode(jsonEncode(cases('lrcmux').first['answer'])), 200);
+      return busy
+          ? http.Response('', 429, headers: {'retry-after': '120'})
+          : http.Response.bytes(utf8.encode(jsonEncode(cases('lrcmux').first['answer'])), 200);
     });
     final f = LyricsFetcher(
       Jellyfin('local://library', 'local', token: 'local'),
@@ -211,7 +244,7 @@ void main() {
     const song = Song('Paper Lanterns', 'The Example', 'Glow', 2020, 30, inRainbows, id: 's1', albumArtist: 'Various Artists');
     const lrc = "[00:01.00]It's a paper moon\n[00:05.00](ah, ah, ah)\n[00:08.00]Two words";
     http.Response json(Object? body) => http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
-    ({LyricsFetcher f, List<Uri> asked}) fetcher({bool hasUnison = true, Object? lrclib, List<int> emptyKugou = const [], String krc = ''}) {
+    ({LyricsFetcher f, List<Uri> asked}) fetcher({bool hasUnison = true, Object? lrclib, String mugen = '', List<int> emptyKugou = const [], String krc = ''}) {
       final asked = <Uri>[];
       var searches = 0;
       final client = MockClient((req) async {
@@ -221,6 +254,21 @@ void main() {
             return json(unison['response']);
           case 'lrclib.net' when lrclib != null:
             return json(lrclib);
+          case 'kara.moe' when mugen.isNotEmpty:
+            if (req.url.path != '/api/karas/search') return http.Response.bytes(utf8.encode(mugen), 200);
+            final found = (cases('mugenPick').first['answer'] as Map)['content'] as List;
+            return json({
+              'content': [
+                {
+                  ...found.last as Map,
+                  'titles': {'eng': 'Paper Lanterns'},
+                  'duration': 30,
+                  'langs': [
+                    {'name': 'jpn'},
+                  ],
+                },
+              ],
+            });
           case 'lyrics.kugou.com' when krc.isNotEmpty:
             if (req.url.path == '/download') return json({'content': _krc(krc)});
             return json({
@@ -282,6 +330,32 @@ void main() {
         lrclib: {'syncedLyrics': '[00:01.00]paper lanterns floating over quiet water tonight'},
       ).f.fetch(song);
       expect(l?.source, 'LRCLIB');
+    });
+
+    test('Karaoke Mugen: romaji loses to word times in the song\'s own script and beats line times', () async {
+      final ass = cases('mugenFile').first['ass'] as String;
+      final l = await fetcher(hasUnison: false, mugen: ass, lrclib: {'syncedLyrics': lrc}).f.fetch(song);
+      expect((l?.source, l?.held), ('Karaoke Mugen', true));
+      expect((await fetcher(hasUnison: false, mugen: ass, krc: krc).f.fetch(song))?.source, 'Kugou');
+      expect((await fetcher(mugen: ass).f.fetch(song))?.source, 'Unison');
+      expect(
+        (await fetcher(hasUnison: false, mugen: cases('mugenFile')[1]['ass'] as String, krc: krc).f.fetch(song))?.source,
+        'Karaoke Mugen',
+        reason: 'not romaji',
+      );
+      final late = {'syncedLyrics': '[00:09.00]paper lanterns\n[00:12.00]over water'};
+      expect(
+        (await fetcher(hasUnison: false, mugen: ass, lrclib: late).f.fetch(song))?.source,
+        'LRCLIB',
+        reason: 'timed to a video that starts elsewhere',
+      );
+    });
+
+    test('Karaoke Mugen: nothing is sent while it is off', () async {
+      final t = fetcher(hasUnison: false, mugen: cases('mugenFile').first['ass'] as String);
+      t.f.mugen = false;
+      expect(await t.f.fetch(song), isNull);
+      expect(t.asked.where((u) => u.host == 'kara.moe'), isEmpty);
     });
 
     test('a forced source is asked alone', () async {

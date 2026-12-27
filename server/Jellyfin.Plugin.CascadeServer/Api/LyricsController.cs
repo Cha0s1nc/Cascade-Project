@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Mime;
 using System.Text.Json;
@@ -130,6 +131,12 @@ public class LyricsController : ControllerBase
     /// get <c>{ "type": "unison", "source": "unison", "unison": {...} }</c>, Unison's answer
     /// exactly as received.
     /// </param>
+    /// <param name="mugen">
+    /// Set by a client that shows Karaoke Mugen's makers and licence. It can then get
+    /// <c>{ "type": "mugen", "source": "Karaoke Mugen", "mugen": { "kid", "file", "authors",
+    /// "langs", "ass" } }</c> for a song Unison lacks, a romanized one only when the word-timed
+    /// sources in the song's own script lack it too.
+    /// </param>
     /// <param name="lrcRed">
     /// Set by a client that shows lrc.red's lyrics with the link back it asks for. While an
     /// administrator has it on, it can then get <c>{ "type": "lrcred", "source": "lrc.red",
@@ -152,7 +159,7 @@ public class LyricsController : ControllerBase
     [Authorize]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false, [FromQuery] bool lrcRed = false, [FromQuery] bool lrcmux = false)
+    public async Task<IActionResult> GetLyrics([FromRoute] Guid itemId, [FromQuery] bool syllable = false, [FromQuery] bool spicyOnly = false, [FromQuery] string? spotifyId = null, [FromQuery] bool ttml = false, [FromQuery] bool unison = false, [FromQuery] bool mugen = false, [FromQuery] bool lrcRed = false, [FromQuery] bool lrcmux = false)
     {
         var item = _libraryManager.GetItemById(itemId);
 
@@ -207,6 +214,8 @@ public class LyricsController : ControllerBase
 
         if (syllable && spicyOnly) return NotFound();
 
+        IActionResult? romaji = null;
+
         if (item?.Path is not null)
         {
             var files = Sidecars.For(item.Path);
@@ -227,10 +236,16 @@ public class LyricsController : ControllerBase
             // Unison: word-timed, so ahead of anything line-level.
             if (unison && await LiveAsync((f, client, ct) => f.TryUnisonAsync(item, client, ct)) is { } made)
                 return Ok(new { type = "unison", source = "unison", unison = made });
+            var kara = mugen ? await LiveAsync((f, client, ct) => f.TryMugenAsync(item, client, ct)) : null;
+            romaji = kara is { } k && IsRomaji(k) ? Mugen(k) : null;
+            if (kara is { } own && romaji is null) return Mugen(own);
             if (lrcRed && await LiveAsync((f, client, ct) => f.TryLrcRedAsync(item, client, ct)) is { } red)
                 return Ok(new { type = "lrcred", source = "lrc.red", lrcRed = red });
             if (lrcmux && await LiveAsync((f, client, ct) => f.TryLrcmuxAsync(item, client, ct)) is { } mux)
                 return Ok(new { type = "lrcmux", source = "lrcmux", lrcmux = mux });
+
+            // Word times beat the script, but not Kugou's word times in it (step 5).
+            if (romaji is not null && !Plugin.Config.DisableSidecarWrites) return romaji;
 
             // 3. Sidecar .lrc - synced (line-level)
             if (System.IO.File.Exists(files.Lrc))
@@ -276,11 +291,17 @@ public class LyricsController : ControllerBase
             }
 
             if (cached.Karaoke is not null) return Ok(new { lrc = cached.Karaoke, type = "karaoke" });
+            if (romaji is not null) return romaji;
             if (cached.Synced is not null) return Ok(new { lrc = cached.Synced, type = "synced" });
         }
 
         return NotFound();
     }
+
+    private OkObjectResult Mugen(JsonElement found) => Ok(new { type = "mugen", source = "Karaoke Mugen", mugen = found });
+
+    private static bool IsRomaji(JsonElement found)
+        => MugenPick.Romanized(found.GetProperty("ass").GetString()!, found.GetProperty("langs").EnumerateArray().Select(l => l.GetString()!).ToList());
 
     /// <summary>One live lookup's JSON answer, or null when it had none or ran out of time.</summary>
     private async Task<JsonElement?> LiveAsync(Func<LyricsFetcher, HttpClient, CancellationToken, Task<string?>> ask)

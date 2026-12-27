@@ -25,6 +25,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public string SpicyLyricsSecretKey { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets a value indicating whether Karaoke Mugen is asked for songs people play in
+    /// server-only mode. On by default: its timing is free to use, with credit.
+    /// </summary>
+    public bool KaraokeMugen { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether lrc.red is asked for songs people play in
     /// server-only mode. Off by default: it does not say where its lyrics come from, and they
     /// appear to be Apple Music's.

@@ -96,7 +96,7 @@ public static partial class KugouMatch
             : string.Empty;
 
     /// <summary>Whether two names are the same thing: null when they cannot be compared (another script, or simplified against traditional Chinese).</summary>
-    private static bool? SameName(string a, string b)
+    internal static bool? SameName(string a, string b)
     {
         if (a.Length == 0 || b.Length == 0) return null;
         if ($" {a} ".Contains($" {b} ", StringComparison.Ordinal) || $" {b} ".Contains($" {a} ", StringComparison.Ordinal)
@@ -105,7 +105,7 @@ public static partial class KugouMatch
     }
 
     /// <summary>Lower case, without accents or punctuation.</summary>
-    private static string Plain(string s)
+    internal static string Plain(string s)
     {
         var bare = string.Concat(s.Normalize(NormalizationForm.FormKD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
         return NotNameRegex().Replace(bare.ToLowerInvariant(), " ").Trim();

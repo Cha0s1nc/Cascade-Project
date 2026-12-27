@@ -79,6 +79,7 @@ String lyricsSourceKey(String label, bool hasCredit) {
   if (label == 'Unison') return 'unison';
   if (label == 'lrc.red') return 'lrcred';
   if (label == 'lrcmux') return 'lrcmux';
+  if (label == 'Karaoke Mugen') return 'mugen';
   if (hasCredit) return 'spicy';
   final l = label.toLowerCase();
   if (l.startsWith('kugou')) return 'kugou';
@@ -92,6 +93,7 @@ String lyricsSourceLabel(OfflineLyrics lyrics) {
   if (lyrics.source == 'unison') return 'Unison';
   if (lyrics.source == 'lrcred') return 'lrc.red';
   if (lyrics.source == 'lrcmux') return 'lrcmux';
+  if (lyrics.source == 'mugen') return 'Karaoke Mugen';
   if (lyrics.credit != null) return lyrics.credit!.provider;
   return const {'cascade': 'Cascade', 'kugou': 'Kugou', 'lrclib': 'LRCLIB', 'jellyfin': 'Jellyfin'}[lyrics.source] ?? lyrics.source;
 }
@@ -686,8 +688,8 @@ List<String> reconcile(OfflineIndex index, Iterable<String> filesOnDisk) {
 }
 
 /// Sources whose lyrics may only be kept [spicyLyricsDays]: SpicyLyrics by its
-/// terms, Unison, lrc.red and lrcmux so a sync removed there goes here too.
-bool _expires(Object? source) => const {'spicy', 'unison', 'lrcred', 'lrcmux'}.contains(source);
+/// terms, the others so a sync removed there goes here too.
+bool _expires(Object? source) => const {'spicy', 'unison', 'lrcred', 'lrcmux', 'mugen'}.contains(source);
 
 /// Saves a track's lyrics. [lines] are line Maps or LyricLines; bad ones are dropped. [credit] is a Map or SpicyCredit. SpicyLyrics' and Unison's get an expiry [spicyLyricsDays] out.
 void setLyrics(
