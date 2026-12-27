@@ -388,16 +388,19 @@ class _Round extends StatelessWidget {
 }
 
 /// Just a drag strip and the window buttons, for screens without Cascade's
-/// top bar (sign-in, and the phone layout in a narrow window).
+/// top bar (sign-in, and the phone layout in a narrow window). [height] 48
+/// matches the desktop layout's top bar, for a copy drawn above a modal
+/// barrier so the window can still be moved and closed (the first-run wizard).
 class BareTitleBar extends StatelessWidget {
-  const BareTitleBar({super.key});
+  const BareTitleBar({super.key, this.height = 40});
+  final double height;
 
   @override
   Widget build(BuildContext context) => !inlineTitleBar
       ? const SizedBox.shrink()
-      : const SizedBox(
-          height: 40,
-          child: Stack(
+      : SizedBox(
+          height: height,
+          child: const Stack(
             children: [
               Positioned.fill(child: TitleBarDrag(child: SizedBox.expand())),
               Align(alignment: Alignment.centerRight, child: WindowButtons()),

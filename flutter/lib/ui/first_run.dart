@@ -8,6 +8,7 @@
 // The look was tuned in docs/demos/wizard-tuning.html (2026-12-06): a 444 px
 // card with 33 px padding, a light dim with a blur behind it, progress dots,
 // an upright subtitle, and Back as a pill.
+import 'dart:io' show Platform;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ import 'package:cascade/core/library.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/ui/tips.dart';
+import 'package:cascade/ui/title_bar.dart';
 import 'package:cascade/ui/widgets.dart';
 
 /// Shows the wizard once a signed-in library has loaded, unless seen. True
@@ -40,15 +42,34 @@ Future<bool> maybeShowFirstRun(BuildContext context, Library lib, Settings s) as
 }
 
 /// The wizard itself, seen or not.
+///
+/// The barrier covers the window's own buttons on Windows and Linux, where
+/// Cascade draws them, so a copy of the bar sits above it in the same place:
+/// the window still moves, and its X still closes Cascade. Closing halfway
+/// never reaches maybeShowFirstRun's "seen", so setup comes back next launch.
+/// (The Mac's traffic lights are the system's and were never covered.)
 Future<void> showFirstRun(BuildContext context, Library lib, Settings s) => showDialog<void>(
   context: context,
   barrierDismissible: false,
   barrierColor: Colors.black.withValues(alpha: 0.22),
   // No clip above it, so the blur covers the whole window behind the card.
-  builder: (_) => BackdropFilter(
-    filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-    child: _FirstRun(lib: lib, s: s),
-  ),
+  builder: (context) {
+    // Where main.dart's layout puts the bar: the desktop shell's 48 px top
+    // bar, or the phone layout's 40 px BareTitleBar.
+    final computer = !(Platform.isAndroid || Platform.isIOS);
+    final desktop = MediaQuery.sizeOf(context).width >= 900 || (computer && s.narrowLayout == 'compact');
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+            child: _FirstRun(lib: lib, s: s),
+          ),
+        ),
+        Positioned(top: 0, left: 0, right: 0, child: BareTitleBar(height: desktop ? 48 : 40)),
+      ],
+    );
+  },
 );
 
 class _FirstRun extends StatefulWidget {
