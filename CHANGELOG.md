@@ -85,6 +85,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 - [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Stream) control, off until you turn it on in Settings, Integrations
 - Non-admins see what they can't do greyed out with the reason
 - The Mac's Touch Bar gets a song card you swipe to skip
+- Links like cha0s-cascade://next control Cascade from BetterTouchTool, Shortcuts, Raycast or anything else that can open a URL: play, skip, seek, volume, like, Compact mode and more ([the list](https://github.com/Cha0s1nc/Cascade-Project#url-actions))
 
 ## 2.4.1 (2026-11-02)
 

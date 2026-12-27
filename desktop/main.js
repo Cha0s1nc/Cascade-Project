@@ -2149,7 +2149,8 @@ async function installFlutter(pending) {
     fs.writeFileSync(path.join(apps, `${id}.desktop`), [
       '[Desktop Entry]', 'Type=Application', 'Name=Cascade', 'Comment=Jellyfin music and video client',
       `Exec="${path.join(FLUTTER_LINUX_DIR, 'cascade')}" %U`, `Icon=${id}`, 'Terminal=false',
-      'Categories=AudioVideo;Audio;Player;', `StartupWMClass=${id}`, '',
+      // The new app's links (flutter/lib/core/url_actions.dart).
+      'Categories=AudioVideo;Audio;Player;', `StartupWMClass=${id}`, 'MimeType=x-scheme-handler/cha0s-cascade;', '',
     ].join('\n'))
     writeHandoverMarker()
     // Starts once this process is gone, so the new app reads a settled config.json.

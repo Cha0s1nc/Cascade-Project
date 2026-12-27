@@ -58,6 +58,15 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 Name: "{autoprograms}\Cascade Flutter"; Filename: "{app}\cascade.exe"
 Name: "{autodesktop}\Cascade Flutter"; Filename: "{app}\cascade.exe"; Tasks: desktopicon
 
+[Registry]
+; Links like cha0s-cascade://next (lib/core/url_actions.dart): Windows starts
+; cascade.exe with the link, which hands it to the running Cascade if there is
+; one (windows/runner/main.cpp). Per user, as the install is; gone on uninstall.
+Root: HKA; Subkey: "Software\Classes\cha0s-cascade"; ValueType: string; ValueName: ""; ValueData: "URL:Cascade actions"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\cha0s-cascade"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\cha0s-cascade\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\cascade.exe,0"
+Root: HKA; Subkey: "Software\Classes\cha0s-cascade\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\cascade.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\cascade.exe"; Description: "{cm:LaunchProgram,Cascade Flutter}"; Flags: nowait postinstall skipifsilent
 ; The app's own updater runs this silently with /relaunch=1 and has already

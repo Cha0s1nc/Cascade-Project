@@ -42,6 +42,7 @@ import 'package:cascade/platform/stream_control.dart';
 import 'package:cascade/platform/media_controls.dart';
 import 'package:cascade/platform/remote.dart';
 import 'package:cascade/platform/waterfall.dart';
+import 'package:cascade/platform/url_actions.dart';
 import 'package:cascade/ui/panels.dart';
 import 'package:cascade/ui/phone.dart';
 import 'package:cascade/engine/player.dart';
@@ -78,6 +79,8 @@ Future<void> main(List<String> args) async {
   videoPlayer = openVideoPlayer;
   final player = Player(settings: await Settings.load());
   await attachMediaControls(player);
+  // Links like cha0s-cascade://next, from this launch's arguments or the system.
+  UrlActions.start(player, args).ignore();
   // After the handover, which may bring a sign-in: it becomes the first account.
   final accounts = Accounts(TokenStore());
   if (handoverSpicyKey case final k? when await accounts.tokens.read(spicyKeySlot) == null) await accounts.tokens.write(spicyKeySlot, k);

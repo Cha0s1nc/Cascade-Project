@@ -1,6 +1,8 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <gio/gio.h>
+#include <string.h>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "frame_guard.h"
@@ -30,6 +32,67 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call, gpoin
   g_autoptr(FlValue) result =
       fl_value_new_bool(window != nullptr && (gdk_window_get_state(window) & tiled) != 0);
   fl_method_call_respond_success(call, result, nullptr);
+}
+
+// Links like cha0s-cascade://next (lib/core/url_actions.dart). The app is not
+// unique (G_APPLICATION_NON_UNIQUE: a second launch is a second Cascade, as it
+// always was), so the running one owns this bus name, and a launch with a link
+// hands the link to it and ends (my_application_local_command_line).
+static const char kUrlBusName[] = APPLICATION_ID ".UrlActions";
+static const char kUrlObjectPath[] = "/xyz/chaosinc/cascade/UrlActions";
+static const char kUrlInterface[] = "xyz.chaosinc.cascade.UrlActions";
+static const char kUrlIntrospection[] =
+    "<node><interface name='xyz.chaosinc.cascade.UrlActions'>"
+    "<method name='Open'><arg type='s' name='url' direction='in'/></method>"
+    "</interface></node>";
+
+static gboolean is_url_action(const gchar* arg) {
+  return arg != nullptr && strlen(arg) <= 2048 && g_ascii_strncasecmp(arg, "cha0s-cascade:", 14) == 0;
+}
+
+static void url_method_cb(GDBusConnection* connection, const gchar* sender, const gchar* object_path,
+                          const gchar* interface_name, const gchar* method_name, GVariant* parameters,
+                          GDBusMethodInvocation* invocation, gpointer user_data) {
+  const gchar* url = nullptr;
+  if (g_strcmp0(method_name, "Open") == 0) g_variant_get(parameters, "(&s)", &url);
+  if (!is_url_action(url)) {
+    g_dbus_method_invocation_return_error_literal(invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
+                                                  "not a Cascade link");
+    return;
+  }
+  g_autoptr(FlValue) value = fl_value_new_string(url);
+  fl_method_channel_invoke_method(FL_METHOD_CHANNEL(user_data), "open", value, nullptr, nullptr, nullptr);
+  g_dbus_method_invocation_return_value(invocation, nullptr);
+}
+
+static const GDBusInterfaceVTable kUrlVTable = {url_method_cb, nullptr, nullptr, {nullptr}};
+
+static void url_bus_acquired_cb(GDBusConnection* connection, const gchar* name, gpointer user_data) {
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GDBusNodeInfo) info = g_dbus_node_info_new_for_xml(kUrlIntrospection, &error);
+  if (info == nullptr ||
+      g_dbus_connection_register_object(connection, kUrlObjectPath, info->interfaces[0], &kUrlVTable,
+                                        g_object_ref(user_data), g_object_unref, &error) == 0) {
+    g_warning("URL actions: %s", error != nullptr ? error->message : "not registered");
+  }
+}
+
+// Hands each link in |args| to a running Cascade; true when one took them.
+static gboolean hand_over_url_actions(gchar** args) {
+  gboolean any = FALSE;
+  for (gchar** a = args; a != nullptr && *a != nullptr; a++) any = any || is_url_action(*a);
+  if (!any) return FALSE;
+  g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+  if (bus == nullptr) return FALSE;
+  gboolean sent = FALSE;
+  for (gchar** a = args; *a != nullptr; a++) {
+    if (!is_url_action(*a)) continue;
+    g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+        bus, kUrlBusName, kUrlObjectPath, kUrlInterface, "Open", g_variant_new("(s)", *a), nullptr,
+        G_DBUS_CALL_FLAGS_NO_AUTO_START, 3000, nullptr, nullptr);
+    if (reply != nullptr) sent = TRUE;
+  }
+  return sent;
 }
 
 // Implements GApplication::activate.
@@ -104,6 +167,14 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(channel, window_method_cb, window, nullptr);
   g_object_set_data_full(G_OBJECT(window), "cascade-window-channel", channel, g_object_unref);
 
+  // Links a second launch passes on (hand_over_url_actions); the channel lives
+  // as long as the window, and the bus name as long as the process.
+  FlMethodChannel* url_channel = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+                                                       "cascade/url", FL_METHOD_CODEC(codec));
+  g_object_set_data_full(G_OBJECT(window), "cascade-url-channel", url_channel, g_object_unref);
+  g_bus_own_name(G_BUS_TYPE_SESSION, kUrlBusName, G_BUS_NAME_OWNER_FLAGS_NONE, url_bus_acquired_cb, nullptr,
+                 nullptr, g_object_ref(url_channel), g_object_unref);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -112,6 +183,12 @@ static gboolean my_application_local_command_line(GApplication* application,
                                                   gchar*** arguments,
                                                   int* exit_status) {
   MyApplication* self = MY_APPLICATION(application);
+  // A link for the Cascade that is already running goes to it, and this
+  // launch ends there.
+  if (hand_over_url_actions(*arguments + 1)) {
+    *exit_status = 0;
+    return TRUE;
+  }
   // Strip out the first argument as it is the binary name.
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
 

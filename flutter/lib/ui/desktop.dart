@@ -15,9 +15,11 @@ import 'package:cascade/core/nav.dart';
 import 'package:cascade/core/offline_mode.dart' show OfflineState;
 import 'package:cascade/core/queue.dart' show SkipDirection;
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/core/url_actions.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/platform/media_controls.dart' show VideoSession, videoSession;
 import 'package:cascade/platform/touch_bar.dart';
+import 'package:cascade/platform/url_actions.dart';
 import 'package:cascade/ui/compact_mode.dart';
 import 'package:cascade/ui/lyrics_editor.dart';
 import 'package:cascade/ui/now_playing.dart';
@@ -143,11 +145,40 @@ class _DesktopShellState extends State<DesktopShell> {
         p.setVolume(v);
       },
     ));
+    UrlActions.screen(_urlAction);
     _touchBarWatch = Listenable.merge([p, p.settings, _np, _nav, compactMode, compactLyrics]);
     if (_touchBar != null) {
       _touchBarWatch!.addListener(_touchBar!.update);
       videoSession.addListener(_videoChanged);
     }
+  }
+
+  // URL actions only this layout can do (platform/url_actions.dart); playback
+  // ones run without it.
+  bool _urlAction(UrlAction a) {
+    if (!mounted) return false;
+    switch (a.kind) {
+      case UrlActionKind.compact:
+        if (compactMode.value) {
+          closeCompact(least: const Size(1200, 720)).ignore();
+        } else if (videoSession.value == null) {
+          openCompact(context).ignore();
+        }
+      case UrlActionKind.nowPlaying:
+        if (compactMode.value) closeCompact(least: const Size(1200, 720)).ignore();
+        if (!_np.open) _np.show(_np.panel);
+      case UrlActionKind.lyrics:
+        if (compactMode.value) {
+          compactLyrics.toggle?.call();
+        } else if (_np.open && _np.panel == NpPanel.lyrics) {
+          _np.setPanel(NpPanel.queue);
+        } else {
+          _np.show(NpPanel.lyrics);
+        }
+      default:
+        return false;
+    }
+    return true;
   }
 
   // The open video's session, followed so its volume shows as it changes.
@@ -217,6 +248,7 @@ class _DesktopShellState extends State<DesktopShell> {
 
   @override
   void dispose() {
+    UrlActions.screen(null);
     if (_touchBar case final bar?) {
       _touchBarWatch!.removeListener(bar.update);
       videoSession.removeListener(_videoChanged);
