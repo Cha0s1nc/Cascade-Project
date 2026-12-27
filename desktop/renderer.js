@@ -17510,7 +17510,8 @@ function debugPanelText() {
     : 'none yet'
 
   const ident = CascadeCore.clientIdentity()
-  return [
+  // Pasted into bug reports: the stream url carries the token (?ApiKey=).
+  return CascadeCore.redactSecrets([
     `client: ${ident.client} ${appVersion} on ${ident.device}   deviceId: ${deviceId}`,
     `playing: ${!audio.paused}   live deck: ${audio.id}   pos: ${audio.currentTime.toFixed(1)}s / ${mediaDuration().toFixed(1)}s`,
     `item: ${item ? `${item.Name}  (${item.Id})` : 'none'}`,
@@ -17544,7 +17545,7 @@ function debugPanelText() {
     ...debugResourceLines(),
     '',
     `Cascade Server plugin absent: ${_cascadePluginAbsent}`,
-  ].join('\n')
+  ].join('\n'))
 }
 
 // The diagnostics readout lives in the customization editor's Developer tab
