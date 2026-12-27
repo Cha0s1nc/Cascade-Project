@@ -21,6 +21,7 @@ Sadly, it's time to start preparing for the next generation here. This update wi
 - Spicy Lyrics and Waterfall's relay server moved to their own place in Settings, Integrations. A public Spicy Lyrics key (sl_pk_) is refused now, since the API turns those down anyway
 - Artists and albums with no picture can borrow one through [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install)
 - Word by word lyrics on way more songs: [Unison](https://unison.betterlyrics.org) is a new source, LRCLIB's word timing gets used, and Kugou gets asked again when it randomly answers nothing
+- Kugou's lyrics have to match LRCLIB's way more closely now, so it stops showing a completely different song's lyrics
 - A hand link made in another Cascade app (ISRC or Apple Music id) reads back properly instead of erroring
 - Artist tags written as "A; B" show as A, B, and songs show their own artists instead of the album artist
 - New benchmark mode in Settings, About (or `--benchmark`) to compare the classic and new app on the same machine
@@ -30,6 +31,8 @@ Sadly, it's time to start preparing for the next generation here. This update wi
 - Fixed a couple bugs that I most likely forgot about (I'm not very organized with this part anymore if you couldn't tell)
 - The metadata editor saves artists again
 - Mac updates now delete the downloaded DMG and their install script afterwards instead of leaving them in your temp folder
+- The Linux deb and rpm installed Cascade's files so any user on the computer could change them, the app itself included. They're locked down to the owner now (this goes back to 2.4.1, so updating is worth it)
+- Copy diagnostics in the Developer tab no longer includes your server sign-in
 
 ### Flutter
 
@@ -58,6 +61,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 
 #### Lyrics
 - Word by word lyrics on way more songs, no key needed: [Unison](https://unison.betterlyrics.org) is a new source (made by hand, credited under the lyrics), LRCLIB's word timing gets used, and Kugou gets asked again when it randomly answers nothing
+- Kugou's lyrics have to match LRCLIB's way more closely, so no more lyrics from a completely different song
 - Even more of it from [lrc.red](https://lrc.red), off until you turn it on in Settings, Lyrics. Heads up, those look like Apple Music's lyrics
 - [Karaoke Mugen](https://kara.moe) for anime and Japanese songs, timed by hand by karaoke fans and credited under the lyrics. A lot of it is romaji, and there's a switch if you don't want that
 - [lrcmux](https://lrcmux.dev) for Deezer's word timing, off until you turn it on, same deal as lrc.red
@@ -86,6 +90,10 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 - Non-admins see what they can't do greyed out with the reason
 - The Mac's Touch Bar gets a song card you swipe to skip
 - Links like cha0s-cascade://next control Cascade from BetterTouchTool, Shortcuts, Raycast or anything else that can open a URL: play, skip, seek, volume, like, Compact mode and more ([the list](https://github.com/Cha0s1nc/Cascade-Project#url-actions))
+
+#### Bugfixes
+- The log in Settings, About never has your server sign-in in it anymore. On Windows, old log files get cleaned the first time 2.5 opens
+- The window's X works during the setup wizard on Windows and Linux. Close it halfway and the wizard comes back next time
 
 ## 2.4.1 (2026-11-02)
 
