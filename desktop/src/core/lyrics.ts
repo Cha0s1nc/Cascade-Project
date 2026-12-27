@@ -306,8 +306,10 @@ export function lyricsTextMatch(
 
   const inter = [...aw].filter(w => bw.has(w)).length
 
-  // At least 25% of the smaller set must appear in the larger.
-  return inter / Math.min(aw.size, bw.size) >= 0.25
+  // At least 60% of the smaller set must appear in the larger. Common words alone
+  // take a third of all pairs of different English songs past 25%; the same song
+  // from two sources shares 90% or more, censoring and typos included.
+  return inter / Math.min(aw.size, bw.size) >= 0.6
 }
 
 /** Whether a track's own tags say it is instrumental: "Instrumental" in the

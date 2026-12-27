@@ -99,6 +99,12 @@ void main() {
     expect(lyricsTextMatch(null, a), isTrue);
   });
 
+  test('lyricsTextMatch: common words alone do not make two songs the same, a few typos do not make them different', () {
+    final a = [l(0, null, 'and all the lights that you could never find were waiting for me')];
+    expect(lyricsTextMatch(a, [l(0, null, 'when all the rivers that you crossed were frozen and never warm')]), isFalse);
+    expect(lyricsTextMatch(a, [l(0, null, 'and all the lites that you could never find were wating for me')]), isTrue);
+  });
+
   test('isEmphasisWord: held a second or more, and short enough to be a held note', () {
     expect(isEmphasisWord(w('ohhh', 0, 1.2)), isTrue);
     expect(isEmphasisWord(w('ohhh', 0, 0.6)), isFalse);

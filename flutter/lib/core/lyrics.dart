@@ -233,7 +233,9 @@ bool lyricsTextMatch(List<LyricLine>? a, List<LyricLine>? b) {
   final aw = words(a), bw = words(b);
   if (aw.length < 5 || bw.length < 5) return true;
   final inter = aw.where(bw.contains).length;
-  return inter / min(aw.length, bw.length) >= 0.25;
+  // Common words alone take a third of all pairs of different English songs past
+  // 25%; the same song from two sources shares 90% or more, censoring and typos included.
+  return inter / min(aw.length, bw.length) >= 0.6;
 }
 
 final _instrumentalTag = RegExp(r'\binstrumentals?\b|\boff[\s-]?vocal\b|[(\[]\s*inst\.?\s*[)\]]', caseSensitive: false);

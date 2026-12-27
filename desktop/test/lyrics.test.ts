@@ -124,6 +124,13 @@ test('lyricsTextMatch: accepts the same song', () => {
   assert.equal(lyricsTextMatch(a, a), true)
 })
 
+test('lyricsTextMatch: common words alone do not make two songs the same, a few typos do not make them different', () => {
+  const l = (Text: string) => ({ lines: [{ Start: 0, End: null, Words: null, Text }] })
+  const a = l('and all the lights that you could never find were waiting for me')
+  assert.equal(lyricsTextMatch(a, l('when all the rivers that you crossed were frozen and never warm')), false)
+  assert.equal(lyricsTextMatch(a, l('and all the lites that you could never find were wating for me')), true)
+})
+
 test('lyricsTextMatch: skips the check when there are too few Latin words', () => {
   // Non-Latin lyrics would otherwise be rejected against everything.
   const a = { lines: [{ Start: 0, End: null, Words: null, Text: '君の名は' }] }
