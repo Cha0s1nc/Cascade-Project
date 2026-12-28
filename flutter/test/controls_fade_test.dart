@@ -264,6 +264,20 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('its label at rest is stronger in light mode only', (tester) async {
+    await open(tester);
+    final settings = PlayerScope.read(tester.element(find.byType(NowPlayingView))).settings;
+    final it = inView(find.byType(SmallPill)).last;
+    double label() => tester.widget<Text>(find.descendant(of: it, matching: find.byType(Text))).style!.color!.a;
+    for (final (mode, alpha) in [('dark', 0.25), ('light', 0.45), ('dark', 0.25)]) {
+      settings.setThemeMode(mode);
+      await wait(tester, 1000);
+      expect(label(), closeTo(alpha, 0.005), reason: mode);
+      expect(box(tester, it).color!.a, PillLook.restFill);
+    }
+    await close(tester);
+  });
+
   testWidgets('with motion reduced the pill switches without a fade', (tester) async {
     final mouse = await open(tester, still: true);
     await mouse.moveTo(tester.getCenter(inView(find.byType(LyricsPanel)).last));

@@ -1074,7 +1074,10 @@ class LyricsCredit extends StatelessWidget {
 /// the file format's is always filled in. Jon's pick; change it here.
 abstract final class PillLook {
   static const double restFill = 0, hoverFill = 0.7;
-  static const double restLabel = 0.25, hoverLabel = 1;
+  static const double hoverLabel = 1;
+
+  /// Fainter in dark mode: a dark label on a light page needs more to be read.
+  static double get restLabel => K.dark ? 0.25 : 0.45;
   static const double text = 11, icon = 13;
   static const padding = EdgeInsets.symmetric(horizontal: 9, vertical: 4);
   static const fade = Motion.long;
