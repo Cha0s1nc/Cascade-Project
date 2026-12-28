@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cascade/core/settings.dart';
 import 'package:cascade/core/url_actions.dart';
 import 'package:cascade/engine/player.dart';
@@ -128,5 +130,43 @@ void main() {
       await pumpEventQueue();
       expect(player.position, player.length);
     });
+  });
+
+  test('Linux: the system is told once that the menu entry takes links', () async {
+    final home = Directory.systemTemp.createTempSync('cascade-links');
+    addTearDown(() => home.deleteSync(recursive: true));
+    final apps = Directory('${home.path}/.local/share/applications');
+    final entry = File('${apps.path}/xyz.chaosinc.cascade.desktop');
+    const line = 'MimeType=x-scheme-handler/cha0s-cascade;';
+    final told = <String>[];
+    Future<void> claim() => UrlActions.claimLinkType(
+      home.path,
+      refresh: (dir) async {
+        told.add(dir);
+        File('$dir/mimeinfo.cache').writeAsStringSync('[MIME Cache]\nx-scheme-handler/cha0s-cascade=xyz.chaosinc.cascade.desktop;\n');
+      },
+    );
+    await claim();
+    expect(told, isEmpty, reason: 'no entry, nothing to do');
+
+    // As the classic app's switch leaves it: the line is there, the list is not.
+    apps.createSync(recursive: true);
+    entry.writeAsStringSync('[Desktop Entry]\nName=Cascade\n$line\n');
+    await claim();
+    await claim();
+    expect(told, [apps.path]);
+
+    // An entry from before links existed.
+    File('${apps.path}/mimeinfo.cache').deleteSync();
+    entry.writeAsStringSync('[Desktop Entry]\nName=Cascade');
+    await claim();
+    expect(entry.readAsStringSync(), '[Desktop Entry]\nName=Cascade\n$line\n');
+    expect(told, hasLength(2));
+
+    // Someone's own choice.
+    File('${apps.path}/mimeinfo.cache').deleteSync();
+    entry.writeAsStringSync('[Desktop Entry]\nMimeType=audio/flac;\n');
+    await claim();
+    expect(told, hasLength(2));
   });
 }

@@ -40,7 +40,9 @@ class UrlActions {
     _started = true;
     _player = player;
     _channel.setMethodCallHandler(_call);
-    if (Platform.isLinux) _claimLinkType().ignore();
+    if (Platform.environment['HOME'] case final home? when Platform.isLinux && !Platform.environment.containsKey('FLATPAK_ID')) {
+      claimLinkType(home).ignore();
+    }
     _waiting.addAll(urlActionsInArgs(args));
     // The Mac may have been handed links before Dart was listening.
     if (Platform.isMacOS) {
@@ -61,21 +63,35 @@ class UrlActions {
 
   /// A menu entry written before links existed (the classic app's switch to
   /// this one writes it, see desktop/main.js) gets the line that sends
-  /// cha0s-cascade:// links here. Not in Flatpak, whose entry is the package's.
-  static Future<void> _claimLinkType() async {
-    final home = Platform.environment['HOME'];
-    if (home == null || Platform.environment.containsKey('FLATPAK_ID')) return;
-    final entry = File('$home/.local/share/applications/xyz.chaosinc.cascade.desktop');
+  /// cha0s-cascade:// links here. The system only reads that line from its own
+  /// list, so [refresh] brings the list up to date when this app is not in it.
+  /// Not in Flatpak, whose entry is the package's.
+  @visibleForTesting
+  static Future<void> claimLinkType(String home, {Future<void> Function(String apps) refresh = _refreshLinkTypes}) async {
+    const id = 'xyz.chaosinc.cascade.desktop', type = 'x-scheme-handler/$urlScheme';
+    final apps = '$home/.local/share/applications', entry = File('$apps/$id'), list = File('$apps/mimeinfo.cache');
     try {
       if (!await entry.exists()) return;
       final text = await entry.readAsString();
-      // Someone's own MimeType line is theirs to keep.
-      if (!text.startsWith('[Desktop Entry]') || text.contains('\nMimeType=')) return;
-      await entry.writeAsString('${text.endsWith('\n') ? text : '$text\n'}MimeType=x-scheme-handler/$urlScheme;\n');
-      log('url actions: added the link type to the menu entry');
+      if (!text.startsWith('[Desktop Entry]')) return;
+      if (!text.contains('\nMimeType=')) {
+        await entry.writeAsString('${text.endsWith('\n') ? text : '$text\n'}MimeType=$type;\n');
+        log('url actions: added the link type to the menu entry');
+      } else if (!text.contains(type)) {
+        return; // someone's own MimeType line is theirs to keep
+      }
+      final known = await list.exists() ? await list.readAsLines() : const <String>[];
+      if (known.any((l) => l.startsWith('$type=') && l.contains(id))) return;
+      await refresh(apps);
+      log('url actions: told the system about the link type');
     } catch (e) {
       log('url actions: menu entry not changed: $e');
     }
+  }
+
+  static Future<void> _refreshLinkTypes(String apps) async {
+    final r = await Process.run('update-desktop-database', [apps]);
+    if (r.exitCode != 0) throw ProcessException('update-desktop-database', [apps], '${r.stderr}'.trim(), r.exitCode);
   }
 
   /// The player [run] drives, without [start]'s channel and menu entry.
