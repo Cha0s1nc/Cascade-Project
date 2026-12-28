@@ -182,6 +182,7 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
           (song) => f.fetch(song, pin: s.spicyOverrides[song.id]?.spicyId, pick: s.spicyOverrides[song.id]?.pick),
           song: j.song,
           offline: () => j.offline != null || _library.jf != j,
+          unsure: (id) => f.retryIn(id) != null,
         )
         .ignore();
   }

@@ -63,8 +63,14 @@ class OfflineLyricsFill {
   File get _askedFile => File('${downloads.path}/lyrics-asked.json');
 
   /// Fills in what is missing or expired, two songs at a time, stopping when
-  /// the server goes away or the account changes. [find] is the lookup.
-  Future<void> run(Future<Lyrics?> Function(Song s) find, {required Song Function(Map<String, dynamic>) song, required bool Function() offline}) async {
+  /// the server goes away or the account changes. [find] is the lookup, and
+  /// [unsure] whether it found nothing only because a source did not answer.
+  Future<void> run(
+    Future<Lyrics?> Function(Song s) find, {
+    required Song Function(Map<String, dynamic>) song,
+    required bool Function() offline,
+    bool Function(String id)? unsure,
+  }) async {
     if (_busy || offline()) return;
     _busy = true;
     final index = downloads.index, file = _askedFile, now = DateTime.now();
@@ -90,7 +96,7 @@ class OfflineLyricsFill {
           if (found == null || !storeLyrics(index, id, found, DateTime.now())) {
             // An expired copy goes: it may not be kept any longer.
             dropLyrics(index, id);
-            asked[id] = DateTime.now().millisecondsSinceEpoch;
+            if (!(unsure?.call(id) ?? false)) asked[id] = DateTime.now().millisecondsSinceEpoch;
           }
           if (++since % 25 == 0) await downloads.save();
         }

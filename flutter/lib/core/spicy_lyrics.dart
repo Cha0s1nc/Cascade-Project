@@ -183,6 +183,9 @@ bool spicyCacheFresh(Object? savedAtMs, int nowMs) => savedAtMs is num && savedA
 /// The lyrics URL for a Spotify id.
 String spicyLyricsUrl(String spotifyId) => 'https://api.spicylyrics.org/v1/lyrics/${Uri.encodeComponent(spotifyId)}';
 
+/// Whether [status] (null for no answer) is a source in trouble rather than its answer about a song.
+bool sourceDown(int? status) => status == null || status == 408 || status == 429 || status >= 500;
+
 /// How long to leave a service alone after it answered [status], from Retry-After (seconds or a date) or X-RateLimit-Reset-In. 60 s for a bare 429, else 0. Capped at a day.
 int backoffMs(int status, {String? retryAfter, String? resetIn, required int nowMs}) {
   int cap(num ms) => max(0, min(ms, 24 * 60 * 60 * 1000)).toInt();

@@ -107,14 +107,17 @@ class SpicyClient {
   }
 
   /// The song's Spotify ids, most likely first: remembered, or looked up.
-  Future<List<String>> _candidates(String itemId, String artist, String album, String title) async {
+  Future<List<String>> _candidates(String itemId, String artist, String album, String title, void Function()? unanswered) async {
     final known = (await _loadIds())[itemId];
     if (known != null && known.ids.isNotEmpty) return known.ids;
     if (known != null && _now() - known.checkedAt < spotifyIdRetryMs) return const [];
     if (artist.isEmpty || title.isEmpty) return const [];
     var found = await _listenBrainz(artist, album, title);
     if (found != null && found.isEmpty && album.isNotEmpty) found = await _listenBrainz(artist, '', title);
-    if (found == null) return const [];
+    if (found == null) {
+      unanswered?.call();
+      return const [];
+    }
     _ids![itemId] = (ids: found, checkedAt: _now());
     await _saveIds();
     return found;
@@ -131,14 +134,18 @@ class SpicyClient {
   }
 
   /// SpicyLyrics' answer for one Spotify id: cached, or asked.
-  Future<Map?> _lyricsFor(String id, String key) async {
+  Future<Map?> _lyricsFor(String id, String key, void Function()? unanswered) async {
     if (await _cached(id) case final hit?) return hit;
-    if (_now() - (_misses[id] ?? -spicyMissMs) < spicyMissMs || _now() < _paused['spicy']!) return null;
+    if (_now() - (_misses[id] ?? -spicyMissMs) < spicyMissMs) return null;
+    if (_now() < _paused['spicy']!) {
+      unanswered?.call();
+      return null;
+    }
     try {
       final res = await _get(spicyLyricsUrl(id), {'Authorization': 'Bearer $key', 'Accept': 'application/json'}, 'spicy');
       if (res.statusCode != 200) {
-        // A rate limit is a pause (above), not a statement about the track.
-        if (res.statusCode != 429) _misses[id] = _now();
+        // A rate limit (a pause, above) or a server in trouble says nothing about the track.
+        sourceDown(res.statusCode) ? unanswered?.call() : _misses[id] = _now();
         return null;
       }
       final raw = jsonDecode(res.body);
@@ -152,6 +159,7 @@ class SpicyClient {
       _misses.remove(id);
       return raw;
     } catch (_) {
+      unanswered?.call();
       return null;
     }
   }
@@ -174,6 +182,7 @@ class SpicyClient {
   /// The SpicyLyrics answer for a song, or null: no Spotify id, no lyrics, a
   /// pause after a rate limit, or a sync made for a longer version. A Spotify
   /// id the person picked ([pin]) is used as it is, as the plugin does.
+  /// [unanswered] is called when a service could not be asked or did not answer.
   Future<Map?> find({
     required String key,
     required String itemId,
@@ -182,6 +191,7 @@ class SpicyClient {
     required String album,
     required double seconds,
     String? pin,
+    void Function()? unanswered,
   }) async {
     if (!_pruned) {
       _pruned = true;
@@ -190,9 +200,9 @@ class SpicyClient {
     if (!_itemId.hasMatch(itemId)) return null;
     String str(String v) => v.trim().length > 300 ? v.trim().substring(0, 300) : v.trim();
     final manual = isSpotifyTrackId(pin) ? pin : null;
-    final list = manual != null ? [manual] : await _candidates(itemId, str(artist), str(album), str(title));
+    final list = manual != null ? [manual] : await _candidates(itemId, str(artist), str(album), str(title), unanswered);
     for (final id in list.take(maxSpicyCandidates)) {
-      final raw = await _lyricsFor(id, key);
+      final raw = await _lyricsFor(id, key, unanswered);
       if (raw == null) continue;
       if (manual == null && !spicyFitsTrack(raw, seconds)) continue;
       // The one that worked goes first next time.

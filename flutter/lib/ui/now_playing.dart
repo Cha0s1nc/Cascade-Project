@@ -1164,6 +1164,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
 
   Future<Lyrics?>? _lyrics;
   String? _forced;
+  Timer? _retry;
 
   /// This song's picked match, to ask again when Fix the match changes it.
   (String?, LyricPick?) _pin = (null, null);
@@ -1213,6 +1214,7 @@ class _LyricsPanelState extends State<LyricsPanel> {
   void dispose() {
     _settings?.removeListener(_settingsChanged);
     lyricsEdited.removeListener(_edited);
+    _retry?.cancel();
     _over.dispose();
     _menuOpen.dispose();
     super.dispose();
@@ -1260,7 +1262,21 @@ class _LyricsPanelState extends State<LyricsPanel> {
     // The next song's too, so its sheet is there the moment it starts.
     final next = mounted ? PlayerScope.read(context).upNext.firstOrNull : null;
     if (next != null && !next.live && !f.has(next.id)) f.fetch(next, pin: fixes[next.id]?.spicyId, pick: fixes[next.id]?.pick, lookAhead: true).ignore();
+    // Nothing found because a source did not answer: once more later, while this shows.
+    _retry?.cancel();
+    if (found == null && _forced == null && mounted) {
+      if (f.retryIn(widget.song.id) case final wait?) _retry = Timer(wait, _askAgain);
+    }
     return found;
+  }
+
+  /// Shown only if it finds some, so "No lyrics" does not blink.
+  Future<void> _askAgain() async {
+    final found = await _fetch();
+    if (found == null || !mounted || _forced != null) return;
+    setState(() {
+      _lyrics = Future.value(found);
+    });
   }
 
   void _force(String? source) => setState(() {

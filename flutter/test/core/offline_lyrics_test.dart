@@ -94,6 +94,24 @@ void main() {
     expect(d.index.tracks['spicy']!.lyrics, isNull);
   });
 
+  test('a lookup no source answered is asked again next time, not in a week', () async {
+    final asked = <String>[];
+    Future<void> run(bool down) => OfflineLyricsFill(d).run(
+      (s) async {
+        asked.add(s.id);
+        return null;
+      },
+      song: jf.song,
+      offline: () => false,
+      unsure: (_) => down,
+    );
+    await run(true);
+    await run(false);
+    expect(asked, hasLength(8));
+    await run(false);
+    expect(asked, hasLength(8));
+  });
+
   test('going offline partway stops it, with nothing marked as missing', () async {
     var offline = false;
     await OfflineLyricsFill(d).run(
