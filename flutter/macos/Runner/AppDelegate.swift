@@ -3,12 +3,11 @@ import FlutterMacOS
 
 @main
 class AppDelegate: FlutterAppDelegate {
-  // Before launch finishes, so a link that started the app is not missed.
-  override func awakeFromNib() {
-    super.awakeFromNib()
-    NSAppleEventManager.shared().setEventHandler(
-      CascadeUrlActions.shared, andSelector: #selector(CascadeUrlActions.handleGetURL(_:withReply:)),
-      forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+  // Not an Apple event handler: FlutterAppDelegate has this method, so AppKit
+  // calls it and an event handler never hears of the link.
+  override func application(_ application: NSApplication, open urls: [URL]) {
+    super.application(application, open: urls)
+    urls.forEach(CascadeUrlActions.shared.open)
   }
 
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -44,9 +43,9 @@ final class CascadeUrlActions: NSObject {
     self.channel = channel
   }
 
-  @objc func handleGetURL(_ event: NSAppleEventDescriptor, withReply reply: NSAppleEventDescriptor) {
-    guard let url = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
-          url.count <= 2048, url.lowercased().hasPrefix("cha0s-cascade:") else { return }
+  func open(_ link: URL) {
+    let url = link.absoluteString
+    guard url.count <= 2048, url.lowercased().hasPrefix("cha0s-cascade:") else { return }
     if ready, let channel {
       channel.invokeMethod("open", arguments: url)
     } else if waiting.count < 32 {
