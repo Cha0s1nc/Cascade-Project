@@ -1,10 +1,13 @@
 name = "cascade-site"
 main = "src/index.js"
 compatibility_date = "2026-05-01"
-# Only the two names below: no workers.dev copy of the panel.
+# Only the names below: no workers.dev copy of the panel. A deploy takes any
+# other name off the Worker, so list every one here. The chaosinc.xyz ones stay
+# for good: installed apps read them.
 workers_dev = false
 
 routes = [
+  { pattern = "cascade.fallwater.dev", custom_domain = true },
   { pattern = "cascade.chaosinc.xyz", custom_domain = true },
   { pattern = "announcements.cascade.chaosinc.xyz", custom_domain = true },
 ]

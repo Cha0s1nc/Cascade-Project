@@ -3,6 +3,7 @@
 The project's site, as one Cloudflare Worker (`cascade-site`):
 
 - `cascade.chaosinc.xyz` serves `public/` (the landing page), the maintainer login at `/login`, and the announcements panel at `/admin/announcements`.
+- `cascade.fallwater.dev` is the same site under its next address, added by the next deploy. Sign in at the old one until its callback URL is on the GitHub OAuth App too.
 - `announcements.cascade.chaosinc.xyz` serves only the feed, which every Cascade app fetches at launch. It is `announcements.json` in the `cascade-plugins` R2 bucket, so `plugins.chaosinc.xyz/announcements.json` is the same file.
 
 Login is GitHub OAuth. Only the logins in `ALLOWED_LOGINS` (`wrangler.toml`) get in, checked on every request, so removing a name locks that person out at once. Each saved announcement records the GitHub login that last changed it as `author`. The apps ignore that field. Every save is checked by `validateFeed` (`src/announcements.js`, tested in `desktop/test/announcements.test.ts`), so a malformed entry never reaches anyone.
@@ -32,7 +33,7 @@ Login is GitHub OAuth. Only the logins in `ALLOWED_LOGINS` (`wrangler.toml`) get
        npx wrangler secret put SESSION_SECRET
 
    For `SESSION_SECRET`, paste the output of `openssl rand -hex 32`. Changing it signs everyone out.
-3. Deploy: `npx wrangler deploy`. The two custom domains, their DNS records and certificates are created on the first deploy.
+3. Deploy: `npx wrangler deploy`. The custom domains, their DNS records and certificates are created on the first deploy.
 
 ## Running it locally
 

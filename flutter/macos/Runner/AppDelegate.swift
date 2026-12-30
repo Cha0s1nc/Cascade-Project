@@ -19,7 +19,7 @@ class AppDelegate: FlutterAppDelegate {
   }
 }
 
-/// Links like cha0s-cascade://next (lib/core/url_actions.dart), which macOS
+/// Links like fallwater-cascade://next (lib/core/url_actions.dart), which macOS
 /// hands to the running app (Info.plist's CFBundleURLTypes). They wait here
 /// until Dart asks for them (lib/platform/url_actions.dart), then go straight
 /// over the cascade/url channel.
@@ -45,7 +45,7 @@ final class CascadeUrlActions: NSObject {
 
   func open(_ link: URL) {
     let url = link.absoluteString
-    guard url.count <= 2048, url.lowercased().hasPrefix("cha0s-cascade:") else { return }
+    guard url.count <= 2048, url.lowercased().hasPrefix("fallwater-cascade:") else { return }
     if ready, let channel {
       channel.invokeMethod("open", arguments: url)
     } else if waiting.count < 32 {

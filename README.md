@@ -227,23 +227,23 @@ The older app always lets [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Strea
 
 ## URL actions
 
-The new app answers links that start with `cha0s-cascade://`, so anything that can open a URL can drive it: BetterTouchTool, macOS Shortcuts (Open URLs), Raycast quicklinks, a Stream Deck, or a keyboard shortcut in your desktop's settings. If Cascade is not running, the link starts it.
+The new app answers links that start with `fallwater-cascade://`, so anything that can open a URL can drive it: BetterTouchTool, macOS Shortcuts (Open URLs), Raycast quicklinks, a Stream Deck, or a keyboard shortcut in your desktop's settings. If Cascade is not running, the link starts it.
 
 | Link | Does |
 |---|---|
-| `cha0s-cascade://playpause` | Play or pause (`play` and `pause` do just one) |
-| `cha0s-cascade://next`, `cha0s-cascade://previous` | Skip |
-| `cha0s-cascade://seek?by=15`, `?by=-15`, `?to=90` | Jump, in seconds |
-| `cha0s-cascade://volume?by=5`, `?by=-5`, `?set=40` | Volume, in percent |
-| `cha0s-cascade://like` | Like or unlike the song playing |
-| `cha0s-cascade://shuffle`, `cha0s-cascade://repeat` | Switch them |
-| `cha0s-cascade://compact` | Open or close Compact mode |
-| `cha0s-cascade://now-playing`, `cha0s-cascade://lyrics` | Open Now Playing, or its lyrics |
-| `cha0s-cascade://show` | Bring the window forward |
+| `fallwater-cascade://playpause` | Play or pause (`play` and `pause` do just one) |
+| `fallwater-cascade://next`, `fallwater-cascade://previous` | Skip |
+| `fallwater-cascade://seek?by=15`, `?by=-15`, `?to=90` | Jump, in seconds |
+| `fallwater-cascade://volume?by=5`, `?by=-5`, `?set=40` | Volume, in percent |
+| `fallwater-cascade://like` | Like or unlike the song playing |
+| `fallwater-cascade://shuffle`, `fallwater-cascade://repeat` | Switch them |
+| `fallwater-cascade://compact` | Open or close Compact mode |
+| `fallwater-cascade://now-playing`, `fallwater-cascade://lyrics` | Open Now Playing, or its lyrics |
+| `fallwater-cascade://show` | Bring the window forward |
 
 While a video is open, play, pause, skip, seek and volume go to the video. Any web page can open a link too, so there is nothing here that signs in, changes a setting, deletes or downloads anything.
 
-On a Mac, opening a link brings Cascade to the front. To keep it in the background, have your tool run `open -g "cha0s-cascade://next"` as a shell command instead (BetterTouchTool: Execute Terminal Command; Shortcuts: Run Shell Script). On Linux, Cascade's MPRIS controls also work with `playerctl`.
+On a Mac, opening a link brings Cascade to the front. To keep it in the background, have your tool run `open -g "fallwater-cascade://next"` as a shell command instead (BetterTouchTool: Execute Terminal Command; Shortcuts: Run Shell Script). On Linux, Cascade's MPRIS controls also work with `playerctl`.
 
 ---
 

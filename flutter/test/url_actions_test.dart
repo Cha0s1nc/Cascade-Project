@@ -11,51 +11,51 @@ void main() {
   UrlAction? p(String s) => parseUrlAction(s);
 
   test('reads each action, in either form and any letter case', () {
-    expect(p('cha0s-cascade://next'), const UrlAction(UrlActionKind.next));
-    expect(p('cha0s-cascade:next'), const UrlAction(UrlActionKind.next));
-    expect(p('cha0s-cascade://next/'), const UrlAction(UrlActionKind.next));
-    expect(p('CHA0S-CASCADE://PlayPause'), const UrlAction(UrlActionKind.playPause));
-    expect(p(' cha0s-cascade://prev '), const UrlAction(UrlActionKind.previous));
-    expect(p('cha0s-cascade://now-playing'), const UrlAction(UrlActionKind.nowPlaying));
+    expect(p('fallwater-cascade://next'), const UrlAction(UrlActionKind.next));
+    expect(p('fallwater-cascade:next'), const UrlAction(UrlActionKind.next));
+    expect(p('fallwater-cascade://next/'), const UrlAction(UrlActionKind.next));
+    expect(p('FALLWATER-CASCADE://PlayPause'), const UrlAction(UrlActionKind.playPause));
+    expect(p(' fallwater-cascade://prev '), const UrlAction(UrlActionKind.previous));
+    expect(p('fallwater-cascade://now-playing'), const UrlAction(UrlActionKind.nowPlaying));
     for (final k in ['play', 'pause', 'like', 'shuffle', 'repeat', 'compact', 'show', 'lyrics']) {
-      expect(p('cha0s-cascade://$k')?.kind.name, k, reason: k);
+      expect(p('fallwater-cascade://$k')?.kind.name, k, reason: k);
     }
   });
 
   test('turns down what is not ours', () {
     expect(p('cascade://next'), isNull);
     expect(p('https://example.com/next'), isNull);
-    expect(p('cha0s-cascade://'), isNull);
-    expect(p('cha0s-cascade://signout'), isNull);
-    expect(p('cha0s-cascade://next/extra'), isNull);
-    expect(p('cha0s-cascade://next?${'x' * 600}'), isNull);
+    expect(p('fallwater-cascade://'), isNull);
+    expect(p('fallwater-cascade://signout'), isNull);
+    expect(p('fallwater-cascade://next/extra'), isNull);
+    expect(p('fallwater-cascade://next?${'x' * 600}'), isNull);
     expect(p('not a url at all'), isNull);
   });
 
   test('seek takes by or to, in seconds, and nothing silly', () {
-    expect(p('cha0s-cascade://seek?by=15'), const UrlAction(UrlActionKind.seek, by: 15));
-    expect(p('cha0s-cascade://seek?by=-10'), const UrlAction(UrlActionKind.seek, by: -10));
-    expect(p('cha0s-cascade://seek?to=90'), const UrlAction(UrlActionKind.seek, to: 90));
-    expect(p('cha0s-cascade://seek'), isNull);
-    expect(p('cha0s-cascade://seek?by=5&to=5'), isNull);
-    expect(p('cha0s-cascade://seek?by=abc'), isNull);
-    expect(p('cha0s-cascade://seek?by=0'), isNull);
-    expect(p('cha0s-cascade://seek?to=-1'), isNull);
-    expect(p('cha0s-cascade://seek?by=Infinity'), isNull);
-    expect(p('cha0s-cascade://seek?by=NaN'), isNull);
+    expect(p('fallwater-cascade://seek?by=15'), const UrlAction(UrlActionKind.seek, by: 15));
+    expect(p('fallwater-cascade://seek?by=-10'), const UrlAction(UrlActionKind.seek, by: -10));
+    expect(p('fallwater-cascade://seek?to=90'), const UrlAction(UrlActionKind.seek, to: 90));
+    expect(p('fallwater-cascade://seek'), isNull);
+    expect(p('fallwater-cascade://seek?by=5&to=5'), isNull);
+    expect(p('fallwater-cascade://seek?by=abc'), isNull);
+    expect(p('fallwater-cascade://seek?by=0'), isNull);
+    expect(p('fallwater-cascade://seek?to=-1'), isNull);
+    expect(p('fallwater-cascade://seek?by=Infinity'), isNull);
+    expect(p('fallwater-cascade://seek?by=NaN'), isNull);
   });
 
   test('volume takes by or set, in percent', () {
-    expect(p('cha0s-cascade://volume?by=5'), const UrlAction(UrlActionKind.volume, by: 5));
-    expect(p('cha0s-cascade://volume?by=-5'), const UrlAction(UrlActionKind.volume, by: -5));
-    expect(p('cha0s-cascade://volume?set=40'), const UrlAction(UrlActionKind.volume, to: 40));
-    expect(p('cha0s-cascade://volume?set=101'), isNull);
-    expect(p('cha0s-cascade://volume?by=200'), isNull);
-    expect(p('cha0s-cascade://volume'), isNull);
+    expect(p('fallwater-cascade://volume?by=5'), const UrlAction(UrlActionKind.volume, by: 5));
+    expect(p('fallwater-cascade://volume?by=-5'), const UrlAction(UrlActionKind.volume, by: -5));
+    expect(p('fallwater-cascade://volume?set=40'), const UrlAction(UrlActionKind.volume, to: 40));
+    expect(p('fallwater-cascade://volume?set=101'), isNull);
+    expect(p('fallwater-cascade://volume?by=200'), isNull);
+    expect(p('fallwater-cascade://volume'), isNull);
   });
 
   test('a launch passes on only its links', () {
-    expect(urlActionsInArgs(['--benchmark', 'cha0s-cascade://next', 'cha0s-cascade://nope', 'other']), [const UrlAction(UrlActionKind.next)]);
+    expect(urlActionsInArgs(['--benchmark', 'fallwater-cascade://next', 'fallwater-cascade://nope', 'other']), [const UrlAction(UrlActionKind.next)]);
     expect(urlActionsInArgs(const []), isEmpty);
   });
 
@@ -137,13 +137,13 @@ void main() {
     addTearDown(() => home.deleteSync(recursive: true));
     final apps = Directory('${home.path}/.local/share/applications');
     final entry = File('${apps.path}/xyz.chaosinc.cascade.desktop');
-    const line = 'MimeType=x-scheme-handler/cha0s-cascade;';
+    const line = 'MimeType=x-scheme-handler/fallwater-cascade;';
     final told = <String>[];
     Future<void> claim() => UrlActions.claimLinkType(
       home.path,
       refresh: (dir) async {
         told.add(dir);
-        File('$dir/mimeinfo.cache').writeAsStringSync('[MIME Cache]\nx-scheme-handler/cha0s-cascade=xyz.chaosinc.cascade.desktop;\n');
+        File('$dir/mimeinfo.cache').writeAsStringSync('[MIME Cache]\nx-scheme-handler/fallwater-cascade=xyz.chaosinc.cascade.desktop;\n');
       },
     );
     await claim();

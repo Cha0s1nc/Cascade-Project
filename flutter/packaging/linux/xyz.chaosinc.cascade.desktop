@@ -7,4 +7,4 @@ Icon=xyz.chaosinc.cascade
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 StartupWMClass=xyz.chaosinc.cascade
-MimeType=x-scheme-handler/cha0s-cascade;
+MimeType=x-scheme-handler/fallwater-cascade;

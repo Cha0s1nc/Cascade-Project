@@ -34,7 +34,7 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call, gpoin
   fl_method_call_respond_success(call, result, nullptr);
 }
 
-// Links like cha0s-cascade://next (lib/core/url_actions.dart). The app is not
+// Links like fallwater-cascade://next (lib/core/url_actions.dart). The app is not
 // unique (G_APPLICATION_NON_UNIQUE: a second launch is a second Cascade, as it
 // always was), so the running one owns this bus name, and a launch with a link
 // hands the link to it and ends (my_application_local_command_line).
@@ -46,8 +46,10 @@ static const char kUrlIntrospection[] =
     "<method name='Open'><arg type='s' name='url' direction='in'/></method>"
     "</interface></node>";
 
+static const char kUrlPrefix[] = "fallwater-cascade:";
+
 static gboolean is_url_action(const gchar* arg) {
-  return arg != nullptr && strlen(arg) <= 2048 && g_ascii_strncasecmp(arg, "cha0s-cascade:", 14) == 0;
+  return arg != nullptr && strlen(arg) <= 2048 && g_ascii_strncasecmp(arg, kUrlPrefix, strlen(kUrlPrefix)) == 0;
 }
 
 static void url_method_cb(GDBusConnection* connection, const gchar* sender, const gchar* object_path,

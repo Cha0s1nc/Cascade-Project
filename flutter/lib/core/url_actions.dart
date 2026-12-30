@@ -1,4 +1,4 @@
-// URL actions: cha0s-cascade://next and the like, so BetterTouchTool,
+// URL actions: fallwater-cascade://next and the like, so BetterTouchTool,
 // Shortcuts, Raycast, a Stream Deck or a desktop shortcut can drive Cascade by
 // opening a link. This is only the reading of a link; platform/url_actions.dart
 // receives them from the system and runs them.
@@ -11,7 +11,7 @@
 /// The scheme the apps register: macos/Runner/Info.plist, the Windows
 /// installer's registry keys (packaging/windows/cascade.iss) and the Linux
 /// desktop files. Not plain cascade://, which another app may already have.
-const urlScheme = 'cha0s-cascade';
+const urlScheme = 'fallwater-cascade';
 
 enum UrlActionKind { playPause, play, pause, next, previous, seek, volume, like, shuffle, repeat, compact, show, nowPlaying, lyrics }
 
@@ -57,14 +57,14 @@ const _names = {
 const _maxSeek = 24 * 3600.0;
 
 /// The action [text] asks for, or null for anything that is not one of ours.
-/// Takes `cha0s-cascade://next`, `cha0s-cascade:next` and `cha0s-cascade://next/`,
+/// Takes `fallwater-cascade://next`, `fallwater-cascade:next` and `fallwater-cascade://next/`,
 /// in any letter case. Seek takes `?by=15` (or -15) or `?to=90`, in seconds;
 /// volume takes `?by=5` (or -5) or `?set=40`, in percent.
 UrlAction? parseUrlAction(String text) {
   if (text.length > 512) return null;
   final uri = Uri.tryParse(text.trim());
   if (uri == null || uri.scheme.toLowerCase() != urlScheme) return null;
-  // cha0s-cascade://next has the action as its host; cha0s-cascade:next as its path.
+  // fallwater-cascade://next has the action as its host; fallwater-cascade:next as its path.
   var name = (uri.host.isNotEmpty ? uri.host : uri.path).toLowerCase();
   while (name.endsWith('/')) {
     name = name.substring(0, name.length - 1);

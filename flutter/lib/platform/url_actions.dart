@@ -63,7 +63,7 @@ class UrlActions {
 
   /// A menu entry written before links existed (the classic app's switch to
   /// this one writes it, see desktop/main.js) gets the line that sends
-  /// cha0s-cascade:// links here. The system only reads that line from its own
+  /// fallwater-cascade:// links here. The system only reads that line from its own
   /// list, so [refresh] brings the list up to date when this app is not in it.
   /// Not in Flatpak, whose entry is the package's.
   @visibleForTesting

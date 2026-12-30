@@ -79,7 +79,7 @@ Future<void> main(List<String> args) async {
   videoPlayer = openVideoPlayer;
   final player = Player(settings: await Settings.load());
   await attachMediaControls(player);
-  // Links like cha0s-cascade://next, from this launch's arguments or the system.
+  // Links like fallwater-cascade://next, from this launch's arguments or the system.
   UrlActions.start(player, args).ignore();
   // After the handover, which may bring a sign-in: it becomes the first account.
   final accounts = Accounts(TokenStore());

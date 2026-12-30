@@ -12,7 +12,7 @@
 
 // A window that does nothing but host a Flutter view.
 // The window property that marks the running Cascade's window, and the
-// WM_COPYDATA tag a second launch hands its cha0s-cascade:// link over with
+// WM_COPYDATA tag a second launch hands its fallwater-cascade:// link over with
 // (main.cpp, lib/platform/url_actions.dart).
 constexpr const wchar_t kUrlActionsProp[] = L"CascadeUrlActions";
 constexpr ULONG_PTR kUrlActionsCopyData = 0x43534355;  // "UCSC"

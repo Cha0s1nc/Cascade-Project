@@ -2,6 +2,14 @@ name = "cascade-waterfall-signaling"
 main = "src/index.js"
 compatibility_date = "2026-07-01"
 
+# Installed apps have the workers.dev address built in, so it stays on for good.
+# Without this line, having routes below would turn it off on the next deploy.
+workers_dev = true
+
+routes = [
+  { pattern = "waterfall.fallwater.dev", custom_domain = true },
+]
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"

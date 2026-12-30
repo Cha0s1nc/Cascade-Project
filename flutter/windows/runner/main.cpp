@@ -12,9 +12,9 @@
 
 namespace {
 
-// Whether |arg| is a cha0s-cascade: link (lib/core/url_actions.dart).
+// Whether |arg| is a fallwater-cascade: link (lib/core/url_actions.dart).
 bool IsUrlAction(const std::string& arg) {
-  const std::string scheme = "cha0s-cascade:";
+  const std::string scheme = "fallwater-cascade:";
   if (arg.size() <= scheme.size() || arg.size() > 2048) return false;
   return std::equal(scheme.begin(), scheme.end(), arg.begin(), [](char a, char b) {
     return a == std::tolower(static_cast<unsigned char>(b));
@@ -40,7 +40,7 @@ bool HandOverUrlActions(const std::vector<std::string>& args) {
   ::EnumWindows(FindCascade, reinterpret_cast<LPARAM>(&running));
   if (running == nullptr) return false;
   // This launch came from a click, so it may bring the window forward; let
-  // the running one do it for cha0s-cascade://show.
+  // the running one do it for fallwater-cascade://show.
   DWORD pid = 0;
   ::GetWindowThreadProcessId(running, &pid);
   if (pid != 0) ::AllowSetForegroundWindow(pid);
