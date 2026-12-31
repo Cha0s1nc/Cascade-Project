@@ -80,20 +80,21 @@ UrlAction? parseUrlAction(String text) {
     return n != null && n.isFinite ? n : double.nan;
   }
 
-  switch (kind) {
-    case UrlActionKind.seek:
-      final by = number('by'), to = number('to');
-      if ((by == null) == (to == null)) return null;
-      if (by != null) return by.isNaN || by.abs() > _maxSeek || by == 0 ? null : UrlAction(kind, by: by);
-      return to!.isNaN || to < 0 || to > _maxSeek ? null : UrlAction(kind, to: to);
-    case UrlActionKind.volume:
-      final by = number('by'), to = number('set');
-      if ((by == null) == (to == null)) return null;
-      if (by != null) return by.isNaN || by.abs() > 100 || by == 0 ? null : UrlAction(kind, by: by);
-      return to!.isNaN || to < 0 || to > 100 ? null : UrlAction(kind, to: to);
-    default:
-      return UrlAction(kind);
-  }
+  return checkedAction(kind, by: number('by'), to: number(kind == UrlActionKind.volume ? 'set' : 'to'));
+}
+
+/// The action itself, or null when seek or volume has no sensible amount: one
+/// of [by] and [to], within range. The others ignore both.
+UrlAction? checkedAction(UrlActionKind kind, {double? by, double? to}) {
+  final most = switch (kind) {
+    UrlActionKind.seek => _maxSeek,
+    UrlActionKind.volume => 100.0,
+    _ => null,
+  };
+  if (most == null) return UrlAction(kind);
+  if ((by == null) == (to == null)) return null;
+  if (by != null) return by.isNaN || by.abs() > most || by == 0 ? null : UrlAction(kind, by: by);
+  return to!.isNaN || to < 0 || to > most ? null : UrlAction(kind, to: to);
 }
 
 /// The URL actions a launch was started with: Windows and Linux open a new

@@ -86,7 +86,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 - Style menu presets (same format as the classic app), a font for the whole app, and server style from an admin
 - Search shows top matches as you type
 - Discord shows the album cover
-- [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Stream) control, off until you turn it on in Settings, Integrations
+- [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Stream) and Cha0s Control can see what's playing and control it, off until you turn it on in Settings, Integrations. Song requests need the second switch there too, since that one shares your Jellyfin sign-in
 - Non-admins see what they can't do greyed out with the reason
 - The Mac's Touch Bar gets a song card you swipe to skip
 - Links like fallwater-cascade://next control Cascade from BetterTouchTool, Shortcuts, Raycast or anything else that can open a URL: play, skip, seek, volume, like, Compact mode and more ([the list](https://github.com/Cha0s1nc/Cascade-Project#url-actions))

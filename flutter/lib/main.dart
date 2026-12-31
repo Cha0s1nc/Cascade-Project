@@ -278,7 +278,12 @@ class _CascadeAppState extends State<CascadeApp> with WidgetsBindingObserver {
     if (widget.cacheDir != null) _library.disk = ListCache(widget.cacheDir!);
     // With the cache folder: only the real app, never a test.
     if (widget.cacheDir != null && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
-      streamControl = StreamControl(widget.player, widget.player.settings, session: () => _library.demo || _library.local != null ? null : _library.jf);
+      streamControl = StreamControl(
+        widget.player,
+        widget.player.settings,
+        session: () => _library.demo || _library.local != null ? null : _library.jf,
+        likes: _library,
+      );
     }
     final artId = RegExp(r'/Items/([A-Za-z0-9]+)/Images/Primary');
     localArt = (url) {

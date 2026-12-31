@@ -28,7 +28,7 @@ Cascade is a media streaming app, originally prioritized for music streaming. It
 - **Remote control target** - shows up in Jellyfin's "Play On" list, so you can drive it from the web UI or your phone
 - **Discord Rich Presence** - one toggle, no setup. [More](#discord-rich-presence)
 - **Touch Bar** - yes, it actually supports MacBooks with one
-- **Cha0s Stream integration** - a local control server (`127.0.0.1:47847`) so [Cha0s Stream](https://github.com/Cha0s1nc/cha0s-stream) (my other tool) can control playback directly
+- **Cha0s Stream and Control integration** - a local control server (`127.0.0.1:47847`) so [Cha0s Stream](https://github.com/Cha0s1nc/cha0s-stream) and Cha0s Control (my other tools) can show what's playing and control it directly
 - **Auto-updater** - checks GitHub releases on startup, shows the notes, installs in one click
 - **Cross-platform** - Mac (Apple Silicon), Windows and Linux, each with its own native window controls inside Cascade's titlebar
 
@@ -219,9 +219,14 @@ Album art is looked up from the iTunes catalog by artist and album, so it works 
 
 ---
 
-## Cha0s Stream
+## Cha0s Stream and Cha0s Control
 
-The older app always lets [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Stream) connect. In the new app it is off until you turn it on in **Settings → Integrations → Cha0s Stream**. While it is on, Cascade listens on this computer only (`127.0.0.1`, port 47847) and shares what is playing, play and skip controls, and your Jellyfin address and sign-in, which Cha0s Stream uses for song requests. Any program running as you can read the token file that unlocks it, so leave it off if you don't use it. Turning it off closes the port and deletes the token file.
+The older app always lets [Cha0s Stream](https://github.com/Cha0s1nc/Cha0s-Stream) connect. In the new app it is off until you turn it on in **Settings → Integrations → Cha0s Stream and Control**, with two switches:
+
+- **Let other apps see and control playback:** Cascade listens on this computer only (`127.0.0.1`, port 47847) and shares what is playing with its cover, and takes play, skip, seek, volume, like, shuffle and repeat.
+- **Let Cha0s Stream use your Jellyfin sign-in:** also hands out your Jellyfin address and sign-in, which Cha0s Stream uses for song requests. Cha0s Control doesn't need it.
+
+Any program running as you can read the token file that unlocks both, so leave them off if you don't use them. Turning the first one off closes the port and deletes the token file. The older app keeps what it always had: what is playing, play, skip and the sign-in.
 
 ---
 

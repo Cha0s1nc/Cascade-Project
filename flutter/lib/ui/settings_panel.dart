@@ -464,21 +464,27 @@ class _SettingsPanelState extends State<SettingsPanel> {
     return [
       SettingsGroup('Discord', [ToggleRow('Discord Rich Presence', s.discordRpc, s.setDiscordRpc, subtitle: 'Show what you are listening to on Discord')]),
       if (streamControl case final c?)
-        SettingsGroup('Cha0s Stream', [
+        SettingsGroup('Cha0s Stream and Control', [
           ListenableBuilder(
             listenable: c,
             builder: (_, _) => ToggleRow(
-              'Let Cha0s Stream connect',
+              'Let other apps see and control playback',
               s.streamControl,
               s.setStreamControl,
               subtitle: switch (c.state) {
-                StreamControlState.off =>
-                  'Shows what is playing on your stream, controls it, and takes song requests. While on, programs you run on this computer can use your Jellyfin sign-in.',
-                StreamControlState.on => 'Running. Programs you run on this computer can use your Jellyfin sign-in while this is on.',
+                StreamControlState.off => 'For Cha0s Stream and Cha0s Control on this computer: what is playing, play, skip, volume and likes.',
+                StreamControlState.on => 'Running. Only programs on this computer can connect.',
                 StreamControlState.failed => 'Not running. ${c.problem}',
               },
             ),
           ),
+          if (s.streamControl)
+            ToggleRow(
+              'Let Cha0s Stream use your Jellyfin sign-in',
+              s.streamSignIn,
+              s.setStreamSignIn,
+              subtitle: 'It needs that for song requests. While on, any program you run on this computer can use it.',
+            ),
         ]),
       if (!lib.demo) SettingsGroup('Spicy Lyrics', [SettingRow(spicyTitle, subtitle: spicyNote), _SpicyKey(lib)]),
       const SettingsGroup('Waterfall', [_WaterfallRelay()]),
