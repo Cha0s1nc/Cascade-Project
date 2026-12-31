@@ -1,0 +1,43 @@
+name: Temp Android toolchain check
+on:
+  push:
+    branches: ['tmp/android-toolchain-check']
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { flutter: '3.50.4', tools: new }
+          - { flutter: '3.44.1', tools: new }
+          - { flutter: '3.50.4', tools: old }
+    name: android ${{ matrix.flutter }} ${{ matrix.tools }} tools
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v7
+      - name: Put the old versions back
+        if: matrix.tools == 'old'
+        run: |
+          sed -i 's/gradle-9.5.0-all/gradle-9.1.0-all/' android/gradle/wrapper/gradle-wrapper.properties
+          sed -i 's/version "9.3.1" apply/version "9.0.1" apply/; s/version "2.4.20" apply/version "2.3.20" apply/' android/settings.gradle.kts
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch "${{ matrix.flutter }}" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - run: flutter --version && flutter doctor -v
+      - run: flutter pub get
+      - run: flutter build apk --debug
+      - run: flutter build apk --release
+        if: success() || failure()
+      - run: flutter build appbundle --release
+        if: success() || failure()
+      - name: What the build changed
+        if: always()
+        run: git status --short; git diff; ls -la build/app/outputs/flutter-apk build/app/outputs/bundle/release || true
