@@ -12,10 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { flutter: '3.50.4', tools: new }
-          - { flutter: '3.44.1', tools: new }
-          - { flutter: '3.50.4', tools: old }
-    name: android ${{ matrix.flutter }} ${{ matrix.tools }} tools
+          - { flutter: '3.50.4', tools: new, java: 21 }
+          - { flutter: '3.44.1', tools: new, java: 21 }
+          - { flutter: '3.44.1', tools: old, java: 17 }
+    name: android ${{ matrix.flutter }} ${{ matrix.tools }} tools java ${{ matrix.java }}
     defaults:
       run:
         working-directory: flutter
@@ -30,10 +30,10 @@ jobs:
         run: |
           git clone --depth 1 --branch "${{ matrix.flutter }}" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_${{ matrix.java }}_X64" >> "$GITHUB_ENV"
       - run: flutter --version && flutter doctor -v
       - run: flutter pub get
-      - run: flutter build apk --debug
+      - run: curl -s https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml | grep -oE '>9\.[^<]*' | tail -40 | tr '\n' ' '
       - run: flutter build apk --release
         if: success() || failure()
       - run: flutter build appbundle --release
