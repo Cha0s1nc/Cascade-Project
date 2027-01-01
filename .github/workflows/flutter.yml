@@ -29,7 +29,7 @@ env:
   # The version the app is developed on. Change it here and locally together.
   # Installed from Flutter's own repository at this tag rather than with a
   # setup action: the repository allows GitHub's own actions only.
-  FLUTTER_VERSION: '3.50.4'
+  FLUTTER_VERSION: '3.44.1'
 
 jobs:
   check:
@@ -67,7 +67,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
+      - run: flutter analyze
       - run: flutter test
 
   windows:

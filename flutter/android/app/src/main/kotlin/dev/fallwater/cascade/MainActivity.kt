@@ -1,4 +1,4 @@
-package xyz.chaosinc.cascade
+package dev.fallwater.cascade
 
 import android.content.ActivityNotFoundException
 import android.content.Intent

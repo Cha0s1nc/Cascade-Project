@@ -544,7 +544,7 @@ jobs:
   # failed upload never holds up the GitHub prerelease.
   #
   # Signing is manual: a distribution certificate and one App Store profile
-  # per app, installed from secrets. (Automatic signing on a fresh runner would
+  # per platform, installed from secrets. (Automatic signing on a fresh runner would
   # create a new certificate every run, and Apple caps how many can exist.)
   testflight:
     needs: setup
@@ -612,11 +612,12 @@ jobs:
         run: |
           set -euo pipefail
           MARKETING="${VERSION%%-*}"
+          BUNDLE=dev.fallwater.cascade   # both apps: one App Store listing
           AUTH=(-authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
           for p in iOS tvOS; do
             case $p in
-              iOS)  BUNDLE=xyz.chaosinc.cascade.ios;  PROFILE="$PROFILE_NAME_IOS" ;;
-              tvOS) BUNDLE=xyz.chaosinc.cascade.tvos; PROFILE="$PROFILE_NAME_TVOS" ;;
+              iOS)  PROFILE="$PROFILE_NAME_IOS" ;;
+              tvOS) PROFILE="$PROFILE_NAME_TVOS" ;;
             esac
             xcodebuild archive -project Cascade.xcodeproj -scheme "Cascade$p" \
               -destination "generic/platform=$p" -archivePath "build/Cascade-$p.xcarchive" \

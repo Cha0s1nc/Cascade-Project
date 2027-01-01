@@ -230,10 +230,20 @@ class Settings extends ChangeNotifier {
   late bool discordRpc = _p?.getBool('discordRpcEnabled') ?? false;
   void setDiscordRpc(bool on) => _changed(_p?.setBool('discordRpcEnabled', discordRpc = on));
 
-  /// The control server for Cha0s Stream (platform/stream_control.dart). Off by
-  /// default, also after switching from the desktop app, where it always runs.
+  /// The control server for Cha0s Stream and Cha0s Control
+  /// (platform/stream_control.dart). Off by default, also after switching from
+  /// the desktop app, where it always runs.
   late bool streamControl = _p?.getBool('streamControl') ?? false;
-  void setStreamControl(bool on) => _changed(_p?.setBool('streamControl', streamControl = on));
+  void setStreamControl(bool on) {
+    _p?.setBool('streamSignIn', streamSignIn);
+    _changed(_p?.setBool('streamControl', streamControl = on));
+  }
+
+  /// Whether that server also hands out the Jellyfin sign-in, which only Cha0s
+  /// Stream's song requests need. It used to come with the server, so it stays
+  /// on for whoever had that on before this switch existed.
+  late bool streamSignIn = _p?.getBool('streamSignIn') ?? streamControl;
+  void setStreamSignIn(bool on) => _changed(_p?.setBool('streamSignIn', streamSignIn = on));
 
   /// Movies and episodes downloaded as they are, or capped (the desktop's
   /// keys; core/offline_video.dart's videoQualities).

@@ -27,6 +27,20 @@ The contract, as the classic app has it (`desktop/main.js`) and Stream uses it (
 
 Stream reads now-playing every 4 seconds and reads the token file on every request.
 
+### Additions for Cha0s Control (2026-12-31)
+
+Only the Flutter app has these. The contract above is unchanged, so Stream works with either app, and the classic app, in its last versions, gets none of them.
+
+| Request | Answer |
+|---|---|
+| `GET /cascade/status` | also `can`, a list: `seek`, `volume`, `like`, `shuffle`, `repeat`, `cover`, `events`. The classic app has no `can` |
+| `GET /cascade/now-playing` | also `volume` (0 to 100), `shuffle`, `repeat` (`off`, `all` or `one`), `liked` (songs only), `video: true` while a video is open, and `cover`, a name that changes with the picture |
+| `GET /cascade/cover?of=NAME` | the picture itself, while NAME is still the one that shows, otherwise 404. Cascade fetches it, so the other app never needs the Jellyfin sign-in |
+| `GET /cascade/events` | server-sent events: the whole now-playing report at once, then again on every change. Playing on is not a change; a jump in the song is. A comment line every 10 seconds shows it is still there |
+| `POST /cascade/control` | also `play` and `pause`; `seek` with `by` or `to` in seconds; `volume` with `by` or `to` in percent; `like` and `shuffle`, which flip, or take `to: true` or `false`; `repeat`, which goes on to the next, or takes `to: "off"`, `"all"` or `"one"`. 409 with an `error` when there is no song for it |
+
+The sign-in has a switch of its own, "Let Cha0s Stream use your Jellyfin sign-in". With it off, `/cascade/jellyfin` answers 404 as if signed out. It starts off, except for someone who had the server on before that switch existed.
+
 The classic app writes the token to `~/.cascade-control-token` at every launch, for everyone. The Flutter app does not use that file.
 
 **What is sensitive**: `/cascade/jellyfin` gives a full Jellyfin sign-in to any program that runs as the same person and can read the token file. The classic app does this for everyone, all the time, without saying so. Most people do not use Cha0s Stream.
@@ -120,5 +134,5 @@ Someone who has never heard of Cha0s Stream has no server running. A web page op
 - Off by default differs from the classic app on purpose, because of the sign-in it hands out.
 - Removing the token when the server is turned off was not asked for. It follows from the file only existing while it is needed, and it means a token copied earlier stops working.
 - The change in Cha0s Stream lands first, so nobody's stream breaks. The classic app is not changed: it has no switch to tie its file to, and it goes away with 3.0.
-- Volume, seeking, queue changes and push updates are out of scope; Stream does not ask for them.
+- Volume, seeking and push updates were out of scope, since Stream does not ask for them; they came with Cha0s Control (see Additions). Queue changes still are.
 - Giving Stream a limited sign-in of its own instead of Cascade's would be better, but needs a change in Stream, so it is left for later.

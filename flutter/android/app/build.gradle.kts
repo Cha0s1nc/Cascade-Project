@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "xyz.chaosinc.cascade"
+    namespace = "dev.fallwater.cascade"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +15,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "xyz.chaosinc.cascade"
+        // The Android app's own id. The desktop apps keep xyz.chaosinc.cascade: the Mac updater refuses a swap to another id.
+        applicationId = "dev.fallwater.cascade"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

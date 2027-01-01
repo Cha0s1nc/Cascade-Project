@@ -172,7 +172,7 @@ Future<void> _windows(Player p) async {
 }
 
 const _androidConfig = AudioServiceConfig(
-  androidNotificationChannelId: 'xyz.chaosinc.cascade.playback',
+  androidNotificationChannelId: 'dev.fallwater.cascade.playback',
   androidNotificationChannelName: 'Playback',
   androidNotificationOngoing: true,
   androidStopForegroundOnPause: true,

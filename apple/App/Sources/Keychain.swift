@@ -41,7 +41,7 @@ enum Keychain {
     private static func query(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "xyz.chaosinc.cascade",
+            kSecAttrService as String: "dev.fallwater.cascade",
             kSecAttrAccount as String: account,
         ]
     }

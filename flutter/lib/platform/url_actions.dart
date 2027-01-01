@@ -142,53 +142,13 @@ class UrlActions {
     final p = _player;
     if (p == null) return;
     log('url action: ${action.kind.name}');
-    final video = videoSession.value;
-    Future<void>? work;
-    switch (action.kind) {
-      case UrlActionKind.playPause:
-        work = video != null ? (video.playing ? video.pause() : video.play()) : p.toggle();
-      case UrlActionKind.play:
-        work = video != null ? video.play() : p.setPlaying(true);
-      case UrlActionKind.pause:
-        work = video != null ? video.pause() : p.setPlaying(false);
-      case UrlActionKind.next:
-        if (video != null) {
-          video.next();
-        } else {
-          work = p.next();
-        }
-      case UrlActionKind.previous:
-        if (video != null) {
-          video.prev();
-        } else {
-          work = p.prev();
-        }
-      case UrlActionKind.seek:
-        if (video != null) {
-          work = video.seek(seekTarget(action, video.position, video.length));
-        } else if (p.song != null) {
-          work = p.seek(seekTarget(action, p.position, p.length));
-        }
-      case UrlActionKind.volume:
-        if (video != null) {
-          video.setVolume(volumeTarget(action, video.volume));
-        } else {
-          work = p.setVolume(volumeTarget(action, p.volume));
-        }
-      case UrlActionKind.like:
-        // A video has no like: the heart is not for the paused song behind it.
-        if (video == null) p.toggleLike();
-      case UrlActionKind.shuffle:
-        work = p.toggleShuffle();
-      case UrlActionKind.repeat:
-        p.toggleRepeat();
-      case UrlActionKind.show:
-        work = bringForward();
-      case UrlActionKind.compact || UrlActionKind.nowPlaying || UrlActionKind.lyrics:
-        // Shown first, so what it opens is seen; without the desktop layout,
-        // showing the window is all there is to do.
-        work = bringForward().then((_) => _screen?.call(action));
-    }
+    final work = switch (action.kind) {
+      UrlActionKind.show => bringForward(),
+      // Shown first, so what it opens is seen; without the desktop layout,
+      // showing the window is all there is to do.
+      UrlActionKind.compact || UrlActionKind.nowPlaying || UrlActionKind.lyrics => bringForward().then((_) => _screen?.call(action)),
+      _ => runPlayback(p, action),
+    };
     work?.catchError((Object e) => log('url action ${action.kind.name}: $e'));
   }
 
@@ -202,4 +162,53 @@ class UrlActions {
       log('url actions: could not bring the window forward: $e');
     }
   }
+}
+
+/// Runs a playback action on [p], or on the open video: a link's, and the
+/// control server's (platform/stream_control.dart). The ones that open a screen
+/// are not playback, and do nothing here.
+Future<void>? runPlayback(Player p, UrlAction action) {
+  final video = videoSession.value;
+  Future<void>? work;
+  switch (action.kind) {
+    case UrlActionKind.playPause:
+      work = video != null ? (video.playing ? video.pause() : video.play()) : p.toggle();
+    case UrlActionKind.play:
+      work = video != null ? video.play() : p.setPlaying(true);
+    case UrlActionKind.pause:
+      work = video != null ? video.pause() : p.setPlaying(false);
+    case UrlActionKind.next:
+      if (video != null) {
+        video.next();
+      } else {
+        work = p.next();
+      }
+    case UrlActionKind.previous:
+      if (video != null) {
+        video.prev();
+      } else {
+        work = p.prev();
+      }
+    case UrlActionKind.seek:
+      if (video != null) {
+        work = video.seek(seekTarget(action, video.position, video.length));
+      } else if (p.song != null) {
+        work = p.seek(seekTarget(action, p.position, p.length));
+      }
+    case UrlActionKind.volume:
+      if (video != null) {
+        video.setVolume(volumeTarget(action, video.volume));
+      } else {
+        work = p.setVolume(volumeTarget(action, p.volume));
+      }
+    case UrlActionKind.like:
+      // A video has no like: the heart is not for the paused song behind it.
+      if (video == null) p.toggleLike();
+    case UrlActionKind.shuffle:
+      work = p.toggleShuffle();
+    case UrlActionKind.repeat:
+      p.toggleRepeat();
+    default:
+  }
+  return work;
 }
