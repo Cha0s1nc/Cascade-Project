@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        // The Android app's own id. The desktop apps keep xyz.chaosinc.cascade: the Mac updater refuses a swap to another id.
+        // The desktop apps are still xyz.chaosinc.cascade for now.
         applicationId = "dev.fallwater.cascade"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.

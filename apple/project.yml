@@ -59,7 +59,7 @@ targets:
     settings:
       base:
         # The phone and TV apps share one id on purpose: one App Store listing
-        # for both (docs/testflight.md). The Mac app keeps its old one.
+        # for both (docs/testflight.md). The Mac app's is unchanged for now.
         PRODUCT_BUNDLE_IDENTIFIER: dev.fallwater.cascade
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Waterfall blue off the app icon, darkened in Light to 4.5:1 (HexColor.readableOnLight).
