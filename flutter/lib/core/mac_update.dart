@@ -5,7 +5,7 @@
 //   1. Mount the DMG out of sight and copy the new .app into a staging bundle
 //      beside the installed one (same folder, so the swap is a rename).
 //   2. Check the staged copy: its signature verifies, its bundle id is the
-//      installed app's, its version is the one being installed.
+//      installed app's or nextBundleId, its version is the one being installed.
 //   3. Start a small shell script and quit. It waits for this process to go,
 //      moves the old app aside and the new one in, puts the old one back if
 //      that fails, and relaunches.
@@ -16,11 +16,19 @@
 // release's sha256, checked before this runs (updater.dart).
 import 'dart:io';
 
+/// The ID this app moves to in the release after 2.5, which 2.5 has to be able
+/// to install. mac-update.js has the same in NEXT_ID.
+const nextBundleId = 'dev.fallwater.cascade';
+
+/// Whether an update with the ID [got] may replace an app with the ID [running]:
+/// the same one, or the next one from the one before it. Never anything else.
+bool macAcceptsId(String running, String got) => got == running || (running == 'xyz.chaosinc.cascade' && got == nextBundleId);
+
 /// desktop/mac-update.js's SWAP_SCRIPT, unchanged: POSIX sh and stock macOS
 /// tools, giving up after a minute if the app never quits. Once the app has
 /// quit it deletes the DMG and itself, so updates leave nothing in TMPDIR.
 const macSwapScript = r'''#!/bin/sh
-PID="$1"; TARGET="$2"; STAGED="$3"; BACKUP="$4"; LOG="$5"; DMG="$6"
+PID="$1"; TARGET="$2"; STAGED="$3"; BACKUP="$4"; LOG="$5"; DMG="$6"; NEW="${7:-$TARGET}"
 exec >>"$LOG" 2>&1
 echo "$(date) waiting for pid $PID to quit"
 tries=0
@@ -35,8 +43,9 @@ while kill -0 "$PID" 2>/dev/null; do
 done
 rm -rf "$BACKUP"
 if mv "$TARGET" "$BACKUP"; then
-  if mv "$STAGED" "$TARGET"; then
+  if mv "$STAGED" "$NEW"; then
     rm -rf "$BACKUP"
+    TARGET="$NEW"
     echo "installed $TARGET"
   else
     echo "could not move the new app into place; restoring the old one"
@@ -104,7 +113,7 @@ Future<void> installMacInPlace({required String dmgPath, required String bundle,
     final plist = '${staged.path}/Contents/Info.plist';
     final gotId = await _run('/usr/bin/plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', plist]);
     final gotVersion = await _run('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', plist]);
-    if (gotId != bundleId) throw StateError('the update has bundle id $gotId, expected $bundleId');
+    if (!macAcceptsId(bundleId, gotId)) throw StateError('the update has bundle id $gotId, expected $bundleId');
     if (gotVersion != expectedVersion) throw StateError('the update contains version $gotVersion, expected $expectedVersion');
   } catch (_) {
     if (staged.existsSync()) staged.deleteSync(recursive: true);

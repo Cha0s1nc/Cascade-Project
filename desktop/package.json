@@ -171,6 +171,7 @@
       ]
     },
     "nsis": {
+      "guid": "27123216-ddb4-598f-91ab-50d28c405c17",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "installerSidebar": "assets/installer-sidebar.bmp",

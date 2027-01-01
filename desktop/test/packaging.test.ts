@@ -12,6 +12,13 @@ test('shipped code never reads build settings from package.json', () => {
   }
 })
 
+// electron-builder makes this from appId, so a new appId would have Windows
+// install a second copy beside the first. It stays the one everyone has.
+test('the Windows installer keeps its install ID', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.build.nsis.guid, '27123216-ddb4-598f-91ab-50d28c405c17')
+})
+
 // A file main.js requires but build.files leaves out works in a dev run and
 // crashes the packaged app at launch. build/update-release.js is the first
 // generated one, and build/ is not in git, so nothing else would notice.
