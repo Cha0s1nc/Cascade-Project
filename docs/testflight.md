@@ -6,21 +6,22 @@ It has never run: it can't until the account exists. Expect one shakedown run, a
 
 ## Decide first (can't be changed later)
 
-1. **One bundle ID or two.** Today iOS is `xyz.chaosinc.cascade.ios` and tvOS is `xyz.chaosinc.cascade.tvos`: two separate apps in App Store Connect, with separate TestFlight testers and store pages. Sharing one bundle ID (say `xyz.chaosinc.cascade`) makes one app on both platforms ("universal purchase"): one listing, one set of testers. Once a build is uploaded under a bundle ID, that app record keeps it forever. Changing it later means a new app. Changing it now means the sideloaded app reinstalls as a new app on your devices (signed out, downloads gone). If you change it, change `project.yml` and the two `BUNDLE=` lines in the job.
+1. **One bundle ID or two.** Set to one since 2027-01-01: iOS and tvOS are both `dev.fallwater.cascade`, which makes one app on both platforms ("universal purchase"): one listing, one set of testers. Apple cannot merge two app records later, so two IDs (they were `xyz.chaosinc.cascade.ios` and `.tvos`) would have meant two listings for good. It can still change until the first upload, in `project.yml`, the `BUNDLE=` line in the job and the default in `run-device.sh`; after that the app record keeps its ID forever. Changing it makes the sideloaded app install as a new one (signed out, downloads gone). That goes for the change from the old IDs too, so the next Apple release's notes should tell people who sideloaded 2.4.0 or older to delete the old app. The Mac app is still `xyz.chaosinc.cascade` for now.
 2. **App icons.** There is no asset catalog yet, and App Store Connect rejects an upload without icons. iOS needs a 1024 by 1024 `AppIcon`. tvOS needs an `App Icon & Top Shelf Image` brand asset: layered icons at 400 by 240 and 1280 by 768, plus a 1920 by 720 and a 2320 by 720 Top Shelf image. The project already points at those names. The art is under `assets/LICENSE`, not the GPL, so ask the artist before deriving tvOS layers from it.
 
 ## In the Apple Developer account
 
 3. Note your **Team ID** (Membership details). It is not the free personal team `8SF895GF9C` in `project.yml`; update that too, for local builds.
-4. **Identifiers:** register an App ID for each bundle ID. No capabilities are needed (background audio is an Info.plist key, not an entitlement).
+4. **Identifiers:** register the App ID `dev.fallwater.cascade`, once for both apps. No capabilities are needed (background audio is an Info.plist key, not an entitlement). If Apple says it is not available, the free personal team most likely still holds it: building to a device with that team registers the ID there. Apple says such an ID expires by itself after 7 days, and there is no way to release it by hand. So stop building to devices with the free team first, and wait.
 5. **Certificate:** Xcode, Settings, Accounts, Manage Certificates, +, Apple Distribution. Then in Keychain Access, export it with its private key as a `.p12`, with a password.
-6. **Profiles:** one "App Store Connect" distribution profile per bundle ID, using that certificate. Download both. Keep the names plain (letters, digits, spaces), e.g. `Cascade iOS App Store`.
+6. **Profiles:** two "App Store Connect" distribution profiles for that App ID, one for iOS and one for tvOS, using that certificate. Download both. Keep the names plain (letters, digits, spaces), e.g. `Cascade iOS App Store`.
 
 ## In App Store Connect
 
-7. **Apps:** create the app record(s) with the same bundle IDs. An upload for a bundle ID with no record fails.
+7. **Apps:** create one app record with that bundle ID, with both iOS and tvOS as its platforms. An upload for a bundle ID or platform with no record fails.
 8. **API key:** Users and Access, Integrations, App Store Connect API, Team Keys, +, role **App Manager**. Download the `.p8` (only possible once) and note the Key ID and the Issuer ID.
 9. **TestFlight:** make an internal testing group with automatic distribution, so each upload reaches it without clicks. External testers also work, but each new version goes through Beta App Review first.
+10. **Keep the iPhone app off Macs:** in the app's Pricing and Availability, under "iPhone and iPad Apps on Apple Silicon Mac", untick "Make this app available", before the first release, and leave it off for TestFlight groups too. It is on by default. The Mac app from our own site takes this same bundle ID in the release after 2.5, and a Mac with both would hold two apps with one ID, which Apple's engineers advise against. Otherwise the shared ID is fine: one App ID covers iOS, tvOS and macOS, and a Mac app outside the store needs no app record. It only becomes a choice if Cascade goes on the Mac App Store while the site's download stays: the two would need different IDs.
 
 ## Secrets and variables
 

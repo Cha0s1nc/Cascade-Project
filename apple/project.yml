@@ -58,7 +58,9 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: xyz.chaosinc.cascade.ios
+        # The phone and TV apps share one id on purpose: one App Store listing
+        # for both (docs/testflight.md). The Mac app's is unchanged for now.
+        PRODUCT_BUNDLE_IDENTIFIER: dev.fallwater.cascade
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Waterfall blue off the app icon, darkened in Light to 4.5:1 (HexColor.readableOnLight).
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -108,7 +110,8 @@ targets:
         UIAppFonts: [fonts/Inter-400.ttf, fonts/Inter-500.ttf, fonts/Inter-600.ttf, fonts/Inter-700.ttf, fonts/HankenGrotesk-400.ttf, fonts/HankenGrotesk-500.ttf, fonts/HankenGrotesk-600.ttf, fonts/HankenGrotesk-700.ttf, fonts/HankenGrotesk-Italic-400.ttf, fonts/HankenGrotesk-Italic-600.ttf]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: xyz.chaosinc.cascade.tvos
+        # The same id as the iOS app; see there.
+        PRODUCT_BUNDLE_IDENTIFIER: dev.fallwater.cascade
         ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
         # Waterfall blue off the app icon, darkened in Light to 4.5:1 (HexColor.readableOnLight).
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -195,7 +198,7 @@ targets:
       - target: CascadetvOS
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: xyz.chaosinc.cascade.tvos.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.fallwater.cascade.uitests
         DEVELOPMENT_TEAM: 8SF895GF9C
         CODE_SIGN_STYLE: Automatic
         SWIFT_VERSION: "6.0"
@@ -213,7 +216,7 @@ targets:
       - target: CascadeiOS
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: xyz.chaosinc.cascade.ios.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.fallwater.cascade.uitests
         DEVELOPMENT_TEAM: 8SF895GF9C
         CODE_SIGN_STYLE: Automatic
         SWIFT_VERSION: "6.0"

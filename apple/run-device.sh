@@ -11,7 +11,7 @@
 set -euo pipefail
 
 SCHEME="${1:-CascadeiOS}"
-BUNDLE="${2:-xyz.chaosinc.cascade.ios}"
+BUNDLE="${2:-dev.fallwater.cascade}"
 DERIVED="/tmp/cascade-devicebuild"
 
 # Matched on the identifier rather than by column, because device names contain

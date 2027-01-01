@@ -298,7 +298,7 @@ public enum ClientIdentity {
     /// Forgets the choice; the identity stays in the keychain.
     public static func remove() { choose(nil) }
     #else
-    private static let label = "xyz.chaosinc.cascade.clientIdentity"
+    private static let label = "dev.fallwater.cascade.clientIdentity"
 
     /// Imports a PKCS#12 file and replaces any identity kept before.
     public static func save(p12 data: Data, passphrase: String) throws {

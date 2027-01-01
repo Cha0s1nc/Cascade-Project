@@ -122,7 +122,7 @@ Offline downloads (2026-09-29, iOS only; tvOS storage is a purgeable cache):
 - Verified in the iOS 27 simulator against the local 10.11.11: a 7-song playlist downloaded with sizes matching the server; with the server URL pointed at an unroutable address, Downloads, covers and playback worked, audio started 0.2 s after the tap, the handover between local files was gapless, and two plays were queued; reconnecting replayed both (counts up one each, LastPlayedDate the offline time); removal emptied the folder.
 - Not verified yet: background downloads with the app suspended or killed on a real iPhone under free provisioning (expected to need no entitlement), and downloads surviving a re-sign. Check both on the phone deploy. Not built: transcoded downloads, favorites made offline, lyrics offline, an offline mode for the library tabs.
 - Testing tip: the app's preferences live in the simulator's cfprefsd; set the server URL with `xcrun simctl spawn <udid> defaults write
-  <container>/Library/Preferences/xyz.chaosinc.cascade.ios cascade.serverUrl
+  <container>/Library/Preferences/dev.fallwater.cascade cascade.serverUrl
   <url>`. Editing the plist file directly is silently undone.
 
 Equalizer (2026-09-29): the desktop's five peaking bands (60 Hz to 12 kHz, Q 1, +-12 dB), presets and automatic preamp, Settings > Playback > Equalizer. `AudioTap.attach` puts an MTAudioProcessingTap (post-effects) on a player item; `TapContext` holds the settings behind a lock the audio thread only try-takes, and filters without allocating. The tap also carries the normalization gain, so boosts work there (AVPlayer's volume stops at 1). Tested by pushing sine waves through `TapContext.process`.
