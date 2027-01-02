@@ -12,7 +12,7 @@ import XCTest
 ///       -only-testing:CascadeiOSUITests/TapScript/testScript
 ///
 /// SCRIPT is separated by `|` (labels can contain commas):
-///   tap:text        tap the first element whose identifier or label is text
+///   tap:text        tap the first element whose identifier, label or placeholder is text
 ///   alert:text      tap a button of the alert on screen
 ///   press:text      long-press it (opens a context menu)
 ///   tapat:x,y       tap at a point, as fractions of the screen (0-1)
@@ -120,7 +120,7 @@ final class TapScript: XCTestCase {
     @MainActor
     private func find(_ app: XCUIApplication, _ text: String) throws -> XCUIElement {
         let match = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@ OR placeholderValue == %@", text, text, text)).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 10), "nothing on screen called \(text)")
         return match
     }
