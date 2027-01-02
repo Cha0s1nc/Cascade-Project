@@ -306,7 +306,7 @@ class Waterfall extends ChangeNotifier {
         return;
       }
       if (shouldReseek(player.position * 1000, expected)) await player.seekTo(expected / 1000);
-      if (paused == player.playing) await player.setPlaying(!paused);
+      if (paused == player.playing) await player.setPlaying(!paused, byHand: false);
     } finally {
       _applying = false;
     }

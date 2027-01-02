@@ -41,7 +41,7 @@ class _CalibrationState extends State<_Calibration> {
   @override
   void dispose() {
     _stop();
-    if (_resume) _player.toggle();
+    if (_resume) _player.toggle(byHand: false);
     super.dispose();
   }
 
@@ -59,7 +59,7 @@ class _CalibrationState extends State<_Calibration> {
     final p = _player;
     if (p.playing && !_resume) {
       _resume = true;
-      p.toggle();
+      p.toggle(byHand: false);
     }
     setState(() {
       _offsets.clear();

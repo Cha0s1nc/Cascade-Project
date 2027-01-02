@@ -54,6 +54,7 @@ Flutter is the replacement intended to get rid of both the Mac and Electron port
 #### Now Playing
 - Soft color blobs from the cover for the background, and the accent follows the album
 - Vinyl cover style: sleeves and records through the crossfade, spinning at the song's tempo with [Cascade Server](https://github.com/Cha0s1nc/Cascade-Project/blob/stable/server/README.md#install)
+	- Every record gets its own random squiggles so you can actually see it spin, and pausing or resuming grabs it with a little scratch. Don't want the sound? Style, Transitions, Record scratch
 - Covers are sharp on Retina and phone screens instead of a blown up thumbnail
 - Fix the match: searches every lyric source at once, puts the best match on top and says why, then you pick one and nudge the timing. No Spicy Lyrics needed
 - Lyrics and Queue switch over their own panel

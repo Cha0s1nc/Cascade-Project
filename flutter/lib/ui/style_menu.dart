@@ -523,6 +523,8 @@ class _StyleMenuState extends State<StyleMenu> {
         subtitle: 'How the cover changes to the next song',
       ),
       if (s.coverAnim != 'none') _row('Length', _slider(s.coverAnimSeconds, 0.2, 2, 0.02, '${s.coverAnimSeconds.toStringAsFixed(2)} s', s.setCoverAnimSeconds)),
+      if (s.coverAnim == 'vinyl')
+        _row('Record scratch', Toggle(value: s.recordScratch, onChanged: s.setRecordScratch), subtitle: 'A short scratch when you pause or resume here'),
     ]),
   ];
 
@@ -761,6 +763,7 @@ class _StyleMenuState extends State<StyleMenu> {
         applyLook(s, {'lyricScale': 1, 'plainLyricScale': 0.55});
       case 'crossfade':
         applyLook(s, {'coverAnim': 'vinyl', 'coverAnimSeconds': 0.46});
+        s.setRecordScratch(true);
     }
   }
 }

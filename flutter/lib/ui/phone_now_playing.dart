@@ -306,7 +306,7 @@ class _PhoneNowPlayingState extends State<PhoneNowPlaying> {
                 alignment: Alignment.centerLeft,
                 minWidth: 0,
                 maxWidth: size * 1.2,
-                child: ArtStack(song, next: p.upNext, size: size, soft: true),
+                child: ArtStack(song, next: p.upNext, size: size, soft: true, scratch: true),
               ),
             ),
           ),

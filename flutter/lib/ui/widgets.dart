@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:cascade/core/font.dart';
 import 'package:cascade/core/data.dart';
 import 'package:cascade/core/jellyfin.dart' show sharperImage;
+import 'package:cascade/core/record.dart';
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/glass_button.dart';
 import 'package:cascade/ui/pages/common.dart';
@@ -686,7 +687,7 @@ class Pill extends StatelessWidget {
 /// The stepped art stack: the current art with what comes next falling in
 /// behind it, or the art alone (setting off, or nothing next).
 class ArtStack extends StatefulWidget {
-  const ArtStack(this.song, {super.key, this.next = const [], required this.size, this.soft = false});
+  const ArtStack(this.song, {super.key, this.next = const [], required this.size, this.soft = false, this.scratch = false});
   final Song song;
   final List<Song> next;
   final double size;
@@ -694,6 +695,9 @@ class ArtStack extends StatefulWidget {
   /// The phone's: the covers behind peek less and are fainter, so the art
   /// stands centered on its own.
   final bool soft;
+
+  /// Now Playing's: in the Vinyl style, a pause or resume is heard too.
+  final bool scratch;
 
   @override
   State<ArtStack> createState() => _ArtStackState();
@@ -723,6 +727,9 @@ const _vEnter = 0.28, _vOut = 0.3, _vShift = 0.6, _vLand = 0.72, _vPeek = 0.16, 
 /// it is over in a moment, and when the new record starts to pop out.
 const _vSkipTilt = 12 * pi / 180, _vSkipPop = 0.4;
 const _vSheen = 0.23, _vShadow = 0.5;
+
+/// The brightest squiggle's opacity out of the light, and in it.
+const _sDim = 0.27, _sLit = 0.65;
 
 /// How long a held crossfade's end (old record away, sleeve tossed) takes,
 /// at most half the crossfade.
@@ -836,6 +843,10 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
   final _angle = <String, double>{};
   final _spin = <String, double>{};
   final _tick = ValueNotifier(0);
+  // Each record's squiggles, made up when it first comes out, and how fast
+  // they all turn as the song is stopped and started.
+  final _squiggles = <String, List<Squiggle>>{};
+  Platter? _platter;
   late final Ticker _spinner = createTicker(_turn);
   Duration _lastTurn = Duration.zero;
   bool _vinyl = false;
@@ -857,6 +868,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
       _rpmWant.clear();
       _rpmNow.clear();
       _angle.clear();
+      _squiggles.clear();
     }
     _rpmWant[k] = vinylRpm;
     context.getInheritedWidgetOfExactType<LibraryScope>()?.notifier?.tempoOf(s.id).then((bpm) => _rpmWant[k] = rpmForTempo(bpm));
@@ -866,20 +878,37 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
     final dt = (now - _lastTurn).inMicroseconds / 1e6;
     _lastTurn = now;
     if (dt <= 0 || dt > 0.1) return; // a stall jumps nothing
-    final ease = 1 - exp(-dt / 0.8);
+    final ease = 1 - exp(-dt / 0.8), speed = _platter!.advance(dt);
     for (final MapEntry(:key, :value) in _spin.entries) {
       if (value <= 0) continue;
       final want = _rpmWant[key] ?? vinylRpm;
       final rpm = _rpmNow[key] = (_rpmNow[key] ?? want) + (want - (_rpmNow[key] ?? want)) * ease;
-      _angle[key] = ((_angle[key] ?? 0) + dt * rpm / 60 * 2 * pi * value) % (2 * pi);
+      _angle[key] = ((_angle[key] ?? 0) + dt * rpm / 60 * 2 * pi * value * speed) % (2 * pi);
     }
     _tick.value++;
+    if (_platter!.still) _spinner.stop();
   }
 
-  /// The records turn only while the song plays, in the Vinyl style.
+  /// The records turn only while the song plays, in the Vinyl style. Somebody's
+  /// pause or resume stops or starts them by hand, with the scratch of it in
+  /// Now Playing, if the window can be seen.
   void _syncSpin() {
-    if (!mounted) return;
-    final want = _vinyl && (_player?.playing ?? false);
+    final player = _player;
+    if (!mounted || player == null) return;
+    final on = player.playing, platter = _platter ??= Platter(on);
+    if (!_vinyl) {
+      platter.settle(on);
+    } else if (on != platter.playing) {
+      final hand = player.pressed(on);
+      platter.turn(on, hand: hand);
+      final seen = switch (WidgetsBinding.instance.lifecycleState) {
+        null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+        _ => false,
+      };
+      if (hand && seen && widget.scratch && player.settings.recordScratch) player.scratch(on);
+    }
+    if (_vinyl && widget.scratch && player.settings.recordScratch) player.prepareScratch();
+    final want = _vinyl && !platter.still;
     if (want == _spinner.isActive) return;
     if (want) {
       _lastTurn = Duration.zero;
@@ -991,18 +1020,24 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
               top: (size - r) / 2,
               width: r,
               height: r,
-              // The record never changes as it turns (its grooves are rings), so only the
-              // label, a small copy of the cover, is turned each frame.
+              // The record itself never changes as it turns (its grooves are rings), so only the
+              // squiggles in them and the label, a small copy of the cover, are painted each frame.
               child: RepaintBoundary(
+                key: const ValueKey('record'),
                 child: CustomPaint(
                   painter: const _RecordPainter(),
                   foregroundPainter: const _RecordPainter(top: true),
-                  child: Center(
-                    child: AnimatedBuilder(
-                      animation: _tick,
-                      builder: (_, label) => Transform.rotate(angle: _angle[k] ?? 0, child: label),
-                      child: ClipOval(
-                        child: Cover(s.art, image: s.image, size: r * 0.34, radius: 0),
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _SquigglePainter(_squiggles[k] ??= recordSquiggles(Random()), () => _angle[k] ?? 0, _tick),
+                      child: Center(
+                        child: AnimatedBuilder(
+                          animation: _tick,
+                          builder: (_, label) => Transform.rotate(angle: _angle[k] ?? 0, child: label),
+                          child: ClipOval(
+                            child: Cover(s.art, image: s.image, size: r * 0.34, radius: 0),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1194,6 +1229,73 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
   }
 }
 
+/// The light on a record: two bands across it that stay put as it turns
+/// ([turned] radians, for what is painted turned), [bright] in the middle of
+/// them and [dim] elsewhere (white, by opacity).
+SweepGradient _light(double dim, double bright, double turned) {
+  final off = Color.fromRGBO(255, 255, 255, dim);
+  return SweepGradient(
+    colors: [off, off, Color.fromRGBO(255, 255, 255, bright), off, off, Color.fromRGBO(255, 255, 255, dim + (bright - dim) * 0.8), off, off],
+    stops: const [0, 0.04, 0.09, 0.16, 0.5, 0.59, 0.66, 1],
+    transform: GradientRotation(-pi / 2 + 20 * pi / 180 - turned),
+  );
+}
+
+/// The squiggles in a record's grooves, at [angle] as it turns: what shows it
+/// turning, as its rings look the same all the way round. Faint, and lit up
+/// while they pass through the light.
+class _SquigglePainter extends CustomPainter {
+  _SquigglePainter(this.squiggles, this.angle, Listenable tick) : super(repaint: tick);
+  final List<Squiggle> squiggles;
+  final double Function() angle;
+  Size? _for;
+  final _paths = <({Path path, double light})>[];
+
+  /// Three strokes for all of them: the faint, the middling and the bright.
+  void _build(Size size) {
+    _for = size;
+    _paths.clear();
+    final r = size.width / 2;
+    for (final light in const [0.5, 0.75, 1.0]) {
+      final path = Path();
+      for (final s in squiggles) {
+        if (s.light > light || s.light <= light - 0.25) continue;
+        const steps = 28;
+        for (var i = 0; i <= steps; i++) {
+          final x = i / steps, a = s.angle + s.span * x;
+          // Flat at both ends, so it grows out of the groove and back into it.
+          final d = r * (s.radius + s.height * sin(pi * x) * sin(s.phase + 2 * pi * s.waves * x));
+          i == 0 ? path.moveTo(d * cos(a), d * sin(a)) : path.lineTo(d * cos(a), d * sin(a));
+        }
+      }
+      _paths.add((path: path, light: light));
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size != _for) _build(size);
+    final r = size.width / 2, turned = angle();
+    final rect = Rect.fromCircle(center: Offset.zero, radius: r);
+    canvas
+      ..translate(r, r)
+      ..rotate(turned);
+    for (final p in _paths) {
+      canvas.drawPath(
+        p.path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = max(1, r * 0.0065)
+          ..shader = _light(_sDim * p.light, _sLit * p.light, turned).createShader(rect),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SquigglePainter old) => old.squiggles != squiggles;
+}
+
 /// A record without its label: grooves and the run-out ring under the label,
 /// or with [top] the center hole and a fixed sheen as the light off the grooves,
 /// over it. Nothing here turns, so it paints once.
@@ -1207,25 +1309,7 @@ class _RecordPainter extends CustomPainter {
     if (top) {
       canvas
         ..drawCircle(c, r * 0.025, Paint()..color = const Color(0xFF0A0E13))
-        ..drawCircle(
-          c,
-          r,
-          Paint()
-            ..shader = SweepGradient(
-              colors: const [
-                Color(0x00FFFFFF),
-                Color(0x00FFFFFF),
-                Color.fromRGBO(255, 255, 255, _vSheen),
-                Color(0x00FFFFFF),
-                Color(0x00FFFFFF),
-                Color.fromRGBO(255, 255, 255, _vSheen * 0.8),
-                Color(0x00FFFFFF),
-                Color(0x00FFFFFF),
-              ],
-              stops: const [0, 0.04, 0.09, 0.16, 0.5, 0.59, 0.66, 1],
-              transform: const GradientRotation(-pi / 2 + 20 * pi / 180),
-            ).createShader(Rect.fromCircle(center: c, radius: r)),
-        );
+        ..drawCircle(c, r, Paint()..shader = _light(0, _vSheen, 0).createShader(Rect.fromCircle(center: c, radius: r)));
       return;
     }
     canvas.drawCircle(
