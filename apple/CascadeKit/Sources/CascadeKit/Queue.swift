@@ -135,6 +135,16 @@ public func manualNextIndex(length: Int, index: Int, repeatMode: RepeatMode) -> 
     return repeatMode == .all ? 0 : nil
 }
 
+/// The songs the next button would go through from here, nearest first: what
+/// waits behind the cover in Now Playing. Round to the start again under
+/// repeat-all, but never as far as the song that is playing.
+public func upcomingItems(_ queue: QueueOrder, repeatMode: RepeatMode, limit: Int) -> [JfItem] {
+    guard queue.items.indices.contains(queue.index) else { return [] }
+    let ahead = queue.items[(queue.index + 1)...]
+    let round = repeatMode == .all ? queue.items[..<queue.index] : []
+    return Array((ahead.prefix(limit) + round.prefix(max(0, limit - ahead.count))))
+}
+
 /// Index for the previous button, or nil if there is nothing to move to.
 public func manualPreviousIndex(length: Int, index: Int, repeatMode: RepeatMode) -> Int? {
     guard length > 0 else { return nil }
