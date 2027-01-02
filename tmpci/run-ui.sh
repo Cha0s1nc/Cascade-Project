@@ -16,11 +16,12 @@ for f in $here/scripts/*.txt; do
   n=$(basename $f .txt); mkdir -p $out/$n
   s=$(grep -v '^#' $f | tr '\n' '|' | sed 's/|$//'); a=$(grep '^#args ' $f | sed 's/^#args //'); e=$(grep '^#env ' $f | sed 's/^#env //')
   if [ -n "$e" ]; then kill $STUB; sleep 1; env $e LOG=$out/stub.log KEEP=1 node $here/stub/server.mjs & STUB=$!; fi
+  t0=$(date '+%Y-%m-%d %H:%M:%S')
   xcrun simctl io $udid recordVideo --codec h264 --force $out/$n/video.mp4 >/dev/null 2>&1 & V=$!
   TEST_RUNNER_SCRIPT="$s" TEST_RUNNER_OUT_DIR=$out/$n TEST_RUNNER_APP_ARGS="$a" \
     perl -e 'alarm 420; exec @ARGV' xcodebuild test-without-building -xctestrun $run -destination "id=$udid" -only-testing:CascadeiOSUITests/TapScript/testScript > $out/$n/log.txt 2>&1 || { echo "== $n FAILED"; grep -E "error:|failed" $out/$n/log.txt | head -5; fail=1; xcrun simctl io $udid screenshot $out/$n/at-failure.png >/dev/null 2>&1; }
-  kill -INT $V; wait $V 2>/dev/null
+  pkill -INT -f 'simctl io .*recordVideo'; for i in $(seq 15); do kill -0 $V 2>/dev/null || break; sleep 1; done; pkill -9 -f recordVideo
+  xcrun simctl spawn $udid log show --start "$t0" --style compact --predicate 'process BEGINSWITH "Cascade"' 2>/dev/null | grep -E "HANDOVER|\[Cascade\]|Fatal" | tail -300 > $out/$n/app.log
 done
-xcrun simctl spawn $udid log show --last 40m --style compact --predicate 'process == "Cascade" OR process == "CascadeiOS"' 2>/dev/null | grep -E "HANDOVER|preload|handover|crossfade|stream:|Fatal|cascade" | tail -300 > $out/app.log
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i cascade && cp ~/Library/Logs/DiagnosticReports/Cascade* $out/ ; kill $STUB
 exit $fail

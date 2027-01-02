@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen >/dev/null 2>&1 || true; xcodegen generate; xcrun simctl list devices available | grep -E "iPhone|iOS" | head -30
+      - run: |
+          perl -pi -e 's/print\("\[Cascade\] \\\(message\(\)\)"\)/NSLog("%\@", "[Cascade] \\(message())")/' CascadeKit/Sources/CascadeKit/DebugLog.swift; grep -n "Cascade\]" CascadeKit/Sources/CascadeKit/DebugLog.swift
       - name: Build for the simulator
         run: |
           set -o pipefail
@@ -20,8 +22,8 @@ jobs:
       - name: Drive it
         run: bash ../tmpci/run-ui.sh
       - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: ui, path: /tmp/out, retention-days: 3 }
+        name: Show it
+        run: bash ../tmpci/emit.sh
   others:
     runs-on: xcode-27
     timeout-minutes: 45

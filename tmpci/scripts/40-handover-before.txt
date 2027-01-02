@@ -1,0 +1,17 @@
+#args -cascade.noReports NO -cascade.noPreloadAhead YES
+#env LATENCY=800 KBPS=700
+wait:3
+tap:Library
+wait:1
+tap:Playlists
+wait:2
+tap:Late Night Drive
+wait:3
+tap:Play
+wait:90
+tap:Next
+wait:15
+tap:Next
+wait:15
+tap:Next
+wait:8
