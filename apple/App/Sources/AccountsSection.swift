@@ -13,8 +13,7 @@ extension SecretStore {
 /// signed out one to sign in again.
 struct AccountsSection: View {
     @Environment(AppState.self) private var state
-    @State private var signingIn: SignInRequest?
-    @State private var removing: Account?
+    @Binding var asking: Asking
     @State private var switching: String?
 
     /// What the sign-in screen opens with: one of these accounts again, or a new one.
@@ -24,21 +23,28 @@ struct AccountsSection: View {
         var username = ""
     }
 
+    /// What the section has open. The page shows it (`accountQuestions`): a sheet on a list's
+    /// section never appears.
+    struct Asking {
+        var signingIn: SignInRequest?
+        var removing: Account?
+    }
+
     var body: some View {
         Section {
             ForEach(state.accounts.list) { account in
                 row(account)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        if !isActive(account) { Button("Remove", role: .destructive) { removing = account } }
+                        if !isActive(account) { Button("Remove", role: .destructive) { asking.removing = account } }
                     }
                     .contextMenu {
-                        if !isActive(account) { Button("Remove Account", systemImage: "trash", role: .destructive) { removing = account } }
+                        if !isActive(account) { Button("Remove Account", systemImage: "trash", role: .destructive) { asking.removing = account } }
                     }
             }
             if !state.isOffline {
                 Button {
                     state.beginAddingAccount()
-                    signingIn = SignInRequest(server: state.config?.url ?? "")
+                    asking.signingIn = SignInRequest(server: state.config?.url ?? "")
                 } label: {
                     Label("Add Account\u{2026}", systemImage: "plus")
                 }
@@ -48,21 +54,6 @@ struct AccountsSection: View {
         } footer: {
             if state.accounts.list.count > 1 {
                 Text("Each account keeps its own libraries, smart playlists and downloads.")
-            }
-        }
-        .sheet(item: $signingIn, onDismiss: state.endAddingAccount) { request in
-            NavigationStack {
-                SignInView(adding: request).cxPageBackground()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { signingIn = nil } }
-                    }
-            }
-        }
-        .confirmation("Remove \(removing?.username ?? "this account")?",
-                      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                      message: "Its downloads and settings are deleted from this phone. Nothing changes on the server.") {
-            Button("Remove", role: .destructive) { [removing] in
-                if let removing { Task { await state.removeAccount(removing) } }
             }
         }
     }
@@ -76,7 +67,7 @@ struct AccountsSection: View {
             if account.signedOut {
                 guard !state.isOffline else { return }
                 state.beginAddingAccount(again: account)
-                signingIn = SignInRequest(server: account.server, username: account.username ?? "")
+                asking.signingIn = SignInRequest(server: account.server, username: account.username ?? "")
                 return
             }
             switching = account.id
@@ -109,6 +100,37 @@ struct AccountsSection: View {
         .buttonStyle(.plain)
         .accessibilityLabel(account.username ?? "Unknown")
         .accessibilityValue(active ? "Current account" : account.signedOut ? "Signed out" : account.server)
+    }
+}
+
+extension View {
+    /// The sign-in sheet and the remove question of `AccountsSection`, for the page it is on.
+    func accountQuestions(_ asking: Binding<AccountsSection.Asking>) -> some View {
+        modifier(AccountQuestions(asking: asking))
+    }
+}
+
+private struct AccountQuestions: ViewModifier {
+    @Environment(AppState.self) private var state
+    @Binding var asking: AccountsSection.Asking
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $asking.signingIn, onDismiss: state.endAddingAccount) { request in
+                NavigationStack {
+                    SignInView(adding: request).cxPageBackground()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { asking.signingIn = nil } }
+                        }
+                }
+            }
+            .confirmation("Remove \(asking.removing?.username ?? "this account")?",
+                          isPresented: Binding(get: { asking.removing != nil }, set: { if !$0 { asking.removing = nil } }),
+                          message: "Its downloads and settings are deleted from this phone. The account on the server stays.") {
+                Button("Remove", role: .destructive) { [removing = asking.removing] in
+                    if let removing { Task { await state.removeAccount(removing) } }
+                }
+            }
     }
 }
 #endif

@@ -16,7 +16,7 @@ for p in "$@"; do f=$(ls $here/scripts/$p-*.txt | head -1)
   n=$(basename $f .txt); mkdir -p $out/$n
   s=$(grep -v '^#' $f | tr '\n' '|' | sed 's/|$//'); a=$(grep '^#args ' $f | sed 's/^#args //'); e=$(grep '^#env ' $f | sed 's/^#env //')
   if [ -n "$e" ]; then kill $STUB; sleep 1; env $e LOG=$out/stub.log KEEP=1 node $here/stub/server.mjs & STUB=$!; fi
-  xcrun simctl uninstall $udid dev.fallwater.cascade
+  grep -q '^#keep' $f || xcrun simctl uninstall $udid dev.fallwater.cascade
   xcrun simctl spawn $udid log stream --level debug --style compact --predicate 'process CONTAINS "ascade"' > $out/$n/raw.log 2>/dev/null & L=$!
   xcrun simctl io $udid recordVideo --codec h264 --force $out/$n/video.mp4 >/dev/null 2>&1 & V=$!
   TEST_RUNNER_SCRIPT="$s" TEST_RUNNER_OUT_DIR=$out/$n TEST_RUNNER_APP_ARGS="$a" \

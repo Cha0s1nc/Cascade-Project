@@ -8,6 +8,9 @@ struct SettingsView: View {
     @State private var isLoading = true
     @State private var error: String?
     @State private var confirmingSignOut = false
+    #if os(iOS)
+    @State private var accountAsking = AccountsSection.Asking()
+    #endif
     @State private var username: String?
     @State private var quickConnectEnabled = false
     @State private var approveCode = ""
@@ -46,7 +49,7 @@ struct SettingsView: View {
         List {
             Group {
             #if os(iOS)
-            AccountsSection()
+            AccountsSection(asking: $accountAsking)
             OfflineModeSection()
             Section {
                 NavigationLink(value: AppRoute.downloads) {
@@ -107,6 +110,9 @@ struct SettingsView: View {
             .cxListRows()
         }
         .navigationTitle("Settings")
+        #if os(iOS)
+        .accountQuestions($accountAsking)
+        #endif
         .confirmation("Sign out?", isPresented: $confirmingSignOut, message: nextAccount) {
             Button("Sign Out", role: .destructive) {
                 Task { await state.signOut() }

@@ -30,7 +30,7 @@ shot:sam-home
 tap:Settings
 wait:1
 shot:two
-tap:jon
+tap:Jon
 wait:3
 shot:jon-home
 tap:Settings
@@ -44,7 +44,7 @@ wait:3
 tap:Settings
 wait:1
 shot:jon-out
-press:jon
+press:Jon
 wait:1
 shot:menu
 tap:Remove Account

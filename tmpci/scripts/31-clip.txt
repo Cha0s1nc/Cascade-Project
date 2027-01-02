@@ -1,0 +1,25 @@
+#keep
+wait:2
+tap:Library
+tap:Playlists
+wait:1
+tap:Late Night Drive
+wait:1
+tap:Play
+wait:1
+tapat:0.3,0.868
+wait:3
+slide:0.6,0.3>0.15,0.3
+wait:2
+tap:Next
+wait:2
+tap:Previous
+wait:2
+slide:0.3,0.3>0.45,0.3
+wait:1
+tap:Pause
+wait:2
+tap:Play
+wait:2
+slide:0.2,0.655>0.6,0.655
+wait:2

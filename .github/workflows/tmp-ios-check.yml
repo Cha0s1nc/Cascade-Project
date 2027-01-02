@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["40 41"]
+        part: ["50", "30 31"]
     timeout-minutes: 45
     defaults: { run: { working-directory: apple } }
     steps:
