@@ -67,6 +67,9 @@ struct PlaylistsView: View {
             .padding(.horizontal)
             .browseHeader()
             SmartPlaylistShelf()
+                #if os(iOS)
+                .padding(.top, 12)   // off the sort and New Playlist buttons
+                #endif
             LoadingOverlay(isLoading: isLoading, error: error, isEmpty: items.isEmpty, skeleton: .grid,
                            emptyTitle: "No playlists yet", emptyMessage: "Add a song to a new playlist from its menu.",
                            retry: { state.playlistMutated(); generation += 1 })

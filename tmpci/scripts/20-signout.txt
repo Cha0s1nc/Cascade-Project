@@ -14,6 +14,7 @@ maybe:Done
 tap:Settings
 wait:1
 shot:settings
+swipeup
 tap:Sign Out
 wait:1
 shot:signout

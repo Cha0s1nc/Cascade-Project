@@ -81,7 +81,7 @@ struct AccountsSection: View {
                     .font(.display(18))
                     .foregroundStyle(active ? Cx.ink : Cx.text)
                     .frame(width: 38, height: 38)
-                    .background(active ? Cx.accent : Cx.surface2, in: Circle())
+                    .background(active ? Cx.accent : Cx.text.opacity(0.1), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.username ?? "Unknown").cx(.row).foregroundStyle(Cx.text).lineLimit(1)

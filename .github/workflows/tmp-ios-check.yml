@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["50", "30 31"]
+        part: ["10 20 30 31"]
     timeout-minutes: 45
     defaults: { run: { working-directory: apple } }
     steps:
@@ -28,3 +28,28 @@ jobs:
       - if: always()
         name: Show it
         run: bash ../tmpci/emit.sh
+  others:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults: { run: { working-directory: apple } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen >/dev/null 2>&1 || true; xcodegen generate
+      - name: Kit tests
+        working-directory: apple/CascadeKit
+        run: set -o pipefail; swift test 2>&1 | grep -vE "^\[|✔|◇|Compiling|started" | tail -60
+      - name: tvOS
+        if: always()
+        run: set -o pipefail; xcodebuild -project Cascade.xcodeproj -scheme CascadetvOS -destination 'generic/platform=tvOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u | tail -40
+      - name: Mac
+        if: always()
+        run: set -o pipefail; xcodebuild -project Cascade.xcodeproj -scheme CascadeMac -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u | tail -40
+  commits:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen >/dev/null 2>&1 || true; bad=0
+          for c in 549a521b756a76a21e48352e0e5fad17e46fff23 9e364e57036aaf0930e3a1406b9ece6cbf6b10c0 a1a37a5b9b8bbd3777a8bb6247240e5061930b4b 4b71a4690f2dcb11b974c86e6ecc1f2dba2da074 626b49a6348ed64d9eb5e06dbd85a0f5e82ce858 3b5eeb92d6740ef8dcc64d8fb7de5094b516bf9f 86ca5de7566610f094553bf26e0bfb0449ba3a62; do git checkout -q -f $c; (cd apple; xcodegen generate >/dev/null; echo "== $(git log --oneline -1)"; set -o pipefail; xcodebuild -project Cascade.xcodeproj -scheme CascadeiOS -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u) || bad=1; done; exit $bad
