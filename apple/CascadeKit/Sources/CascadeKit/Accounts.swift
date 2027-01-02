@@ -21,11 +21,11 @@ public struct Account: Codable, Sendable, Equatable, Identifiable {
 }
 
 /// The keychain, or a dictionary in the tests.
-public struct SecretStore {
-    public var get: (String) -> String?
+public struct SecretStore: Sendable {
+    public var get: @Sendable (String) -> String?
     /// Nil removes it.
-    public var set: (String, String?) -> Void
-    public init(get: @escaping (String) -> String?, set: @escaping (String, String?) -> Void) {
+    public var set: @Sendable (String, String?) -> Void
+    public init(get: @escaping @Sendable (String) -> String?, set: @escaping @Sendable (String, String?) -> Void) {
         self.get = get
         self.set = set
     }
