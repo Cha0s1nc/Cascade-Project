@@ -14,11 +14,15 @@ import CascadeKit
 // speed, AirPlay (AVRoutePickerView), picture in picture, and VoiceOver labels.
 // Not done here, as before: lock screen controls during video.
 
-/// Which ways the app may face. The player narrows it to landscape for a
-/// landscape video and puts it back on the way out; AppDelegate reports it.
+/// Which ways the app may face. An iPhone stays upright everywhere but in a
+/// video: the player narrows it to landscape for a landscape video, lets a
+/// vertical one turn, and puts it back on the way out. An iPad turns freely.
+/// AppDelegate reports it.
 @MainActor
 enum OrientationLock {
-    private(set) static var mask: UIInterfaceOrientationMask = .allButUpsideDown
+    /// Everywhere outside the video player.
+    static let browsing: UIInterfaceOrientationMask = UIDevice.current.userInterfaceIdiom == .phone ? .portrait : .all
+    private(set) static var mask = browsing
 
     static func set(_ new: UIInterfaceOrientationMask) {
         guard new != mask else { return }
@@ -74,7 +78,7 @@ struct CascadeVideoPlayer: View {
             // shrink it to a strip. A vertical video may still turn.
             OrientationLock.set(landscape == true ? .landscape : .allButUpsideDown)
         }
-        .onDisappear { OrientationLock.set(.allButUpsideDown) }
+        .onDisappear { OrientationLock.set(OrientationLock.browsing) }
     }
 
     // MARK: Layout

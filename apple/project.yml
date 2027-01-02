@@ -50,10 +50,14 @@ targets:
         UIBackgroundModes: [audio]
         UIAppFonts: [fonts/Inter-400.ttf, fonts/Inter-500.ttf, fonts/Inter-600.ttf, fonts/Inter-700.ttf, fonts/HankenGrotesk-400.ttf, fonts/HankenGrotesk-500.ttf, fonts/HankenGrotesk-600.ttf, fonts/HankenGrotesk-700.ttf, fonts/HankenGrotesk-Italic-400.ttf, fonts/HankenGrotesk-Italic-600.ttf]
         UILaunchScreen: {}
-        # Declared so the build stops warning that a non-fullscreen app must
-        # support every orientation. Music browsing works in all of them.
+        # An iPhone launches and stays upright; the video player turns it
+        # (OrientationLock, whose answer replaces this one while the app runs).
+        # An iPad app that is not full screen has to support every orientation.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
     settings:
