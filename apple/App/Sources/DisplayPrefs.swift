@@ -11,6 +11,14 @@ import CascadeKit
 final class DisplayPrefs {
     static let shared = DisplayPrefs()
 
+    #if os(iOS)
+    /// The iPhone's Now Playing shows each cover as a record sleeve, with the
+    /// Vinyl changes for a crossfade and a skip (CoverStage), in place of the
+    /// cover slice. On unless turned off.
+    var vinyl: Bool { didSet { save(vinyl, "coverVinyl") } }
+    /// The record scratches as it is stopped and started by hand.
+    var recordScratch: Bool { didSet { save(recordScratch, "recordScratch") } }
+    #endif
     /// The crossfade cover slice (CoverSlice), and its timings in seconds.
     var coverSlice: Bool { didSet { save(coverSlice, "coverSlice") } }
     var coverSliceIn: Double { didSet { save(coverSliceIn, "coverSliceIn") } }
@@ -42,6 +50,10 @@ final class DisplayPrefs {
         func choice<T: RawRepresentable>(_ k: String, _ fallback: T) -> T where T.RawValue == String {
             d.string(forKey: "cascade." + k).flatMap(T.init(rawValue:)) ?? fallback
         }
+        #if os(iOS)
+        vinyl = bool("coverVinyl")
+        recordScratch = bool("recordScratch")
+        #endif
         coverSlice = bool("coverSlice")
         coverSliceStyle = choice("coverSliceStyle", .slice)
         coverSliceDirection = choice("coverSliceDirection", .upLeft)
@@ -94,7 +106,7 @@ struct CoverSliceOverlay: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task(id: player.crossfadeArt) {
-            guard let art = player.crossfadeArt, prefs.coverSlice, !reduceMotion else { live = nil; return }
+            guard let art = player.crossfadeArt, art.outgoing != art.incoming, prefs.coverSlice, !reduceMotion else { live = nil; return }
             let leaves = art.started.addingTimeInterval(min(art.cutAt?.timeIntervalSince(art.started) ?? art.duration, art.duration)
                                                         + prefs.coverSlideOut)
             guard leaves > Date() else { live = nil; return }
@@ -189,29 +201,37 @@ struct DisplaySettingsSection: View {
 
     var body: some View {
         Section {
+            #if os(iOS)
+            Picker("Covers", selection: coverStyle) {
+                Text("Vinyl").tag(CoverStyle.vinyl)
+                ForEach(Array(zip(CoverSlice.Style.allCases, ["Slice", "Fade", "Push"])), id: \.0) { Text($0.1).tag(CoverStyle.slice($0.0)) }
+                Text("None").tag(CoverStyle.still)
+            }
+            if prefs.vinyl {
+                Toggle("Record scratch", isOn: $prefs.recordScratch)
+            } else if prefs.coverSlice {
+                sliceOptions
+            }
+            #else
             Toggle("Animate covers on crossfade", isOn: $prefs.coverSlice)
             if prefs.coverSlice {
                 picker("Style", $prefs.coverSliceStyle, ["Slice", "Fade", "Push"])
-                if prefs.coverSliceStyle != .fade {
-                    picker("Direction", $prefs.coverSliceDirection,
-                           ["Up and left", "Up", "Up and right", "Right", "Down and right", "Down", "Down and left", "Left"])
-                }
-                picker("Hold", $prefs.coverSliceHold, ["Half and half", "Mostly the old cover", "Mostly the new cover", "No hold, sweep across the fade"])
-                if prefs.coverSliceHold != .sweep { seconds("Cut in", $prefs.coverSliceIn, CoverSlice.sliceInRange) }
-                seconds("Slide out", $prefs.coverSlideOut, CoverSlice.slideOutRange)
-                picker("Easing", $prefs.coverSliceEasing, ["Smooth", "Snappy", "Linear"])
-                if prefs.coverSliceStyle == .slice {
-                    picker("Seam", $prefs.coverSliceSeam, ["White", "Accent color", "Off"])
-                    if prefs.coverSliceSeam != .off { percent("Seam glow", $prefs.coverSliceGlow) }
-                }
-                if prefs.coverSliceStyle != .fade { percent("Edge shadow", $prefs.coverSliceShadow) }
+                sliceOptions
             }
+            #endif
             Toggle("Fade background colors between songs", isOn: $prefs.colorFade)
             if prefs.colorFade { seconds("Fade on skip", $prefs.colorFadeSeconds, DisplayPrefs.colorFadeRange) }
         } header: {
             Text("Transitions")
         } footer: {
+            #if os(iOS)
+            Text(prefs.vinyl
+                 ? "Each cover is a sleeve with its record turning beside it. A skip tosses the sleeve away; with Crossfade on, both records are out while both songs play. Record scratch is the sound of a hand on the record when you pause or play here."
+                 : "With Crossfade on, the old cover makes way for the new one: Slice cuts it away, Fade dissolves it, Push slides the new one in (a diagonal push goes straight sideways).")
+            + Text(" The background's colors fade with the music, or for the set time on a skip. Reduce Motion turns all of it off.")
+            #else
             Text("During a crossfade the old cover makes way for the new one (Slice cuts it away, Fade dissolves it, Push slides the new one in; a diagonal push goes straight sideways) and the background's colors fade with the music; on a skip the colors fade for the set time. The slice needs Crossfade on; the color fade needs the album-art colors. Reduce Motion turns both off.")
+            #endif
         }
         Section {
             Toggle("Explicit marks", isOn: $prefs.explicitMarks)
@@ -222,6 +242,38 @@ struct DisplaySettingsSection: View {
             Text("With Cascade Server 1.1 on your server: an E after explicit songs, and an album's cover.mp4 playing in place of its cover.")
         }
     }
+
+    /// The slice's own settings, for the style picked.
+    @ViewBuilder private var sliceOptions: some View {
+        if prefs.coverSliceStyle != .fade {
+            picker("Direction", $prefs.coverSliceDirection,
+                   ["Up and left", "Up", "Up and right", "Right", "Down and right", "Down", "Down and left", "Left"])
+        }
+        picker("Hold", $prefs.coverSliceHold, ["Half and half", "Mostly the old cover", "Mostly the new cover", "No hold, sweep across the fade"])
+        if prefs.coverSliceHold != .sweep { seconds("Cut in", $prefs.coverSliceIn, CoverSlice.sliceInRange) }
+        seconds("Slide out", $prefs.coverSlideOut, CoverSlice.slideOutRange)
+        picker("Easing", $prefs.coverSliceEasing, ["Smooth", "Snappy", "Linear"])
+        if prefs.coverSliceStyle == .slice {
+            picker("Seam", $prefs.coverSliceSeam, ["White", "Accent color", "Off"])
+            if prefs.coverSliceSeam != .off { percent("Seam glow", $prefs.coverSliceGlow) }
+        }
+        if prefs.coverSliceStyle != .fade { percent("Edge shadow", $prefs.coverSliceShadow) }
+    }
+
+    #if os(iOS)
+    /// The iPhone's one choice over two settings: the vinyl sleeves, or the plain cover
+    /// with its crossfade animation (or none).
+    private enum CoverStyle: Hashable { case vinyl, slice(CoverSlice.Style), still }
+    private var coverStyle: Binding<CoverStyle> {
+        Binding {
+            prefs.vinyl ? .vinyl : prefs.coverSlice ? .slice(prefs.coverSliceStyle) : .still
+        } set: { style in
+            prefs.vinyl = style == .vinyl
+            if style != .vinyl { prefs.coverSlice = style != .still }
+            if case .slice(let s) = style { prefs.coverSliceStyle = s }
+        }
+    }
+    #endif
 
     /// A menu over a CoverSlice choice, its cases labeled in order.
     private func picker<T: CaseIterable & Hashable>(_ name: String, _ value: Binding<T>, _ labels: [String]) -> some View

@@ -70,6 +70,11 @@ struct NowPlayingView: View {
     @ScaledMetric(relativeTo: .caption2) private var badgeSize: CGFloat = 9
     /// Bumped by the play/pause button only, for its haptic: a pause from the lock screen
     /// or the end of the queue is not a tap here.
+    #if os(iOS)
+    /// The records beside the cover, and the sound of stopping one (CoverStage).
+    @State private var table = Turntable()
+    @State private var scratch = RecordScratch()
+    #endif
     @State private var playTaps = 0
     /// The gray of secondary text on the album-art background, lighter with Increase
     /// Contrast on: over a pale cover 55% white is hard to read.
@@ -219,14 +224,16 @@ struct NowPlayingView: View {
 
     private var iosBody: some View {
         GeometryReader { geo in
-            let bigSide = min(geo.size.width - 56, geo.size.height * 0.46)
+            // Room at the right for the record and the covers waiting behind (CoverStage),
+            // the cover itself in line with the title.
+            let bigSide = min((geo.size.width - 42) / (1 + Vinyl.step * 2 + 0.02), geo.size.height * 0.46)
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     if mode == .artwork {
                         // Clear of the top row (the close chevron).
                         Spacer(minLength: 44)
                         artworkSlot(side: bigSide)
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         Spacer(minLength: 24)
                         titleRow(compact: false)
                             .transition(reduceMotion ? .opacity
@@ -315,6 +322,10 @@ struct NowPlayingView: View {
             guard !Task.isCancelled, lyricsShowing else { return }
             withAnimation(.linear(duration: Motion.long)) { controlsHidden = true }
         }
+        #if os(iOS)
+        .onChange(of: player.isPaused, initial: true) { table.turn(!player.isPaused, byHand: false) }
+        .task(id: DisplayPrefs.shared.recordScratch) { if DisplayPrefs.shared.recordScratch { scratch.prepare() } }
+        #endif
         .onAppear(perform: updateRouteName)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             updateRouteName()
@@ -337,25 +348,7 @@ struct NowPlayingView: View {
     /// animated around a fixed-size view). Loaded once at the big size.
     private func movingArtwork(resolution: CGFloat) -> some View {
         let big = mode == .artwork
-        return ArtworkView(itemId: artId, size: resolution, fillsFrame: true, animated: true)
-            .background(alignment: .topLeading) {
-                // The board's two cards fanned out behind the cover, only behind the big one.
-                GeometryReader { g in
-                    let w = g.size.width
-                    ZStack(alignment: .topLeading) {
-                        // Cover-sized and less fanned than the board's: the phone's cover is wider
-                        // than its art, and the board's spread would run to the screen's edge.
-                        RoundedRectangle(cornerRadius: w * 0.06).fill(Color(dark: 0x4A3A4E, light: 0xC9B8CC))
-                            .frame(width: w, height: w).offset(x: w * 0.06, y: w * 0.06)
-                        RoundedRectangle(cornerRadius: w * 0.06).fill(Color(dark: 0x2E5A55, light: 0xA9CCC6))
-                            .frame(width: w, height: w).offset(x: w * 0.03, y: w * 0.03)
-                    }
-                    .opacity(big ? 1 : 0)
-                }
-            }
-            .overlay { CoverSliceOverlay(player: player, size: resolution).clipShape(ProportionalRoundedRectangle()) }
-            .overlay { LoadingCoverOverlay(active: player.isWaitingToPlay, large: big).clipShape(ProportionalRoundedRectangle()) }
-            .shadow(color: .black.opacity(big ? 0.35 : 0.2), radius: big ? 24 : 6, y: big ? 12 : 3)
+        return CoverStage(player: player, table: table, big: big, resolution: resolution)
             // Apple's artwork breathes with playback: full size while playing,
             // eased back a little when paused. Only the big one does.
             .scaleEffect(big && player.isPaused ? 0.86 : 1)
@@ -554,6 +547,18 @@ struct NowPlayingView: View {
                         .font(.system(size: badgeSize, weight: .semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
+    /// The record is stopped and started by hand here, and that is heard; from anywhere
+    /// else (the lock screen, the sleep timer) it only slows down.
+    private func playPressed() {
+        player.togglePlayPause()
+        playTaps += 1
+        #if os(iOS)
+        let on = !player.isPaused, prefs = DisplayPrefs.shared
+        table.turn(on, byHand: true)
+        if mode == .artwork, prefs.vinyl, prefs.recordScratch, !reduceMotion { scratch.play(on, volume: player.isMuted ? 0 : player.volume) }
+        #endif
+    }
+
                         .overlay(Capsule().stroke(.white.opacity(0.35)))
                 }
                 Spacer()
@@ -587,7 +592,7 @@ struct NowPlayingView: View {
             }
             .accessibilityLabel("Previous")
             Spacer()
-            Button { player.togglePlayPause(); playTaps += 1 } label: {
+            Button { playPressed() } label: {
                 // The board's accent circle, glowing a little.
                 Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
                     .font(.system(size: min(playGlyph, 64) * 0.7, weight: .bold))

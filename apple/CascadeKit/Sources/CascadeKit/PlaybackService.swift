@@ -27,8 +27,8 @@ public final class PlaybackService {
     // MARK: - What a view can read
 
     public private(set) var item: JfItem?
-    /// The crossfade now changing the cover, for the cover slice (CoverSlice).
-    /// Set as a fade starts between songs with different covers; `cutAt` is set
+    /// The crossfade now changing the song, for the cover slice (CoverSlice) and the
+    /// vinyl change. Set as a fade starts, also between songs with one cover; `cutAt` is set
     /// when it ends, early or not. Left in place after, harmlessly in the past.
     public private(set) var crossfadeArt: CrossfadeArt?
     /// When playback last moved on to the next song by itself, through a crossfade or at a
@@ -39,6 +39,18 @@ public final class PlaybackService {
     /// repeat-all, nothing under repeat-one or at the end. The lyrics preview it.
     public var autoNextItem: JfItem? {
         guard case .play(let index) = advanceOnEnd(length: queue.items.count, index: queue.index, repeatMode: repeatMode),
+              index != queue.index else { return nil }
+        return queue.items[index]
+    }
+
+    /// The next songs in the queue, nearest first (upcomingItems).
+    public func upcoming(_ limit: Int) -> [JfItem] {
+        isRadio ? [] : upcomingItems(queue, repeatMode: repeatMode, limit: limit)
+    }
+
+    /// The song the previous button goes back to, or nil when it would do nothing.
+    public var previousItem: JfItem? {
+        guard !isRadio, let index = manualPreviousIndex(length: queue.items.count, index: queue.index, repeatMode: repeatMode),
               index != queue.index else { return nil }
         return queue.items[index]
     }
@@ -1246,7 +1258,7 @@ public final class PlaybackService {
             return
         }
         let incomingArt = item.map { $0.albumId ?? $0.id }
-        if let outgoingArt, let incomingArt, outgoingArt != incomingArt {
+        if let outgoingArt, let incomingArt {
             crossfadeArt = CrossfadeArt(outgoing: outgoingArt, incoming: incomingArt, started: Date(), duration: fade)
         }
 
