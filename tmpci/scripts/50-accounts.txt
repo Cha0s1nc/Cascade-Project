@@ -1,6 +1,5 @@
 #env LATENCY=0
 wait:3
-maybe:Get Started
 tap:https://jellyfin.example.com
 type:http://127.0.0.1:8096
 tap:Username
@@ -8,9 +7,11 @@ type:jon
 tap:Password
 type:x
 tap:Sign In
-wait:4
+wait:5
+maybe:Not Now
 maybe:Done
 wait:1
+maybe:Done
 tap:Settings
 wait:1
 shot:one
@@ -23,7 +24,8 @@ tap:Password
 type:x
 swipeup
 tap:Sign In
-wait:3
+wait:4
+maybe:Not Now
 shot:sam-home
 tap:Settings
 wait:1

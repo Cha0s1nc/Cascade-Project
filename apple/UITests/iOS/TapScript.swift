@@ -52,8 +52,9 @@ final class TapScript: XCTestCase {
             case "tap":
                 try find(app, arg).tap()
             case "maybe":
-                let match = app.buttons[arg].firstMatch
-                if match.waitForExistence(timeout: 3) { match.tap() }
+                // The app's, or the system's ("Save Password?").
+                let mine = app.buttons[arg].firstMatch, theirs = springboard.buttons[arg].firstMatch
+                if mine.waitForExistence(timeout: 2) { mine.tap() } else if theirs.waitForExistence(timeout: 1) { theirs.tap() }
             case "alert":
                 let button = app.alerts.buttons[arg].firstMatch
                 XCTAssertTrue(button.waitForExistence(timeout: 10), "no alert with \(arg)")
