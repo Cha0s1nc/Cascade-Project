@@ -12,7 +12,7 @@ xcrun simctl list devices | grep $udid
 xcrun simctl boot $udid; xcrun simctl bootstatus $udid -b >/dev/null
 xcrun simctl status_bar $udid override --time 9:41 --batteryLevel 100 --batteryState charged
 run=$(ls /tmp/dd/Build/Products/*.xctestrun | head -1); fail=0
-for f in $here/scripts/*.txt; do
+for p in "$@"; do f=$(ls $here/scripts/$p-*.txt | head -1)
   n=$(basename $f .txt); mkdir -p $out/$n
   s=$(grep -v '^#' $f | tr '\n' '|' | sed 's/|$//'); a=$(grep '^#args ' $f | sed 's/^#args //'); e=$(grep '^#env ' $f | sed 's/^#env //')
   if [ -n "$e" ]; then kill $STUB; sleep 1; env $e LOG=$out/stub.log KEEP=1 node $here/stub/server.mjs & STUB=$!; fi

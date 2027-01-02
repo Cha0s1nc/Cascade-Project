@@ -8,6 +8,10 @@ concurrency: { group: "tmp-ios-${{ github.run_id }}" }
 jobs:
   ui:
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["10 20", "30", "40 41", "50"]
     timeout-minutes: 45
     defaults: { run: { working-directory: apple } }
     steps:
@@ -20,7 +24,7 @@ jobs:
           set -o pipefail
           xcodebuild -project Cascade.xcodeproj -scheme CascadeiOS -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | grep -E "error:|warning: .*App/Sources|BUILD|TEST BUILD" | sort -u | tail -60
       - name: Drive it
-        run: bash ../tmpci/run-ui.sh
+        run: bash ../tmpci/run-ui.sh 00 ${{ matrix.part }}
       - if: always()
         name: Show it
         run: bash ../tmpci/emit.sh
