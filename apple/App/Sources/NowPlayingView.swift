@@ -2,7 +2,6 @@ import SwiftUI
 import CascadeKit
 #if os(iOS)
 import AVKit
-import MediaPlayer
 #endif
 
 // The Mac has its own Now Playing overlay in App/Mac.
@@ -70,12 +69,12 @@ struct NowPlayingView: View {
     @ScaledMetric(relativeTo: .caption2) private var badgeSize: CGFloat = 9
     /// Bumped by the play/pause button only, for its haptic: a pause from the lock screen
     /// or the end of the queue is not a tap here.
+    @State private var playTaps = 0
     #if os(iOS)
     /// The records beside the cover, and the sound of stopping one (CoverStage).
     @State private var table = Turntable()
     @State private var scratch = RecordScratch()
     #endif
-    @State private var playTaps = 0
     /// The gray of secondary text on the album-art background, lighter with Increase
     /// Contrast on: over a pale cover 55% white is hard to read.
     private var dimInk: Double { contrast == .increased ? 0.85 : 0.55 }
@@ -322,11 +321,11 @@ struct NowPlayingView: View {
             guard !Task.isCancelled, lyricsShowing else { return }
             withAnimation(.linear(duration: Motion.long)) { controlsHidden = true }
         }
+        .onAppear(perform: updateRouteName)
         #if os(iOS)
         .onChange(of: player.isPaused, initial: true) { table.turn(!player.isPaused, byHand: false) }
         .task(id: DisplayPrefs.shared.recordScratch) { if DisplayPrefs.shared.recordScratch { scratch.prepare() } }
         #endif
-        .onAppear(perform: updateRouteName)
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             updateRouteName()
         }
@@ -504,38 +503,21 @@ struct NowPlayingView: View {
 
     private var shownPosition: Double { isScrubbing ? scrubPosition : player.positionSeconds }
 
-    /// A thin bar that thickens under the finger, like Apple's. Drag anywhere
-    /// on it; the seek happens on release, not on every movement.
+    /// A thin bar, thicker and with a handle under the finger. The seek happens on
+    /// release, not on every movement.
     private var scrubber: some View {
         VStack(spacing: 7) {
-            GeometryReader { bar in
-                let duration = max(player.durationSeconds, 1)
-                let fraction = min(1, max(0, shownPosition / duration))
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.22))
-                    Capsule().fill(Cx.accent.opacity(isScrubbing ? 1 : 0.9))
-                        .frame(width: fraction * bar.size.width)
+            let duration = max(player.durationSeconds, 1)
+            SlideBar(value: shownPosition / duration, dragging: isScrubbing, fill: Cx.accent) { value in
+                isScrubbing = true
+                scrubPosition = value * duration
+            } ended: {
+                let target = scrubPosition
+                Task {
+                    await player.seek(to: target)
+                    isScrubbing = false
                 }
-                .frame(height: isScrubbing ? 12 : 7)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { drag in
-                            if !isScrubbing { isScrubbing = true }
-                            scrubPosition = min(1, max(0, drag.location.x / bar.size.width)) * duration
-                        }
-                        .onEnded { _ in
-                            let target = scrubPosition
-                            Task {
-                                await player.seek(to: target)
-                                isScrubbing = false
-                            }
-                        }
-                )
             }
-            .frame(height: 22)
-            .animation(.spring(duration: 0.25), value: isScrubbing)
 
             HStack {
                 Text(clock(shownPosition))
@@ -621,12 +603,10 @@ struct NowPlayingView: View {
         .buttonStyle(.plain)
     }
 
-    /// The system volume, as Apple Music shows it, rather than the player's
-    /// own gain.
     private var volume: some View {
         HStack(spacing: 12) {
             Image(systemName: "speaker.fill")
-            SystemVolumeSlider().frame(height: 34)
+            SystemVolumeBar().frame(height: 34)
             Image(systemName: "speaker.wave.3.fill")
         }
         .scaledFont(.caption)
@@ -789,18 +769,6 @@ private struct RoutePicker: UIViewRepresentable {
     }
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
-}
-
-/// The system volume slider. MPVolumeView is the only public way to show and
-/// set it; it draws nothing in the Simulator.
-private struct SystemVolumeSlider: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView()
-        view.tintColor = .white
-        return view
-    }
-
-    func updateUIView(_ view: MPVolumeView, context: Context) {}
 }
 #endif
 #endif
