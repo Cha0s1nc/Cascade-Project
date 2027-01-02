@@ -77,14 +77,23 @@ struct SmartPlaylistShelf: View {
 
     private func tile(_ name: String, _ subtitle: String, _ symbol: String, _ colors: [Color]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            ProportionalRoundedRectangle()
-                .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: side, height: side)
-                .overlay { Image(systemName: symbol).scaledFont(.largeTitle).foregroundStyle(.white) }
+            SmartCover(symbol: symbol, colors: colors).frame(width: side, height: side)
             Text(name).scaledFont(.caption).lineLimit(1)
             Text(subtitle).scaledFont(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(width: side, alignment: .leading)
+    }
+}
+
+/// A smart playlist's picture: its symbol on a wash of color.
+private struct SmartCover: View {
+    let symbol: String
+    let colors: [Color]
+
+    var body: some View {
+        ProportionalRoundedRectangle()
+            .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay { Image(systemName: symbol).scaledFont(.largeTitle).foregroundStyle(.white) }
     }
 }
 
@@ -112,6 +121,9 @@ struct SmartPlaylistView: View {
 
     private var listBody: some View {
         List {
+            #if os(iOS)
+            phoneHeader.songListHeader()
+            #else
             HStack(spacing: 12) {
                 Button { Task { await state.player?.play(tracks) } } label: {
                     Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
@@ -124,22 +136,24 @@ struct SmartPlaylistView: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .disabled(tracks.isEmpty)
-            #if os(iOS)
-            .listRowSeparator(.hidden)
             #endif
             ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                Button { Task { await state.player?.play(tracks, startIndex: index) } } label: {
-                    TrackRow(track: track)
-                }
-                .buttonStyle(.plain)
-                .trackContextMenu(track)
+                SongRow(track: track) { Task { await state.player?.play(tracks, startIndex: index) } }
+                    #if os(tvOS)
+                    .trackContextMenu(track)
+                    #endif
             }
             if tracks.isEmpty {
                 LoadingOverlay(isLoading: isLoading, error: error, isEmpty: true, skeleton: .rows,
                                emptyTitle: "No songs match", retry: { Task { await load() } })
+                    .songListHeader()
             }
         }
+        .songList()
         .navigationTitle(name)
+        #if os(iOS)
+        .toolbarTitleDisplayMode(.inline)
+        #endif
         .toolbar {
             if userPlaylist != nil {
                 ToolbarItem {
@@ -155,7 +169,7 @@ struct SmartPlaylistView: View {
         .sheet(isPresented: $editing) {
             if let userPlaylist { SmartPlaylistEditor(playlist: userPlaylist).environment(state) }
         }
-        .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .confirmation("Delete \(name)?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) {
                 state.deleteSmartPlaylist(id: kind)
                 dismiss()
@@ -165,6 +179,29 @@ struct SmartPlaylistView: View {
         // Again after editing: the rules are part of the key.
         .task(id: userPlaylist) { await load() }
     }
+
+    #if os(iOS)
+    /// As a playlist's header, over the tile it has on the Playlists page.
+    private var phoneHeader: some View {
+        let look = builtIns.first { $0.kind == kind }
+        return VStack(spacing: 0) {
+            SmartCover(symbol: look?.symbol ?? "line.3.horizontal.decrease", colors: look?.colors ?? [.purple, .indigo])
+                .frame(width: 200, height: 200)
+                .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
+            Text(name).cx(.hero).foregroundStyle(Cx.text)
+                .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+                .padding(.top, 20)
+            Text(tracks.isEmpty ? " " : "\(cxCount(tracks.count, "song")), \(QueueMeta.formatSpan(tracks.reduce(0) { $0 + ($1.runTimeTicks.map(seconds(fromTicks:)) ?? 0) }))")
+                .cx(.small).foregroundStyle(Cx.text2).padding(.top, 6)
+            PlayShuffleButtons { Task { await state.player?.play(tracks) } }
+                shuffle: { Task { await playShuffled(tracks, on: state.player) } }
+                .disabled(tracks.isEmpty)
+                .padding(.top, 20)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
+    }
+    #endif
 
     private func load() async {
         guard let client = state.client else { return }

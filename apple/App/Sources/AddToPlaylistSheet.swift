@@ -32,11 +32,27 @@ struct AddToPlaylistSheet: View {
                 } label: {
                     Label("New Playlist", systemImage: "plus")
                 }
+                .songListRow()
                 LoadingOverlay(isLoading: isLoading, error: error, isEmpty: playlists.isEmpty)
+                    .songListHeader()
                 ForEach(playlists) { playlist in
                     Button {
                         Task { await add(to: playlist.id) }
                     } label: {
+                        #if os(iOS)
+                        HStack(spacing: 14) {
+                            ArtworkView(itemId: playlist.id, size: 48)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(playlist.name ?? "Playlist").font(.cxBody(16)).foregroundStyle(Cx.text).lineLimit(1)
+                                if let count = playlist.childCount {
+                                    Text(cxCount(count, "song")).font(.cxBody(13)).foregroundStyle(Cx.text2)
+                                }
+                            }
+                            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                        #else
                         HStack {
                             Text(playlist.name ?? "Playlist")
                             Spacer()
@@ -44,9 +60,12 @@ struct AddToPlaylistSheet: View {
                                 Text("\(count)").foregroundStyle(.secondary)
                             }
                         }
+                        #endif
                     }
+                    .songListRow()
                 }
             }
+            .songList()
             .disabled(isSaving || tracks.isEmpty)
             .navigationTitle(tracks.count == 1 ? "Add to Playlist" : "Add \(tracks.count) Songs")
             .toolbar {

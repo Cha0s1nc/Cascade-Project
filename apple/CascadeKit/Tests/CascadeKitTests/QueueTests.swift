@@ -143,4 +143,18 @@ struct SortTests {
         var b = JfItem(id: "2", name: "First");  b.album = "Same"
         #expect(sortSongs([a, b], by: .album).map(\.id) == ["2", "1"])
     }
+
+    @Test func whatWaitsBehindTheCoverIsWhatNextWouldPlay() {
+        let items = ["a", "b", "c", "d"].map { JfItem(id: $0) }
+        func ids(_ index: Int, _ mode: RepeatMode, _ limit: Int = 3) -> [String] {
+            upcomingItems(QueueOrder(items: items, index: index), repeatMode: mode, limit: limit).map(\.id)
+        }
+        #expect(ids(0, .none) == ["b", "c", "d"])
+        #expect(ids(2, .none) == ["d"])
+        #expect(ids(3, .none) == [])
+        #expect(ids(2, .all) == ["d", "a", "b"])
+        #expect(ids(3, .all, 9) == ["a", "b", "c"])
+        #expect(ids(1, .one, 1) == ["c"])
+        #expect(upcomingItems(QueueOrder(), repeatMode: .all, limit: 3).isEmpty)
+    }
 }

@@ -195,6 +195,9 @@ struct PlaylistDetailView: View {
     @State private var newName = ""
     @State private var confirmingDelete = false
     @State private var editingDetails = false
+    #if os(iOS)
+    @State private var editMode = EditMode.inactive
+    #endif
 
     init(playlist: JfItem) {
         self.playlist = playlist
@@ -212,21 +215,15 @@ struct PlaylistDetailView: View {
     private var listBody: some View {
         List {
             #if os(iOS)
-            phoneHeader
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            phoneHeader.songListHeader()
             #else
             header
             #endif
             ForEach(Array(tracks.enumerated()), id: \.element.entryId) { index, track in
-                Button {
+                SongRow(track: track) {
                     RecentPlaylists.touch(playlist.id)
                     Task { await state.player?.play(tracks, startIndex: index) }
-                } label: {
-                    TrackRow(track: track)
                 }
-                .buttonStyle(.plain)
                 #if os(tvOS)
                 .contextMenu {
                     if index > 0 {
@@ -249,12 +246,21 @@ struct PlaylistDetailView: View {
             }
             #endif
             LoadingOverlay(isLoading: isLoading, error: error, isEmpty: tracks.isEmpty, skeleton: .rows)
+                .songListHeader()
         }
+        .songList()
         .navigationTitle(name)
         #if os(iOS)
+        // The header under it has the name, large.
+        .toolbarTitleDisplayMode(.inline)
+        .environment(\.editMode, $editMode)
         .toolbar {
-            DownloadButton(item: playlist)
-            EditButton()
+            if editMode.isEditing {
+                Button("Done") { withAnimation { editMode = .inactive } }
+            } else {
+                DownloadButton(item: playlist)
+                moreMenu
+            }
         }
         #endif
         .alert("Rename Playlist", isPresented: $renaming) {
@@ -262,10 +268,8 @@ struct PlaylistDetailView: View {
             Button("Cancel", role: .cancel) {}
             Button("Save") { Task { await rename() } }
         }
-        .confirmationDialog("Delete \u{201C}\(name)\u{201D}?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .confirmation("Delete \u{201C}\(name)\u{201D}?", isPresented: $confirmingDelete, message: "The songs stay in your library.") {
             Button("Delete Playlist", role: .destructive) { Task { await deletePlaylist() } }
-        } message: {
-            Text("The songs stay in your library.")
         }
         .writeErrorAlert($writeError)
         #if os(iOS)
@@ -300,13 +304,26 @@ struct PlaylistDetailView: View {
             }
             .disabled(tracks.isEmpty)
         } icons: {
-            CxIconButton(symbol: "pencil", help: "Rename") { newName = name; renaming = true }
-            if detailsRoute != nil {
-                CxIconButton(symbol: "photo", help: "Picture and Description") { editingDetails = true }
-            }
-            CxIconButton(symbol: "trash", help: "Delete", tint: Cx.like) { confirmingDelete = true }
+            EmptyView()
         }
         .buttonStyle(.plain)
+    }
+
+    /// What changes the playlist, behind one button as in Apple Music, rather than a row of
+    /// buttons over the songs.
+    private var moreMenu: some View {
+        Menu {
+            Button("Edit Songs", systemImage: "line.3.horizontal") { withAnimation { editMode = .active } }
+                .disabled(tracks.isEmpty)
+            Button("Rename", systemImage: "pencil") { newName = name; renaming = true }
+            if detailsRoute != nil {
+                Button("Picture and Description", systemImage: "photo") { editingDetails = true }
+            }
+            Button("Delete Playlist", systemImage: "trash", role: .destructive) { confirmingDelete = true }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel("More")
     }
     #endif
 

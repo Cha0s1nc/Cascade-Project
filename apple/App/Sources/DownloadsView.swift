@@ -128,16 +128,13 @@ struct DownloadsView: View {
                 await offline.syncFollowed(client: client)
             }
         }
-        .confirmationDialog("Discard the plays from while you were offline?", isPresented: $confirmingDiscard,
-                            titleVisibility: .visible) {
+        .confirmation("Discard the plays from while you were offline?", isPresented: $confirmingDiscard,
+                      message: "They will not be added to your history.") {
             Button("Discard", role: .destructive) {
                 Task { if let offline = state.offline, let client = state.client { await offline.discardHeldPlays(client: client) } }
             }
-        } message: {
-            Text("They will not be added to your history.")
         }
-        .confirmationDialog("Remove every download from this device?", isPresented: $confirmingRemoveAll,
-                            titleVisibility: .visible) {
+        .confirmation("Remove every download from this device?", isPresented: $confirmingRemoveAll) {
             Button("Remove All", role: .destructive) { Task { await state.offline?.removeAll() } }
         }
     }
@@ -239,24 +236,25 @@ struct DownloadedCollectionView: View {
         List {
             ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
                 let ready = state.offline?.localFile(track.id) != nil
-                Button {
-                    let start = playable.firstIndex { $0.id == track.id } ?? 0
-                    if isVideo { Task { await state.playVideo(playable, startIndex: start) } }
-                    else { Task { await state.player?.play(playable, startIndex: start) } }
-                } label: {
-                    HStack {
-                        if isVideo { VideoRow(item: track) } else { TrackRow(track: track) }
-                        if !ready {
-                            Image(systemName: "arrow.down.circle.dotted")
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel("Not downloaded yet")
+                let start = playable.firstIndex { $0.id == track.id } ?? 0
+                if isVideo {
+                    Button {
+                        Task { await state.playVideo(playable, startIndex: start) }
+                    } label: {
+                        HStack {
+                            VideoRow(item: track)
+                            if !ready { NotDownloadedMark() }
                         }
                     }
+                    .buttonStyle(.plain)
+                    .disabled(!ready)
+                    .songListRow()
+                } else {
+                    SongRow(track: track, ready: ready) { Task { await state.player?.play(playable, startIndex: start) } }
                 }
-                .buttonStyle(.plain)
-                .disabled(!ready)
             }
         }
+        .songList()
         .navigationTitle(state.offline?.savedItem(id)?.name ?? "Download")
         .toolbar {
             if !playable.isEmpty && !isVideo {
@@ -315,13 +313,11 @@ private struct DownloadLimitQuestion: ViewModifier {
 
     func body(content: Content) -> some View {
         @Bindable var state = state
-        content.confirmationDialog("How much space may downloads use?", isPresented: $state.askingDownloadLimit,
-                                   titleVisibility: .visible) {
+        content.confirmation("How much space may downloads use?", isPresented: $state.askingDownloadLimit,
+                             message: "Downloads stop when they reach it. You can change this in Downloads.") {
             ForEach(AppState.downloadLimitChoices, id: \.self) { gb in
                 Button(AppState.limitLabel(gb)) { state.answerDownloadLimit(gb) }
             }
-        } message: {
-            Text("Downloads stop when they reach it. You can change this in Downloads.")
         }
     }
 }

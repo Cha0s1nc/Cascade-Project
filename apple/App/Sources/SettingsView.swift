@@ -97,7 +97,7 @@ struct SettingsView: View {
             .cxListRows()
         }
         .navigationTitle("Settings")
-        .confirmationDialog("Sign out?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+        .confirmation("Sign out?", isPresented: $confirmingSignOut) {
             Button("Sign Out", role: .destructive) {
                 Task { await state.signOut() }
             }

@@ -2,7 +2,6 @@ import SwiftUI
 import CascadeKit
 #if os(iOS)
 import AVKit
-import MediaPlayer
 #endif
 
 // The Mac has its own Now Playing overlay in App/Mac.
@@ -71,6 +70,11 @@ struct NowPlayingView: View {
     /// Bumped by the play/pause button only, for its haptic: a pause from the lock screen
     /// or the end of the queue is not a tap here.
     @State private var playTaps = 0
+    #if os(iOS)
+    /// The records beside the cover, and the sound of stopping one (CoverStage).
+    @State private var table = Turntable()
+    @State private var scratch = RecordScratch()
+    #endif
     /// The gray of secondary text on the album-art background, lighter with Increase
     /// Contrast on: over a pale cover 55% white is hard to read.
     private var dimInk: Double { contrast == .increased ? 0.85 : 0.55 }
@@ -219,14 +223,16 @@ struct NowPlayingView: View {
 
     private var iosBody: some View {
         GeometryReader { geo in
-            let bigSide = min(geo.size.width - 56, geo.size.height * 0.46)
+            // Room at the right for the record and the covers waiting behind (CoverStage),
+            // the cover itself in line with the title.
+            let bigSide = min((geo.size.width - 42) / (1 + Vinyl.step * 2 + 0.02), geo.size.height * 0.46)
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     if mode == .artwork {
                         // Clear of the top row (the close chevron).
                         Spacer(minLength: 44)
                         artworkSlot(side: bigSide)
-                            .frame(maxWidth: .infinity)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         Spacer(minLength: 24)
                         titleRow(compact: false)
                             .transition(reduceMotion ? .opacity
@@ -316,6 +322,10 @@ struct NowPlayingView: View {
             withAnimation(.linear(duration: Motion.long)) { controlsHidden = true }
         }
         .onAppear(perform: updateRouteName)
+        #if os(iOS)
+        .onChange(of: player.isPaused, initial: true) { table.turn(!player.isPaused, byHand: false) }
+        .task(id: DisplayPrefs.shared.recordScratch) { if DisplayPrefs.shared.recordScratch { scratch.prepare() } }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             updateRouteName()
         }
@@ -337,25 +347,7 @@ struct NowPlayingView: View {
     /// animated around a fixed-size view). Loaded once at the big size.
     private func movingArtwork(resolution: CGFloat) -> some View {
         let big = mode == .artwork
-        return ArtworkView(itemId: artId, size: resolution, fillsFrame: true, animated: true)
-            .background(alignment: .topLeading) {
-                // The board's two cards fanned out behind the cover, only behind the big one.
-                GeometryReader { g in
-                    let w = g.size.width
-                    ZStack(alignment: .topLeading) {
-                        // Cover-sized and less fanned than the board's: the phone's cover is wider
-                        // than its art, and the board's spread would run to the screen's edge.
-                        RoundedRectangle(cornerRadius: w * 0.06).fill(Color(dark: 0x4A3A4E, light: 0xC9B8CC))
-                            .frame(width: w, height: w).offset(x: w * 0.06, y: w * 0.06)
-                        RoundedRectangle(cornerRadius: w * 0.06).fill(Color(dark: 0x2E5A55, light: 0xA9CCC6))
-                            .frame(width: w, height: w).offset(x: w * 0.03, y: w * 0.03)
-                    }
-                    .opacity(big ? 1 : 0)
-                }
-            }
-            .overlay { CoverSliceOverlay(player: player, size: resolution).clipShape(ProportionalRoundedRectangle()) }
-            .overlay { LoadingCoverOverlay(active: player.isWaitingToPlay, large: big).clipShape(ProportionalRoundedRectangle()) }
-            .shadow(color: .black.opacity(big ? 0.35 : 0.2), radius: big ? 24 : 6, y: big ? 12 : 3)
+        return CoverStage(player: player, table: table, big: big, resolution: resolution)
             // Apple's artwork breathes with playback: full size while playing,
             // eased back a little when paused. Only the big one does.
             .scaleEffect(big && player.isPaused ? 0.86 : 1)
@@ -511,38 +503,21 @@ struct NowPlayingView: View {
 
     private var shownPosition: Double { isScrubbing ? scrubPosition : player.positionSeconds }
 
-    /// A thin bar that thickens under the finger, like Apple's. Drag anywhere
-    /// on it; the seek happens on release, not on every movement.
+    /// A thin bar, thicker and with a handle under the finger. The seek happens on
+    /// release, not on every movement.
     private var scrubber: some View {
         VStack(spacing: 7) {
-            GeometryReader { bar in
-                let duration = max(player.durationSeconds, 1)
-                let fraction = min(1, max(0, shownPosition / duration))
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.22))
-                    Capsule().fill(Cx.accent.opacity(isScrubbing ? 1 : 0.9))
-                        .frame(width: fraction * bar.size.width)
+            let duration = max(player.durationSeconds, 1)
+            TouchBar(value: shownPosition / duration, dragging: isScrubbing, fill: Cx.accent) { value in
+                isScrubbing = true
+                scrubPosition = value * duration
+            } ended: {
+                let target = scrubPosition
+                Task {
+                    await player.seek(to: target)
+                    isScrubbing = false
                 }
-                .frame(height: isScrubbing ? 12 : 7)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { drag in
-                            if !isScrubbing { isScrubbing = true }
-                            scrubPosition = min(1, max(0, drag.location.x / bar.size.width)) * duration
-                        }
-                        .onEnded { _ in
-                            let target = scrubPosition
-                            Task {
-                                await player.seek(to: target)
-                                isScrubbing = false
-                            }
-                        }
-                )
             }
-            .frame(height: 22)
-            .animation(.spring(duration: 0.25), value: isScrubbing)
 
             HStack {
                 Text(clock(shownPosition))
@@ -572,6 +547,18 @@ struct NowPlayingView: View {
         }
     }
 
+    /// The record is stopped and started by hand here, and that is heard; from anywhere
+    /// else (the lock screen, the sleep timer) it only slows down.
+    private func playPressed() {
+        player.togglePlayPause()
+        playTaps += 1
+        #if os(iOS)
+        let on = !player.isPaused, prefs = DisplayPrefs.shared
+        table.turn(on, byHand: true)
+        if mode == .artwork, prefs.vinyl, prefs.recordScratch, !reduceMotion { scratch.play(on, volume: player.isMuted ? 0 : player.volume) }
+        #endif
+    }
+
     private var transport: some View {
         HStack {
             Button { player.toggleShuffle() } label: {
@@ -587,7 +574,7 @@ struct NowPlayingView: View {
             }
             .accessibilityLabel("Previous")
             Spacer()
-            Button { player.togglePlayPause(); playTaps += 1 } label: {
+            Button { playPressed() } label: {
                 // The board's accent circle, glowing a little.
                 Image(systemName: player.isPaused ? "play.fill" : "pause.fill")
                     .font(.system(size: min(playGlyph, 64) * 0.7, weight: .bold))
@@ -616,12 +603,10 @@ struct NowPlayingView: View {
         .buttonStyle(.plain)
     }
 
-    /// The system volume, as Apple Music shows it, rather than the player's
-    /// own gain.
     private var volume: some View {
         HStack(spacing: 12) {
             Image(systemName: "speaker.fill")
-            SystemVolumeSlider().frame(height: 34)
+            SystemVolumeBar().frame(height: 34)
             Image(systemName: "speaker.wave.3.fill")
         }
         .scaledFont(.caption)
@@ -784,18 +769,6 @@ private struct RoutePicker: UIViewRepresentable {
     }
 
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
-}
-
-/// The system volume slider. MPVolumeView is the only public way to show and
-/// set it; it draws nothing in the Simulator.
-private struct SystemVolumeSlider: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView()
-        view.tintColor = .white
-        return view
-    }
-
-    func updateUIView(_ view: MPVolumeView, context: Context) {}
 }
 #endif
 #endif

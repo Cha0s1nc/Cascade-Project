@@ -17,6 +17,10 @@ import XCTest
 ///   tapat:x,y       tap at a point, as fractions of the screen (0-1)
 ///   drag:a>b        drag element a onto element b (reorder handles)
 ///   dragat:x,y>x,y  drag between two points, as fractions of the screen
+///   slide:x,y>x,y   the same at a finger's pace, with no long press first, held a
+///                   moment at the end
+///   flick:x,y>x,y   the same, quick and let go at once
+///   rotate:left     turn the phone (left, right, or anything else for upright)
 ///   swipeup / swipedown / swipeleft / swiperight   on the app, or
 ///                   swipeleft:text on one element (swipe to delete)
 ///   type:text       type into whatever has focus
@@ -59,6 +63,14 @@ final class TapScript: XCTestCase {
                 let from = app.coordinate(withNormalizedOffset: CGVector(dx: ends[0][0], dy: ends[0][1]))
                 let to = app.coordinate(withNormalizedOffset: CGVector(dx: ends[1][0], dy: ends[1][1]))
                 from.press(forDuration: 1.0, thenDragTo: to)
+            case "slide", "flick":
+                let ends = arg.split(separator: ">").map { $0.split(separator: ",").compactMap { Double($0) } }
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: ends[0][0], dy: ends[0][1]))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: ends[1][0], dy: ends[1][1]))
+                let slow = parts[0] == "slide"
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: slow ? 200 : 1200, thenHoldForDuration: slow ? 1 : 0)
+            case "rotate":
+                XCUIDevice.shared.orientation = arg == "left" ? .landscapeLeft : arg == "right" ? .landscapeRight : .portrait
             case "swipeup": try (arg.isEmpty ? app : find(app, arg)).swipeUp()
             case "swipedown": try (arg.isEmpty ? app : find(app, arg)).swipeDown()
             case "swipeleft": try (arg.isEmpty ? app : find(app, arg)).swipeLeft()
