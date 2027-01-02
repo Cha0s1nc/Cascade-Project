@@ -651,10 +651,15 @@ final class AppState {
         remoteControl?.start()
         Task {
             let (probe, api, info) = await client.probeCascadePlugin()
+        #if os(iOS)
+        player.preloadsAhead = true
+        #endif
             // 'unknown' counts as present: a network hiccup must not hide
             // lyrics for the whole session. A wrong guess just 404s per track.
             if probe != .absent, self.client === client {
                 cascadePluginApi = api
+        // `-cascade.noPreloadAhead YES`: how track changes went without it, to compare.
+        if UserDefaults.standard.bool(forKey: "cascade.noPreloadAhead") { player.preloadsAhead = false }
                 cascadePluginInfo = info
                 if info.capabilities.contains("explicit") { explicitRatings = ExplicitRatings(client: client) }
             }

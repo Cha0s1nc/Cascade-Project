@@ -334,6 +334,8 @@ public final class PlaybackService {
             await stop()
             return
         }
+        if measureHandovers, let current = currentPlayerItem { measureHandover(from: ObjectIdentifier(current)) }
+        if skip(to: index) { return }
         queue.index = index
         await load(queue.items[index])
     }
@@ -515,6 +517,7 @@ public final class PlaybackService {
     public func jump(to index: Int) async {
         guard queue.items.indices.contains(index) else { return }
         if transportGate?(.replaceQueue) == true { return }
+        if skip(to: index) { return }
         queue.index = index
         await load(queue.items[index])
     }
@@ -1022,6 +1025,8 @@ public final class PlaybackService {
     /// Separate from loadToken: shuffle, repeat and queue edits invalidate a
     /// preload without touching what is playing.
     private var preloadToken = 0
+    /// The last song whose queued stream died, so it is queued again only once.
+    private var preloadFailed: String?
 
     /// The track that plays when this one ends on its own, if it can be
     /// handed over gaplessly. Not for repeat-one (a seek replays it) or a
@@ -1056,14 +1061,15 @@ public final class PlaybackService {
         preloadTask = Task { [weak self] in await self?.fetchPreload(want.index, want.item, token) }
     }
 
-    private func fetchPreload(_ index: Int, _ next: JfItem, _ token: Int) async {
+    private func fetchPreload(_ index: Int, _ next: JfItem, _ token: Int, attempt: Int = 1) async {
         // Offline, a song that is not downloaded is not preloaded; load()
         // says why when it is reached.
         if offline?.localFile(next.id) == nil, await client.isOffline { return }
-        let stream = await stream(for: next)
-        guard token == preloadToken else { return abandon(stream) }
         // Warms the gain cache, so the handover applies it without a wait.
-        let db = await normalizationDb(for: next)
+        async let gain = normalizationDb(for: next)
+        let stream = await stream(for: next)
+        let db = await gain
+        guard token == preloadToken else { return abandon(stream) }
         let playerItem = makePlayerItem(stream)
         // Tapped with its own gain already set, so the level changes at the
         // exact sample the handover lands on.
@@ -1074,8 +1080,17 @@ public final class PlaybackService {
         // load(), which reports the failure properly.
         guard let duration = try? await playerItem.asset.load(.duration).seconds,
               duration.isFinite, duration > 0 else {
-            if token == preloadToken { preloadTarget = nil }
-            return abandon(stream)
+            abandon(stream)
+            guard token == preloadToken else { return }
+            // One dropped connection used to cost the whole song its gapless end.
+            if attempt < 3 {
+                debugLog("preload of #\(index + 1) failed, trying again")
+                try? await Task.sleep(for: .seconds(attempt * 3))
+                guard token == preloadToken else { return }
+                return await fetchPreload(index, next, token, attempt: attempt + 1)
+            }
+            preloadTarget = nil
+            return
         }
         // Still wanted, and the current item has not ended while this was
         // resolving. If it has, load() is already on it.
@@ -1090,6 +1105,90 @@ public final class PlaybackService {
                           playerItem: playerItem, duration: duration, tap: nextTap, parked: parked)
         preloadTarget = nil
         if parked { scheduleCrossfade() }
+        if preloadsAhead, stream.direct, !stream.url.isFileURL { await fetchAhead(next, stream, token) }
+    }
+
+    // MARK: - Ahead of time
+
+    /// Fetch the whole next song before this one ends, and skip onto it without loading it
+    /// again. Set by the iPhone app.
+    @ObservationIgnored public var preloadsAhead = false
+    @ObservationIgnored private lazy var aheadFiles = AheadFiles()
+    /// How far the playing song is ahead of itself before the next one takes any of the connection.
+    private static let comfortable = 30.0
+    /// Too little left of this song to change what follows it.
+    private static let tooLate = 4.0
+
+    /// What is left of the song, and how much of that has arrived (all of it for a file).
+    private func remaining() -> (left: Double, buffered: Double) {
+        guard let current = currentPlayerItem else { return (0, 0) }
+        let now = player.currentTime().seconds, length = current.duration.seconds
+        guard now.isFinite, length.isFinite else { return (0, 0) }
+        if resolved?.url.isFileURL == true { return (length - now, length - now) }
+        let arrived = current.loadedTimeRanges.map(\.timeRangeValue)
+            .first { $0.start.seconds <= now + 0.5 && $0.end.seconds >= now }
+        return (length - now, (arrived?.end.seconds ?? now) - now)
+    }
+
+    /// Swaps the queued stream for the song's whole file once that is here. The stream stays
+    /// queued until then, so a skip or a short song still has something ready.
+    private func fetchAhead(_ next: JfItem, _ stream: ResolvedStream, _ token: Int) async {
+        // Read as little of it twice as possible.
+        preload?.playerItem.preferredForwardBufferDuration = 10
+        while true {
+            let (left, buffered) = remaining()
+            // The song playing comes first. On cellular, the next one only when it is nearly
+            // due: a skipped song's data would be wasted.
+            if buffered >= min(Self.comfortable, left - 1), !onExpensiveNetwork || left < 90 { break }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, token == preloadToken else { return }
+        }
+        let started = ContinuousClock.now
+        guard let file = await aheadFiles.file(for: next.id, from: stream.url, keeping: Set([item?.id].compactMap { $0 })),
+              token == preloadToken else { return }
+        debugLog("preload of \(next.name ?? next.id) on disk after \(started.duration(to: .now))")
+        var local = stream
+        local.url = file
+        let playerItem = makePlayerItem(local)
+        let nextTap = await tap(playerItem, local)
+        nextTap?.update(normalization: normalization == .off ? 1 : Normalization.linear(db: await normalizationDb(for: next)))
+        guard let duration = try? await playerItem.asset.load(.duration).seconds, duration.isFinite, duration > 0,
+              token == preloadToken, let old = preload, old.itemId == next.id, warmup == nil,
+              let current = currentPlayerItem, player.currentItem === current,
+              remaining().left > Self.tooLate + crossfadeSeconds else { return }
+        if old.parked {
+            otherDeck.remove(old.playerItem)
+        } else {
+            player.remove(old.playerItem)
+            player.insert(playerItem, after: current)
+        }
+        preload = Preload(index: old.index, itemId: next.id, stream: local,
+                          playerItem: playerItem, duration: duration, tap: nextTap, parked: old.parked)
+    }
+
+    /// Next, when the next song is queued already: straight onto it, with nothing to ask the
+    /// server first. False when it is not, and it has to be loaded.
+    private func skip(to index: Int) -> Bool {
+        guard preloadsAhead, !isLoading, let next = preload, next.index == index, next.itemId == queue.items[index].id,
+              let old = resolved, next.parked || player.items().contains(next.playerItem) else { return false }
+        debugLog("skip onto the preloaded #\(index + 1)")
+        endCrossfade()
+        let stoppedAt = livePositionSeconds
+        isPaused = false
+        if next.parked {
+            _ = startOnOtherDeck(next)
+            crossOver(to: next, fade: nil, skippedAt: stoppedAt)   // and abandons the old stream
+        } else {
+            player.advanceToNextItem()
+            handOver(to: next, skippedAt: stoppedAt)
+            abandon(old)
+            player.play()
+        }
+        stallWatchdog?.cancel()
+        stallWatchdog = nil
+        stallStart = nil
+        syncStalled()
+        return true
     }
 
     /// Take the enqueued item out of the player and forget it.
@@ -1235,7 +1334,8 @@ public final class PlaybackService {
 
     /// Swaps the decks onto the parked track, already playing on the other
     /// one, and fades across `fade` seconds, or cuts straight over when nil.
-    private func crossOver(to next: Preload, fade: Double?) {
+    /// `skippedAt` as in handOver.
+    private func crossOver(to next: Preload, fade: Double?, skippedAt: Double? = nil) {
         guard let outgoing = currentPlayerItem, let resolved else { return }
         debugLog(fade.map { "crossfade \(String(format: "%.1f", $0)) s into #\(next.index + 1)" } ?? "cut over to #\(next.index + 1)")
         let incoming = otherDeck
@@ -1250,8 +1350,8 @@ public final class PlaybackService {
         // `resolved`, then adopts the new one; the tail's transcode, if any,
         // is abandoned when the tail stops.
         let outgoingArt = item.map { $0.albumId ?? $0.id }
-        lastAutoAdvance = Date()
-        handOver(to: next)
+        if skippedAt == nil { lastAutoAdvance = Date() }
+        handOver(to: next, skippedAt: skippedAt)
         guard let fade else {
             endCrossfade()
             scheduleCrossfade()
@@ -1307,15 +1407,16 @@ public final class PlaybackService {
     }
 
     /// The player has already moved onto the preloaded item by itself; bring
-    /// this object's state, the server and the lock screen along with it.
-    private func handOver(to next: Preload) {
+    /// this object's state, the server and the lock screen along with it. `skippedAt`
+    /// is where the old song was when it was skipped; nil when it ran to its end.
+    private func handOver(to next: Preload, skippedAt: Double? = nil) {
         debugLog("handover to #\(next.index + 1)")
         // Snapshot BEFORE swapping `resolved`: a stopped report carrying the
         // new item's PlaySessionId would tell the server to kill the stream
-        // that is now playing. The old track ran to its end, so it reports
-        // its full length.
+        // that is now playing. An old track that ran to its end reports its
+        // full length.
         var finished = state()
-        finished.positionTicks = ticks(fromSeconds: durationSeconds)
+        finished.positionTicks = ticks(fromSeconds: skippedAt ?? durationSeconds)
         stopReporting()
         _ = nextToken()   // a seek or load still resolving for the old track is void
 
@@ -1325,6 +1426,7 @@ public final class PlaybackService {
         queue.index = next.index
         item = queue.items[next.index]
         currentPlayerItem = next.playerItem
+        next.playerItem.preferredForwardBufferDuration = 0   // all it wants, now that it plays
         currentTap = next.tap
         adopt(next.stream)
         durationSeconds = next.duration
@@ -1816,6 +1918,14 @@ public final class PlaybackService {
     private func handleItemFailed(_ failed: ObjectIdentifier?, _ message: String) async {
         if let preload, failed == ObjectIdentifier(preload.playerItem) {
             dropPreload()
+            // Once more, after a moment. A second failure is left to the end of this track.
+            guard preloadsAhead, preloadFailed != preload.itemId else { return }
+            preloadFailed = preload.itemId
+            let token = preloadToken
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                if token == preloadToken { syncPreload() }
+            }
             return
         }
         guard let currentPlayerItem, failed == ObjectIdentifier(currentPlayerItem) else { return }
