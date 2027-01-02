@@ -58,15 +58,14 @@ struct HistoryView: View {
             ForEach(days) { day in
                 Section(day.label) {
                     ForEach(day.items) { track in
-                        Button {
+                        SongRow(track: track) {
                             // The flat list's index, so play continues past this day.
                             let index = items.firstIndex { $0.id == track.id } ?? 0
                             Task { await state.player?.play(items, startIndex: index) }
-                        } label: {
-                            TrackRow(track: track)
                         }
-                        .buttonStyle(.plain)
+                        #if os(tvOS)
                         .trackContextMenu(track)
+                        #endif
                     }
                 }
             }
@@ -74,8 +73,10 @@ struct HistoryView: View {
                 LoadingOverlay(isLoading: isLoading, error: error, isEmpty: true, emptySymbol: "clock", skeleton: .rows,
                                emptyTitle: "Nothing played yet",
                                emptyMessage: "Songs you play show up here.", retry: { Task { await load() } })
+                    .songListHeader()
             }
         }
+        .songList()
         .navigationTitle("History")
         .refreshable { await load() }
         .task { await load() }

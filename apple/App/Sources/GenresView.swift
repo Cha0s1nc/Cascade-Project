@@ -45,12 +45,20 @@ struct GenresView: View {
         #else
         List {
             LoadingOverlay(isLoading: isLoading, error: error, isEmpty: items.isEmpty, skeleton: .grid)
+                .songListHeader()
             ForEach(items) { genre in
                 NavigationLink(value: genre) {
+                    #if os(iOS)
+                    Text(genre.name ?? "Unknown").font(.cxBody(17)).foregroundStyle(Cx.text)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                    #else
                     Text(genre.name ?? "Unknown")
+                    #endif
                 }
+                .songListRow()
             }
         }
+        .songList()
         #endif
     }
 }

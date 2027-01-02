@@ -75,6 +75,13 @@ struct SongsView: View {
         List {
             // Two equal-width buttons of their own, like Apple Music's Songs
             // screen; sort lives in the toolbar on iOS (see below).
+            #if os(iOS)
+            PlayShuffleButtons { Task { await playAll(shuffled: false) } }
+                shuffle: { Task { await playAll(shuffled: true) } }
+                .disabled(isStarting)
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 12)
+                .songListHeader()
+            #else
             HStack(spacing: 12) {
                 Button { Task { await playAll(shuffled: false) } } label: {
                     Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
@@ -90,10 +97,8 @@ struct SongsView: View {
             .controlSize(.large)
             .fontWeight(.semibold)
             .disabled(isStarting)
-            #if os(iOS)
-            .listRowSeparator(.hidden)
-            #endif
             .browseHeader()
+            #endif
             #if os(tvOS)
             // tvOS shows no toolbar items on these screens, so sort stays in
             // the list there.
@@ -107,15 +112,12 @@ struct SongsView: View {
             LoadingOverlay(isLoading: isLoading, error: error, isEmpty: items.isEmpty, skeleton: .rows,
                            emptyTitle: "No songs", emptyMessage: "Nothing matches, or the chosen libraries are empty.",
                            retry: { state.dropBrowseCache(.songs); refreshes += 1 })
+                .songListHeader()
             ForEach(Array(items.enumerated()), id: \.element.id) { index, song in
-                Button {
-                    Task { await state.player?.play(items, startIndex: index) }
-                } label: {
-                    TrackRow(track: song)
-                }
-                .buttonStyle(.plain)
+                SongRow(track: song) { Task { await state.player?.play(items, startIndex: index) } }
             }
         }
+        .songList()
         #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { sortMenu }

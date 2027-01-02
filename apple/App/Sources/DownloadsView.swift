@@ -236,24 +236,25 @@ struct DownloadedCollectionView: View {
         List {
             ForEach(Array(tracks.enumerated()), id: \.offset) { _, track in
                 let ready = state.offline?.localFile(track.id) != nil
-                Button {
-                    let start = playable.firstIndex { $0.id == track.id } ?? 0
-                    if isVideo { Task { await state.playVideo(playable, startIndex: start) } }
-                    else { Task { await state.player?.play(playable, startIndex: start) } }
-                } label: {
-                    HStack {
-                        if isVideo { VideoRow(item: track) } else { TrackRow(track: track) }
-                        if !ready {
-                            Image(systemName: "arrow.down.circle.dotted")
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel("Not downloaded yet")
+                let start = playable.firstIndex { $0.id == track.id } ?? 0
+                if isVideo {
+                    Button {
+                        Task { await state.playVideo(playable, startIndex: start) }
+                    } label: {
+                        HStack {
+                            VideoRow(item: track)
+                            if !ready { NotDownloadedMark() }
                         }
                     }
+                    .buttonStyle(.plain)
+                    .disabled(!ready)
+                    .songListRow()
+                } else {
+                    SongRow(track: track, ready: ready) { Task { await state.player?.play(playable, startIndex: start) } }
                 }
-                .buttonStyle(.plain)
-                .disabled(!ready)
             }
         }
+        .songList()
         .navigationTitle(state.offline?.savedItem(id)?.name ?? "Download")
         .toolbar {
             if !playable.isEmpty && !isVideo {
