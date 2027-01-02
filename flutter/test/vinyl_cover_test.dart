@@ -111,7 +111,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     final stack = find.byType(ArtStack).last;
-    int records() => find.descendant(of: stack, matching: find.byType(RepaintBoundary)).evaluate().length;
+    int records() => find.descendant(of: stack, matching: find.byKey(const ValueKey('record'))).evaluate().length;
     Future<void> wait(int ms) async {
       for (var i = 0; i < ms ~/ 50; i++) {
         await tester.pump(const Duration(milliseconds: 50));

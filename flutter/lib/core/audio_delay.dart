@@ -51,6 +51,11 @@ Uint8List clickTrackWav({int rate = 44100}) {
       pcm[at + i] = (sin(2 * pi * 1500 * t) * exp(-t * 180) * 0.8 * 32767).round();
     }
   }
+  return wav16(pcm, rate);
+}
+
+/// [pcm] as a 16-bit mono WAV file.
+Uint8List wav16(Int16List pcm, int rate) {
   final data = pcm.buffer.asUint8List();
   final b = ByteData(44 + data.length);
   void str(int o, String s) {

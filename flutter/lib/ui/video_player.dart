@@ -54,7 +54,7 @@ bool videoBack() {
 void openVideoPlayer(BuildContext context, Item item) {
   final lib = LibraryScope.read(context);
   final player = PlayerScope.read(context);
-  if (player.playing) player.setPlaying(false);
+  if (player.playing) player.setPlaying(false, byHand: false);
   _entry
     ?..remove()
     ..dispose();

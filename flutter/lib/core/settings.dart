@@ -488,6 +488,10 @@ class Settings extends ChangeNotifier {
   late double coverAnimSeconds = _num('coverAnimSeconds', 0.46, 0.2, 2);
   void setCoverAnimSeconds(double v) => _changed(_p?.setDouble('coverAnimSeconds', coverAnimSeconds = v));
 
+  /// The Vinyl record scratches as it is stopped and started.
+  late bool recordScratch = _p?.getBool('recordScratch') ?? true;
+  void setRecordScratch(bool on) => _changed(_p?.setBool('recordScratch', recordScratch = on));
+
   /// Background colors fade between songs, over this long on a skip.
   late bool colorFade = _p?.getBool('colorFade') ?? true;
   void setColorFade(bool on) => _changed(_p?.setBool('colorFade', colorFade = on));

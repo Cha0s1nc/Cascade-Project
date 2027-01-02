@@ -17,6 +17,7 @@ import 'package:cascade/core/jellyfin.dart';
 import 'package:cascade/core/log.dart';
 import 'package:cascade/core/playback.dart';
 import 'package:cascade/core/settings.dart';
+import 'package:cascade/engine/scratch.dart';
 
 /// The desktop's three repeat modes, in the order the button cycles them.
 enum Repeat { off, all, one }
@@ -131,6 +132,23 @@ class Player extends ChangeNotifier {
   /// When the sleep timer stops playback, if it is set by time.
   DateTime? sleepAt;
   bool sleepAtTrackEnd = false;
+
+  // Who stopped the music: the Vinyl record scratches for a person's pause or
+  // play, from any control, and for nothing else that stops or starts it.
+  ({bool play, DateTime at})? _press;
+
+  /// Whether a change to playing ([play]) or paused just now is somebody's press.
+  bool pressed(bool play) => _press != null && _press!.play == play && DateTime.now().difference(_press!.at) < const Duration(seconds: 2);
+
+  final _scratch = Scratch();
+
+  /// Loads the record's sounds, for [scratch] to start at once. Cheap to call again.
+  void prepareScratch() => _decks.isEmpty ? null : _scratch.prepare(_device);
+
+  /// The record's scratch for a pause, or a resume ([play]).
+  void scratch(bool play) {
+    if (_decks.isNotEmpty && !silent) _scratch(play, volume).ignore();
+  }
 
   /// Streaming for real, rather than pretending for the demo.
   bool get _real => _decks.isNotEmpty && jf != null;
@@ -445,9 +463,10 @@ class Player extends ChangeNotifier {
   }
 
   /// The chosen output, or the system default while it is not connected.
+  mk.AudioDevice get _device => devices.where((d) => d.name == settings.outputDeviceId).firstOrNull ?? mk.AudioDevice.auto();
+
   void _applyDevice() {
-    final want = settings.outputDeviceId;
-    final device = devices.where((d) => d.name == want).firstOrNull ?? mk.AudioDevice.auto();
+    final device = _device;
     for (final d in _decks) {
       d.p.setAudioDevice(device);
     }
@@ -734,7 +753,10 @@ class Player extends ChangeNotifier {
 
   // Controls ------------------------------------------------------------------
 
-  Future<void> setPlaying(bool on) async {
+  /// Play or pause. [byHand]: somebody pressed it, here or from elsewhere; not
+  /// the sleep timer, say, or a video taking over.
+  Future<void> setPlaying(bool on, {bool byHand = true}) async {
+    if (byHand) _press = (play: on, at: DateTime.now());
     if (!_real) {
       playing = on;
       notifyListeners();
@@ -760,9 +782,13 @@ class Player extends ChangeNotifier {
     await (on ? _deck.p.play() : _deck.p.pause());
   }
 
-  Future<void> toggle() async {
-    if (remoteDriver?.call('playpause') ?? false) return;
-    await setPlaying(!playing);
+  Future<void> toggle({bool byHand = true}) async {
+    if (remoteDriver?.call('playpause') ?? false) {
+      // A guest's press: the room stops or starts it here in a moment.
+      _press = (play: !playing, at: DateTime.now());
+      return;
+    }
+    await setPlaying(!playing, byHand: byHand);
   }
 
   Future<void> seek(double seconds) async {
@@ -821,7 +847,7 @@ class Player extends ChangeNotifier {
     if (after != null) {
       _sleepTimer = Timer(after, () {
         sleepAt = null;
-        setPlaying(false);
+        setPlaying(false, byHand: false);
         notifyListeners();
       });
     }
@@ -869,6 +895,7 @@ class Player extends ChangeNotifier {
     for (final d in _decks) {
       d.p.dispose();
     }
+    _scratch.dispose();
     super.dispose();
   }
 }

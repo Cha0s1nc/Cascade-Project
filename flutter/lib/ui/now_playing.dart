@@ -480,7 +480,7 @@ class _NowPlayingViewState extends State<NowPlayingView> with ControlsFade {
         children: [
           Stack(
             children: [
-              ArtStack(song, next: p.upNext, size: art),
+              ArtStack(song, next: p.upNext, size: art, scratch: true),
               Positioned(
                 left: 0,
                 top: 0,

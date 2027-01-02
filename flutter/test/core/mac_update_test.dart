@@ -20,6 +20,17 @@ void main() {
     expect(p.backup, '/Applications/.Cascade-previous.app');
   });
 
+  test('an update has the app\'s own ID or its next one, and nothing else', () {
+    const was = 'xyz.chaosinc.cascade';
+    expect(macAcceptsId(was, was), isTrue);
+    expect(macAcceptsId(was, nextBundleId), isTrue);
+    expect(macAcceptsId(nextBundleId, nextBundleId), isTrue);
+    expect(macAcceptsId(nextBundleId, was), isFalse);
+    for (final other in ['dev.fallwater.crosscurrent', 'dev.fallwater', 'com.example.app', '']) {
+      expect(macAcceptsId(was, other), isFalse, reason: other);
+    }
+  });
+
   group('the swap script', () {
     late Directory dir, bin;
     late String target, staged, backup, log, opened;

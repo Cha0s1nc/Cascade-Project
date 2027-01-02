@@ -1,0 +1,7 @@
+wait:3
+tap:Settings
+wait:1
+shot:settings
+tap:Sign Out
+wait:1
+shot:signout

@@ -251,7 +251,7 @@ class _DevicesDialogState extends State<_DevicesDialog> {
           'startIndex': params.startIndex,
           'startPositionTicks': secondsToTicks(p.position),
         });
-        await p.setPlaying(false);
+        await p.setPlaying(false, byHand: false);
       }
       setState(() => _driving = s);
     } catch (e) {
