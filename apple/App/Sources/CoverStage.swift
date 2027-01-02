@@ -34,11 +34,36 @@ struct CoverStage: View {
         var landing: JfItem { back ? gone : rising }
     }
 
-    /// The change's progress, moving by the clock.
-    private struct Move {
-        let from: Double, to: Double, start: Date, duration: Double
+    /// The change's progress, moved on by the frames it is drawn in. A song starting is
+    /// when the main thread is busiest, and one late frame there would swallow half a skip
+    /// that went by the clock alone: a late frame counts as a short one instead. `byClock`
+    /// for the long first half of a crossfade, which has to keep time with the music.
+    @MainActor
+    private final class Move {
+        let from: Double, to: Double, duration: Double, byClock: Bool
+        private var elapsed = 0.0
+        private var last: Date?
+
+        init(from: Double, to: Double, duration: Double, byClock: Bool) {
+            (self.from, self.to, self.duration, self.byClock) = (from, to, duration, byClock)
+            if byClock { last = .now }
+        }
+
         func at(_ date: Date) -> Double {
-            duration <= 0 ? to : from + (to - from) * min(1, max(0, date.timeIntervalSince(start) / duration))
+            if let last, date > last {
+                let passed = date.timeIntervalSince(last)
+                elapsed += byClock ? passed : min(passed, 1.0 / 20)
+            }
+            last = max(last ?? date, date)
+            return duration <= 0 ? to : from + (to - from) * min(1, elapsed / duration)
+        }
+
+        /// Returns once it is there, or soon after it should have been when nothing draws it.
+        func done() async {
+            let began = ContinuousClock.now
+            while elapsed < duration, began.duration(to: .now) < .seconds(duration + 1), !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(8))
+            }
         }
     }
 
@@ -155,7 +180,7 @@ struct CoverStage: View {
             // Each half of the move takes its time: the opening spreads over half the
             // crossfade, and the end lands as the crossfade does.
             let close = min(Vinyl.endSeconds, fade.duration / 2), id = change?.id
-            run(from: 0, to: 0.5, seconds: fade.duration * Vinyl.openShare)
+            run(from: 0, to: 0.5, seconds: fade.duration * Vinyl.openShare, byClock: true)
             task = Task {
                 try? await Task.sleep(for: .seconds(max(0, fade.duration - close)))
                 if !Task.isCancelled, change?.id == id { release() }
@@ -213,18 +238,21 @@ struct CoverStage: View {
 
     private var progress: Double { motion?.at(.now) ?? still }
 
-    private func run(from: Double, to: Double, seconds: Double) {
+    @discardableResult
+    private func run(from: Double, to: Double, seconds: Double, byClock: Bool = false) -> Move {
+        let move = Move(from: from, to: to, duration: seconds, byClock: byClock)
         still = to
-        motion = Move(from: from, to: to, start: .now, duration: seconds)
+        motion = move
+        return move
     }
 
     /// Runs the change to its end and puts everything at rest there.
     private func finish(from: Double, to: Double, seconds: Double, landed: Bool = true) {
         let id = change?.id
-        run(from: from, to: to, seconds: seconds)
+        let move = run(from: from, to: to, seconds: seconds)
         task?.cancel()
         task = Task {
-            try? await Task.sleep(for: .seconds(seconds))
+            await move.done()
             guard !Task.isCancelled, change?.id == id else { return }
             landed ? settle() : cancelChange()
         }
