@@ -12,11 +12,17 @@ import XCTest
 ///       -only-testing:CascadeiOSUITests/TapScript/testScript
 ///
 /// SCRIPT is separated by `|` (labels can contain commas):
-///   tap:text        tap the first element whose identifier or label is text
+///   tap:text        tap the first element whose identifier, label or placeholder is text
+///   maybe:text      tap it if it shows up within three seconds, else go on
+///   alert:text      tap a button of the alert on screen
 ///   press:text      long-press it (opens a context menu)
 ///   tapat:x,y       tap at a point, as fractions of the screen (0-1)
 ///   drag:a>b        drag element a onto element b (reorder handles)
 ///   dragat:x,y>x,y  drag between two points, as fractions of the screen
+///   slide:x,y>x,y   the same at a finger's pace, with no long press first, held a
+///                   moment at the end
+///   flick:x,y>x,y   the same, quick and let go at once
+///   rotate:left     turn the phone (left, right, or anything else for upright)
 ///   swipeup / swipedown / swipeleft / swiperight   on the app, or
 ///                   swipeleft:text on one element (swipe to delete)
 ///   type:text       type into whatever has focus
@@ -45,6 +51,14 @@ final class TapScript: XCTestCase {
             switch parts[0] {
             case "tap":
                 try find(app, arg).tap()
+            case "maybe":
+                // The app's, or the system's ("Save Password?").
+                let mine = app.buttons[arg].firstMatch, theirs = springboard.buttons[arg].firstMatch
+                if mine.waitForExistence(timeout: 2) { mine.tap() } else if theirs.waitForExistence(timeout: 1) { theirs.tap() }
+            case "alert":
+                let button = app.alerts.buttons[arg].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 10), "no alert with \(arg)")
+                button.tap()
             case "press":
                 try find(app, arg).press(forDuration: 1.2)
             case "tapat":
@@ -59,6 +73,14 @@ final class TapScript: XCTestCase {
                 let from = app.coordinate(withNormalizedOffset: CGVector(dx: ends[0][0], dy: ends[0][1]))
                 let to = app.coordinate(withNormalizedOffset: CGVector(dx: ends[1][0], dy: ends[1][1]))
                 from.press(forDuration: 1.0, thenDragTo: to)
+            case "slide", "flick":
+                let ends = arg.split(separator: ">").map { $0.split(separator: ",").compactMap { Double($0) } }
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: ends[0][0], dy: ends[0][1]))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: ends[1][0], dy: ends[1][1]))
+                let slow = parts[0] == "slide"
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: slow ? 200 : 1200, thenHoldForDuration: slow ? 1 : 0)
+            case "rotate":
+                XCUIDevice.shared.orientation = arg == "left" ? .landscapeLeft : arg == "right" ? .landscapeRight : .portrait
             case "swipeup": try (arg.isEmpty ? app : find(app, arg)).swipeUp()
             case "swipedown": try (arg.isEmpty ? app : find(app, arg)).swipeDown()
             case "swipeleft": try (arg.isEmpty ? app : find(app, arg)).swipeLeft()
@@ -103,7 +125,7 @@ final class TapScript: XCTestCase {
     @MainActor
     private func find(_ app: XCUIApplication, _ text: String) throws -> XCUIElement {
         let match = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@ OR placeholderValue == %@", text, text, text)).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 10), "nothing on screen called \(text)")
         return match
     }
