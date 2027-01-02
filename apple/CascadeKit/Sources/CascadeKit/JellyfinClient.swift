@@ -116,7 +116,12 @@ public actor JellyfinClient {
     /// Nil means the proxy-aware session, looked up at each call: a header
     /// edit replaces it, so it must not be kept.
     private let injectedSession: URLSession?
-    var session: URLSession { injectedSession ?? ProxyConnection.shared.session }
+    /// For this client's own server: what an account just switched away from still has to
+    /// say (its last play) must not carry the next one's headers.
+    var session: URLSession {
+        if let injectedSession { return injectedSession }
+        return URL(string: config.url).map(ProxyConnection.shared.session(for:)) ?? ProxyConnection.shared.session
+    }
 
     /// `offlineCatalog` starts it in Offline Mode, so not even the first
     /// request of a launch with the switch on reaches the server.

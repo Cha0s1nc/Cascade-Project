@@ -344,6 +344,12 @@ public final class OfflineLibrary {
         return ids
     }
 
+    /// Deletes everything saved for an account that is being removed. Not the one in use.
+    public func forget(_ userId: String) {
+        guard userId != owner, OfflineIndex.isSafeUserId(userId) else { return }
+        try? FileManager.default.removeItem(at: base.appending(path: userId, directoryHint: .isDirectory))
+    }
+
     public func removeAll() async {
         for collection in index.collections { await remove(collection.id) }
     }

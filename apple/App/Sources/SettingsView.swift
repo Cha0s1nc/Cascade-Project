@@ -8,6 +8,9 @@ struct SettingsView: View {
     @State private var isLoading = true
     @State private var error: String?
     @State private var confirmingSignOut = false
+    #if os(iOS)
+    @State private var accountAsking = AccountsSection.Asking()
+    #endif
     @State private var username: String?
     @State private var quickConnectEnabled = false
     @State private var approveCode = ""
@@ -25,6 +28,15 @@ struct SettingsView: View {
         #endif
     }
 
+    /// What the sign out question adds when it does not lead to the sign-in screen.
+    private var nextAccount: String? {
+        #if os(iOS)
+        state.accounts.list.first { !$0.signedOut && $0.id != state.accounts.activeId }?.username.map { "You\u{2019}ll go on as \($0)." }
+        #else
+        nil
+        #endif
+    }
+
     /// The Downloads row's value: how much is saved.
     private var downloadsSummary: String {
         guard let offline = state.offline, !offline.index.collections.isEmpty else { return "None" }
@@ -37,6 +49,7 @@ struct SettingsView: View {
         List {
             Group {
             #if os(iOS)
+            AccountsSection(asking: $accountAsking)
             OfflineModeSection()
             Section {
                 NavigationLink(value: AppRoute.downloads) {
@@ -97,7 +110,10 @@ struct SettingsView: View {
             .cxListRows()
         }
         .navigationTitle("Settings")
-        .confirmation("Sign out?", isPresented: $confirmingSignOut) {
+        #if os(iOS)
+        .accountQuestions($accountAsking)
+        #endif
+        .confirmation("Sign out?", isPresented: $confirmingSignOut, message: nextAccount) {
             Button("Sign Out", role: .destructive) {
                 Task { await state.signOut() }
             }
