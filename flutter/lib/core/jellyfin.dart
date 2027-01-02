@@ -25,6 +25,15 @@ const _client = 'Cascade Flutter';
 /// --dart-define=CASCADE_VERSION; 0.1.0 in a local build.
 const appVersion = String.fromEnvironment('CASCADE_VERSION', defaultValue: '0.1.0');
 
+/// A cover's [url] asked for [px] wide instead of the [have] px copy lists
+/// share, or null when that copy is enough (or the address names no width).
+/// In steps of 300 px, so resizing a window does not ask for every size on the
+/// way, and 1200 at most. The server never sends one larger than its original.
+String? sharperImage(String url, double px, {int have = 300}) {
+  final want = ((px / 300).ceil() * 300).clamp(300, 1200);
+  return want > have && url.contains('maxWidth=') ? url.replaceFirst(RegExp(r'maxWidth=\d+'), 'maxWidth=$want') : null;
+}
+
 /// Default page size when a caller sets no Limit.
 const _pageSize = 500;
 

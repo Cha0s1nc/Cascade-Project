@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import 'package:cascade/core/font.dart';
 import 'package:cascade/core/data.dart';
+import 'package:cascade/core/jellyfin.dart' show sharperImage;
 import 'package:cascade/engine/player.dart';
 import 'package:cascade/ui/glass_button.dart';
 import 'package:cascade/ui/pages/common.dart';
@@ -425,12 +426,17 @@ ImageProvider coverImage(BuildContext context, String url) {
 /// A cover: the item's image over its placeholder gradient, which shows while
 /// the image loads and stays when there is none.
 class Cover extends StatelessWidget {
-  const Cover(this.colors, {super.key, this.image, this.size, this.radius = 10, this.shadow = false});
+  const Cover(this.colors, {super.key, this.image, this.size, this.radius = 10, this.shadow = false, this.sharp});
   final List<Color> colors;
   final String? image;
   final double? size;
   final double radius;
   final bool shadow;
+
+  /// A big cover (Now Playing's): the server's picture sharp enough to show
+  /// this wide on this screen goes over the 300 px copy, which shows until it
+  /// lands. Not always [size]: a cover growing into place asks once.
+  final double? sharp;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -442,20 +448,16 @@ class Cover extends StatelessWidget {
       gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
       boxShadow: shadow ? const [BoxShadow(color: Color(0x73000000), blurRadius: 18, offset: Offset(0, 6))] : null,
     ),
-    child: image == null
-        ? null
-        : _local(image!) != null
-        ? Image.file(
-            File(_local(image!)!),
-            fit: BoxFit.cover,
-            width: size,
-            height: size,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          )
+    child: image == null ? null : _picture(context),
+  );
+
+  Widget _picture(BuildContext context) {
+    final file = _local(image!), lib = LibraryScope.read(context);
+    final Widget small = file != null
+        ? Image.file(File(file), fit: BoxFit.cover, width: size, height: size, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink())
         : Image.network(
             image!,
-            headers: LibraryScope.read(context).headers,
+            headers: lib.headers,
             fit: BoxFit.cover,
             width: size,
             height: size,
@@ -464,8 +466,27 @@ class Cover extends StatelessWidget {
             cacheWidth: size == null || size! >= 150 ? null : (size! * MediaQuery.devicePixelRatioOf(context)).ceil(),
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
-  );
+          );
+    if (sharp == null || lib.local != null || lib.offline) return small;
+    // A downloaded cover is 600 px wide (core/downloads.dart).
+    final url = sharperImage(image!, sharp! * MediaQuery.devicePixelRatioOf(context), have: file != null ? 600 : 300);
+    if (url == null) return small;
+    return Stack(
+      children: [
+        small,
+        // Not gapless: a new song's small cover must not sit under the last song's big one.
+        Image.network(
+          url,
+          headers: lib.headers,
+          fit: BoxFit.cover,
+          width: size,
+          height: size,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
 }
 
 /// A cover blurred to a wash of its colors, for Now Playing's background.
@@ -988,7 +1009,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
                 ),
               ),
             ),
-          Cover(s.art, image: s.image, size: size, radius: 10, shadow: true),
+          Cover(s.art, image: s.image, size: size, radius: 10, shadow: true, sharp: size),
         ],
       ),
     );
@@ -1028,6 +1049,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
       double dy = 0,
       double turn = 0,
       bool shadow = false,
+      bool near = true, // in front or next to be: worth a sharp cover
     }) => Positioned(
       left: left + dx,
       top: dy,
@@ -1041,7 +1063,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
             height: size,
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Cover(s.art, image: s.image, size: size * scale, radius: 10, shadow: shadow),
+              child: Cover(s.art, image: s.image, size: size * scale, radius: 10, shadow: shadow, sharp: near ? size : null),
             ),
           ),
         ),
@@ -1086,7 +1108,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
               if (!(from != null && _back && i == 0))
                 i == 0
                     ? _disc(behind[0], (x: start.x, scale: sc, turn: 0, opacity: fade, dim: dim0, record: 0, spin: 0), size)
-                    : card(behind[i], left: slotLeft(i), scale: slotScale(i), opacity: slotOpacity(i) * fade),
+                    : card(behind[i], left: slotLeft(i), scale: slotScale(i), opacity: slotOpacity(i) * fade, near: false),
             _disc(rising, v.rising, size),
             if (gone != null) _disc(gone, v.gone, size),
           ],
@@ -1102,6 +1124,7 @@ class _ArtStackState extends State<ArtStack> with TickerProviderStateMixin {
             behind[i],
             left: slotLeft(i),
             scale: slotScale(i),
+            near: i == 0,
             opacity: slotOpacity(i) * (from == null || anim != 'swipe' ? 1 : Curves.easeOut.transform(t)),
           ),
     ];
