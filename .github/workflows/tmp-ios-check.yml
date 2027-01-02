@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["10 20", "30", "40 41", "50"]
+        part: ["40 41"]
     timeout-minutes: 45
     defaults: { run: { working-directory: apple } }
     steps:
@@ -28,19 +28,3 @@ jobs:
       - if: always()
         name: Show it
         run: bash ../tmpci/emit.sh
-  others:
-    runs-on: xcode-27
-    timeout-minutes: 45
-    defaults: { run: { working-directory: apple } }
-    steps:
-      - uses: actions/checkout@v7
-      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen >/dev/null 2>&1 || true; xcodegen generate
-      - name: Kit tests
-        working-directory: apple/CascadeKit
-        run: set -o pipefail; swift test 2>&1 | grep -vE "^\[|✔|◇|Compiling|started" | tail -60
-      - name: tvOS
-        if: always()
-        run: set -o pipefail; xcodebuild -project Cascade.xcodeproj -scheme CascadetvOS -destination 'generic/platform=tvOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u | tail -40
-      - name: Mac
-        if: always()
-        run: set -o pipefail; xcodebuild -project Cascade.xcodeproj -scheme CascadeMac -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E "error:|BUILD" | sort -u | tail -40

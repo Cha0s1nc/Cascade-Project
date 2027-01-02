@@ -88,9 +88,14 @@ private final class SystemVolume {
     }
 
     func set(_ value: Double) {
-        guard let slider = view?.subviews.lazy.compactMap({ $0 as? UISlider }).first else { return }
+        guard let slider = Self.slider(in: view) else { return }
         slider.setValue(Float(value), animated: false)
         slider.sendActions(for: .valueChanged)
+    }
+
+    /// However deep this iOS keeps it.
+    private static func slider(in view: UIView?) -> UISlider? {
+        view.flatMap { $0 as? UISlider ?? $0.subviews.lazy.compactMap { slider(in: $0) }.first }
     }
 
     /// Outside the main actor: AVFoundation calls back on a queue of its own.

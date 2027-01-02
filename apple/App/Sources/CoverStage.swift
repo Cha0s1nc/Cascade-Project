@@ -134,6 +134,8 @@ struct CoverStage: View {
         .scaleEffect(pose.scale)
         .rotationEffect(.radians(pose.turn), anchor: .bottom)
         .offset(x: pose.x * side)
+        // As one picture, or the record shows through the sleeve while they fade.
+        .compositingGroup()
         .opacity(pose.opacity)
     }
 
