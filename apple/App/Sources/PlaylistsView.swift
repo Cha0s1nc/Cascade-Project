@@ -262,10 +262,8 @@ struct PlaylistDetailView: View {
             Button("Cancel", role: .cancel) {}
             Button("Save") { Task { await rename() } }
         }
-        .confirmationDialog("Delete \u{201C}\(name)\u{201D}?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .confirmation("Delete \u{201C}\(name)\u{201D}?", isPresented: $confirmingDelete, message: "The songs stay in your library.") {
             Button("Delete Playlist", role: .destructive) { Task { await deletePlaylist() } }
-        } message: {
-            Text("The songs stay in your library.")
         }
         .writeErrorAlert($writeError)
         #if os(iOS)

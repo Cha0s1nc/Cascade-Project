@@ -128,16 +128,13 @@ struct DownloadsView: View {
                 await offline.syncFollowed(client: client)
             }
         }
-        .confirmationDialog("Discard the plays from while you were offline?", isPresented: $confirmingDiscard,
-                            titleVisibility: .visible) {
+        .confirmation("Discard the plays from while you were offline?", isPresented: $confirmingDiscard,
+                      message: "They will not be added to your history.") {
             Button("Discard", role: .destructive) {
                 Task { if let offline = state.offline, let client = state.client { await offline.discardHeldPlays(client: client) } }
             }
-        } message: {
-            Text("They will not be added to your history.")
         }
-        .confirmationDialog("Remove every download from this device?", isPresented: $confirmingRemoveAll,
-                            titleVisibility: .visible) {
+        .confirmation("Remove every download from this device?", isPresented: $confirmingRemoveAll) {
             Button("Remove All", role: .destructive) { Task { await state.offline?.removeAll() } }
         }
     }
@@ -315,13 +312,11 @@ private struct DownloadLimitQuestion: ViewModifier {
 
     func body(content: Content) -> some View {
         @Bindable var state = state
-        content.confirmationDialog("How much space may downloads use?", isPresented: $state.askingDownloadLimit,
-                                   titleVisibility: .visible) {
+        content.confirmation("How much space may downloads use?", isPresented: $state.askingDownloadLimit,
+                             message: "Downloads stop when they reach it. You can change this in Downloads.") {
             ForEach(AppState.downloadLimitChoices, id: \.self) { gb in
                 Button(AppState.limitLabel(gb)) { state.answerDownloadLimit(gb) }
             }
-        } message: {
-            Text("Downloads stop when they reach it. You can change this in Downloads.")
         }
     }
 }

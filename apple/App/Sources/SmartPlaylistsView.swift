@@ -155,7 +155,7 @@ struct SmartPlaylistView: View {
         .sheet(isPresented: $editing) {
             if let userPlaylist { SmartPlaylistEditor(playlist: userPlaylist).environment(state) }
         }
-        .confirmationDialog("Delete \(name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+        .confirmation("Delete \(name)?", isPresented: $confirmingDelete) {
             Button("Delete", role: .destructive) {
                 state.deleteSmartPlaylist(id: kind)
                 dismiss()

@@ -284,6 +284,29 @@ extension View {
 }
 
 extension View {
+    /// "Are you sure?" for a whole page: a popup in the middle of the iPhone's screen. iOS
+    /// draws a confirmationDialog as a bubble pointing at the view it is attached to, and
+    /// attached to a page that is a caret at the top of the screen, nowhere near the button.
+    /// One attached to its own button (a video's download) can stay a confirmationDialog.
+    @ViewBuilder
+    func confirmation(_ title: String, isPresented: Binding<Bool>, message: String? = nil,
+                      @ViewBuilder actions: () -> some View) -> some View {
+        #if os(iOS)
+        alert(title, isPresented: isPresented) {
+            actions()
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let message { Text(message) }
+        }
+        #else
+        confirmationDialog(title, isPresented: isPresented, titleVisibility: .visible, actions: actions) {
+            if let message { Text(message) }
+        }
+        #endif
+    }
+}
+
+extension View {
     /// The alert every write failure shows. A refused write must never look
     /// like a saved one (CODEMAP rule 1), so the server's reason is shown.
     func writeErrorAlert(_ message: Binding<String?>) -> some View {
