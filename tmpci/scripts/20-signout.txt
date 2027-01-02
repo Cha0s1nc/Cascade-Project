@@ -1,4 +1,15 @@
 wait:3
+maybe:Get Started
+tap:https://jellyfin.example.com
+type:http://127.0.0.1:8096
+tap:Username
+type:jon
+tap:Password
+type:x
+tap:Sign In
+wait:4
+maybe:Done
+wait:1
 tap:Settings
 wait:1
 shot:settings

@@ -443,8 +443,8 @@ final class AppState {
     /// leaves every screen showing a 401 until the user signs out from
     /// Settings. Add a 401 interceptor that clears the session automatically if
     /// that turns out to happen in practice rather than in theory.
-    private func restore() {
-        guard let token = Keychain.get("token"),
+    private func restore(token: String? = nil) {
+        guard let token = token ?? Keychain.get("token"),
               let url = UserDefaults.standard.string(forKey: "cascade.serverUrl"),
               let userId = UserDefaults.standard.string(forKey: "cascade.userId")
         else { return }
@@ -500,7 +500,7 @@ final class AppState {
         if isSignedIn { await closeSession() }
         accounts.signedIn(server: server, userId: auth.user.id, username: auth.user.name,
                           deviceId: deviceId, token: auth.accessToken)
-        openActiveAccount()
+        openActiveAccount(token: auth.accessToken)
         #else
         username = auth.user.name
         let server = server.hasSuffix("/") ? String(server.dropLast()) : server
@@ -517,13 +517,14 @@ final class AppState {
     #if os(iOS)
     // MARK: Accounts
 
-    /// Starts the session of whoever Accounts says is active, with their settings.
-    private func openActiveAccount() {
+    /// Starts the session of whoever Accounts says is active, with their settings. `token`
+    /// when it is at hand: a sign-in works even if the keychain refused to keep it.
+    private func openActiveAccount(token: String? = nil) {
         smartPlaylists = SmartPlaylist.stored(in: .standard)
         videoLibraries = VideoLibrarySelection()
         ProxyConnection.shared.setHeaders(ProxyHeaderStore.load())
         ProxyConnection.shared.setServer(UserDefaults.standard.string(forKey: "cascade.serverUrl"))
-        restore()
+        restore(token: token)
     }
 
     func switchAccount(to account: Account) async {

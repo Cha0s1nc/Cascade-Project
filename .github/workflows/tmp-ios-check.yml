@@ -22,9 +22,9 @@ jobs:
       - name: Build for the simulator
         run: |
           set -o pipefail
-          xcodebuild -project Cascade.xcodeproj -scheme CascadeiOS -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | grep -E "error:|warning: .*App/Sources|BUILD|TEST BUILD" | sort -u | tail -60
+          xcodebuild -project Cascade.xcodeproj -scheme CascadeiOS -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error:|warning: .*App/Sources|BUILD|TEST BUILD" | sort -u | tail -60
       - name: Drive it
-        run: bash ../tmpci/run-ui.sh 00 ${{ matrix.part }}
+        run: bash ../tmpci/run-ui.sh ${{ matrix.part }}
       - if: always()
         name: Show it
         run: bash ../tmpci/emit.sh
