@@ -113,6 +113,10 @@ import Testing
         let did4 = a.makeActive(sam.id)
         #expect(!did4)
         #expect(a.active?.id == first.id)
+        #expect(secrets.all["proxyHeaders"] == "h1")
+        secrets.all["proxyHeaders.\(sam.id)"] = "sams"
+        a.beginAdding(again: sam.id)
+        #expect(secrets.all["proxyHeaders"] == "sams")
         // Signing in again is the same account, under its own device id.
         #expect(a.deviceId(server: "https://home", username: "Sam") == "phone-2")
         a.signedIn(server: "https://home", userId: "u2", username: "sam", deviceId: "phone-2", token: "t3")
@@ -120,6 +124,7 @@ import Testing
         #expect(a.active?.id == sam.id)
         #expect(a.active?.signedOut == false)
         #expect(secrets.all["token"] == "t3")
+        #expect(secrets.all["proxyHeaders"] == "sams")
     }
 
     @Test func signingOutOfTheLastOneKeepsItsAddressAndSettings() throws {
@@ -129,6 +134,7 @@ import Testing
         #expect(next == nil)
         #expect(defaults.string(forKey: "cascade.serverUrl") == "https://home")
         #expect(defaults.string(forKey: "cascade.userId") == nil)
+        #expect(secrets.all["proxyHeaders"] == "h1")
         // Someone else signs in: the device id the first account holds is not theirs to use.
         #expect(a.deviceId(server: "https://home", username: "sam") != "phone-1")
         #expect(a.deviceId(server: "https://home", username: nil) != "phone-1")

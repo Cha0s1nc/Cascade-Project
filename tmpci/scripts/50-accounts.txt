@@ -1,0 +1,42 @@
+#env LATENCY=0
+wait:3
+tap:Settings
+wait:1
+shot:one
+tap:Add Account…
+wait:2
+shot:add
+tap:Username
+type:sam
+tap:Password
+type:x
+swipeup
+tap:Sign In
+wait:3
+shot:sam-home
+tap:Settings
+wait:1
+shot:two
+tap:jon
+wait:3
+shot:jon-home
+tap:Settings
+wait:1
+swipeup
+tap:Sign Out
+wait:1
+shot:signout-two
+alert:Sign Out
+wait:3
+tap:Settings
+wait:1
+shot:jon-out
+press:jon
+wait:1
+shot:menu
+tap:Remove Account
+wait:1
+shot:remove
+alert:Remove
+wait:1
+shot:sam-only

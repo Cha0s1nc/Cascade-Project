@@ -2,6 +2,10 @@ import SwiftUI
 import CascadeKit
 
 struct SignInView: View {
+    #if os(iOS)
+    /// Set when it opens over a signed-in account, to add another or sign one in again.
+    var adding: AccountsSection.SignInRequest?
+    #endif
     @Environment(AppState.self) private var state
     @State private var server = ""
     @State private var username = ""
@@ -72,6 +76,12 @@ struct SignInView: View {
             }
             .onDisappear { quickConnectTask?.cancel() }
             .onAppear {
+                #if os(iOS)
+                if let adding, server.isEmpty {
+                    server = adding.server
+                    username = adding.username
+                }
+                #endif
                 // Sign-out keeps the server address, so signing back in starts
                 // from it instead of an empty field.
                 if server.isEmpty, let saved = UserDefaults.standard.string(forKey: "cascade.serverUrl") {
@@ -93,7 +103,9 @@ struct SignInView: View {
         macLayout
         #elseif os(iOS)
         // Penpot "iPhone / Sign in": the page draws its own welcome, so the bar keeps no title.
-        form.navigationTitle("Cascade").toolbar(.hidden, for: .navigationBar)
+        form.navigationTitle(adding == nil ? "Cascade" : "Add Account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(adding == nil ? .hidden : .visible, for: .navigationBar)
         #else
         form.navigationTitle("Cascade")
         #endif
@@ -104,16 +116,18 @@ struct SignInView: View {
         Form {
             Group {
             #if os(iOS)
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Welcome to\nyour Cascade").font(.display(40)).foregroundStyle(Cx.text)
-                    Text("Point it at your server and you\u{2019}re home.").cx(.voice).foregroundStyle(Cx.text2)
+            if adding == nil {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Welcome to\nyour Cascade").font(.display(40)).foregroundStyle(Cx.text)
+                        Text("Point it at your server and you\u{2019}re home.").cx(.voice).foregroundStyle(Cx.text2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 60).padding(.bottom, 12)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 60).padding(.bottom, 12)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
             #endif
             Section("Server") {
                 TextField("https://jellyfin.example.com", text: $server)
@@ -419,16 +433,17 @@ struct SignInView: View {
         ProxyConnection.shared.setServer(server)
         error = nil
         let server = self.server
+        let deviceId = state.signInDeviceId(server: server, username: nil)
         quickConnectTask = Task {
             do {
                 let start = try await QuickConnect.initiate(serverUrl: server, appVersion: state.appVersion,
-                                                            deviceId: AppState.deviceId)
+                                                            deviceId: deviceId)
                 quickConnectCode = start.code
                 let deadline = ContinuousClock.now + QuickConnect.timeout
                 while !Task.isCancelled {
                     if await QuickConnect.isApproved(serverUrl: server, secret: start.secret) {
                         busy = true
-                        try await state.signIn(server: server, quickConnectSecret: start.secret)
+                        try await state.signIn(server: server, quickConnectSecret: start.secret, deviceId: deviceId)
                         break
                     }
                     if ContinuousClock.now >= deadline {

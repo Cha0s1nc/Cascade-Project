@@ -508,7 +508,7 @@ struct NowPlayingView: View {
     private var scrubber: some View {
         VStack(spacing: 7) {
             let duration = max(player.durationSeconds, 1)
-            TouchBar(value: shownPosition / duration, dragging: isScrubbing, fill: Cx.accent) { value in
+            SlideBar(value: shownPosition / duration, dragging: isScrubbing, fill: Cx.accent) { value in
                 isScrubbing = true
                 scrubPosition = value * duration
             } ended: {

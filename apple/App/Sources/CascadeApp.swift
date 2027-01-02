@@ -119,6 +119,9 @@ struct RootView: View {
             if showsMain {
                 #if os(macOS)
                 MacRootView()
+                #elseif os(iOS)
+                // Every page starts over with the account.
+                MainView().id(state.accounts.activeId)
                 #else
                 MainView()
                 #endif

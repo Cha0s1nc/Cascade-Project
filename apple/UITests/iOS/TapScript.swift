@@ -13,6 +13,7 @@ import XCTest
 ///
 /// SCRIPT is separated by `|` (labels can contain commas):
 ///   tap:text        tap the first element whose identifier or label is text
+///   alert:text      tap a button of the alert on screen
 ///   press:text      long-press it (opens a context menu)
 ///   tapat:x,y       tap at a point, as fractions of the screen (0-1)
 ///   drag:a>b        drag element a onto element b (reorder handles)
@@ -49,6 +50,10 @@ final class TapScript: XCTestCase {
             switch parts[0] {
             case "tap":
                 try find(app, arg).tap()
+            case "alert":
+                let button = app.alerts.buttons[arg].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 10), "no alert with \(arg)")
+                button.tap()
             case "press":
                 try find(app, arg).press(forDuration: 1.2)
             case "tapat":

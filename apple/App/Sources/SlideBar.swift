@@ -6,7 +6,7 @@ import CascadeKit
 
 /// Now Playing's bars, the song's position and the volume: thin, thicker under the
 /// finger, with a handle that grows in while it is dragged. Drag anywhere on one.
-struct TouchBar: View {
+struct SlideBar: View {
     /// 0 to 1.
     let value: Double
     let dragging: Bool
@@ -57,7 +57,7 @@ struct SystemVolumeBar: View {
     @State private var dragging = false
 
     var body: some View {
-        TouchBar(value: wanted ?? system.level, dragging: dragging) { value in
+        SlideBar(value: wanted ?? system.level, dragging: dragging) { value in
             dragging = true
             wanted = value
             system.set(value)

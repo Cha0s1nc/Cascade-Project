@@ -127,7 +127,8 @@ public struct Accounts {
     /// Signs the active account out and keeps it in the list. Returns one that is still
     /// signed in, to go on with.
     public mutating func signOut() -> Account? {
-        if let id = activeId {
+        let left = activeId
+        if let id = left {
             secrets.set("token.\(id)", nil)
             update(id) { $0.signedOut = true }
         }
@@ -135,7 +136,10 @@ public struct Accounts {
         secrets.set("token", nil)
         // The address stays, so that signing back in starts from it.
         for key in ["cascade.userId", "cascade.username"] { defaults.removeObject(forKey: key) }
-        return list.first { !$0.signedOut }
+        if let next = list.first(where: { !$0.signedOut }) { return next }
+        // So do its headers then: that server will not even take a sign-in without them.
+        secrets.set(Self.headers, left.flatMap { secrets.get("\(Self.headers).\($0)") })
+        return nil
     }
 
     /// Forgets an account that is not the active one, with its settings.
@@ -155,12 +159,13 @@ public struct Accounts {
     private static let addingKey = "cascade.addingFrom"
 
     /// Before the sign-in screen opens over a signed-in account: its headers are put away,
-    /// so they are not sent to whatever address is typed there.
-    public func beginAdding() {
+    /// so they are not sent to whatever address is typed there. `again` is a signed out
+    /// account of the list, whose own headers are used.
+    public func beginAdding(again: String? = nil) {
         guard let id = activeId else { return }
         secrets.set("\(Self.headers).\(id)", secrets.get(Self.headers))
         defaults.set(id, forKey: Self.addingKey)
-        secrets.set(Self.headers, nil)
+        secrets.set(Self.headers, again.flatMap { secrets.get("\(Self.headers).\($0)") })
     }
 
     /// The screen closed without a sign-in (or before taking one in): the headers come back.

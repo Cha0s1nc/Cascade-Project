@@ -73,7 +73,12 @@ final class AppState {
     }
 
     /// The movie and TV libraries browsed, apart from the music selection.
-    let videoLibraries = VideoLibrarySelection()
+    private(set) var videoLibraries = VideoLibrarySelection()
+
+    #if os(iOS)
+    /// Everyone signed in on this phone, the active one included (see Accounts in CascadeKit).
+    private(set) var accounts = Accounts(secrets: .keychain)
+    #endif
 
     /// Internet radio: the person has confirmed their server's Live TV
     /// channels are radio stations (Jellyfin cannot say which are), the
@@ -449,29 +454,54 @@ final class AppState {
     }
 
     func signIn(server: String, username: String, password: String) async throws {
+        let deviceId = signInDeviceId(server: server, username: username)
         let auth = try await authenticate(serverUrl: server, username: username,
                                           password: password, appVersion: appVersion,
-                                          deviceId: Self.deviceId)
-        persist(server: server, auth: auth)
+                                          deviceId: deviceId)
+        await persist(server: server, auth: auth, deviceId: deviceId)
     }
 
     /// Finish a QuickConnect sign-in once the code has been approved. Saves the
     /// session exactly as a password sign-in does, so restore() cannot tell
     /// them apart.
-    func signIn(server: String, quickConnectSecret secret: String) async throws {
+    /// `deviceId` is the one the code was asked for with (signInDeviceId).
+    func signIn(server: String, quickConnectSecret secret: String, deviceId: String) async throws {
         let auth = try await QuickConnect.authenticate(serverUrl: server, secret: secret,
-                                                       appVersion: appVersion, deviceId: Self.deviceId)
-        persist(server: server, auth: auth)
+                                                       appVersion: appVersion, deviceId: deviceId)
+        await persist(server: server, auth: auth, deviceId: deviceId)
+    }
+
+    /// The device id to sign in with. With several accounts each has its own, since the
+    /// server ends a session when another starts under the same one.
+    func signInDeviceId(server: String, username: String?) -> String {
+        #if os(iOS)
+        _ = Self.deviceId   // made on the very first sign-in, for that account to keep
+        return accounts.deviceId(server: server, username: username)
+        #else
+        return Self.deviceId
+        #endif
     }
 
     /// The signed-in user's display name, for Settings. Saved at sign-in;
     /// Settings fills it in for sessions signed in before it was saved.
     var username: String? {
         get { UserDefaults.standard.string(forKey: "cascade.username") }
-        set { UserDefaults.standard.set(newValue, forKey: "cascade.username") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "cascade.username")
+            #if os(iOS)
+            if let newValue, let id = accounts.activeId { accounts.rename(id, newValue) }
+            #endif
+        }
     }
 
-    private func persist(server: String, auth: JfAuthResult) {
+    private func persist(server: String, auth: JfAuthResult, deviceId: String) async {
+        #if os(iOS)
+        // Another account's session, until now.
+        if isSignedIn { await closeSession() }
+        accounts.signedIn(server: server, userId: auth.user.id, username: auth.user.name,
+                          deviceId: deviceId, token: auth.accessToken)
+        openActiveAccount()
+        #else
         username = auth.user.name
         let server = server.hasSuffix("/") ? String(server.dropLast()) : server
         ProxyConnection.shared.setServer(server)
@@ -481,7 +511,57 @@ final class AppState {
         UserDefaults.standard.set(config.url, forKey: "cascade.serverUrl")
         UserDefaults.standard.set(config.userId, forKey: "cascade.userId")
         adopt(config)
+        #endif
     }
+
+    #if os(iOS)
+    // MARK: Accounts
+
+    /// Starts the session of whoever Accounts says is active, with their settings.
+    private func openActiveAccount() {
+        smartPlaylists = SmartPlaylist.stored(in: .standard)
+        videoLibraries = VideoLibrarySelection()
+        ProxyConnection.shared.setHeaders(ProxyHeaderStore.load())
+        ProxyConnection.shared.setServer(UserDefaults.standard.string(forKey: "cascade.serverUrl"))
+        restore()
+    }
+
+    func switchAccount(to account: Account) async {
+        guard account.id != accounts.activeId, !account.signedOut else { return }
+        await closeSession()
+        if !accounts.makeActive(account.id) {
+            // Its token is gone (the keychain does not move to a new phone): back to this one.
+            debugLog("no token for \(account.username ?? account.id)")
+        }
+        openActiveAccount()
+    }
+
+    /// Forgets an account on this phone: its sign-in, settings and downloads.
+    func removeAccount(_ account: Account) async {
+        guard account.id != accounts.activeId else { return }
+        if let token = Keychain.get("token.\(account.id)") {
+            // The server forgets the session too, if it can be reached. Nothing waits for it.
+            let client = JellyfinClient(config: ServerConfig(url: account.server, token: token, userId: account.userId,
+                                                             deviceId: account.deviceId))
+            Task { _ = try? await client.postRaw("/Sessions/Logout", body: String?.none, timeout: 10) }
+        }
+        accounts.remove(account.id)
+        if !accounts.list.contains(where: { $0.userId == account.userId }) { offline?.forget(account.userId) }
+    }
+
+    /// The sign-in screen is about to open over this session.
+    func beginAddingAccount(again: Account? = nil) {
+        accounts.beginAdding(again: again?.id)
+        ProxyConnection.shared.setHeaders(ProxyHeaderStore.load())
+    }
+
+    /// It closed: signed in, which has settled all this already, or not.
+    func endAddingAccount() {
+        accounts.endAdding()
+        ProxyConnection.shared.setHeaders(ProxyHeaderStore.load())
+        ProxyConnection.shared.setServer(config?.url)
+    }
+    #endif
 
     func signOut() async {
         #if os(macOS)
@@ -489,6 +569,23 @@ final class AppState {
         playbackPersistence = nil
         restoreOffer = nil
         #endif
+        await closeSession()
+        #if os(iOS)
+        // On with another account when one is signed in here, else the sign-in screen.
+        if let next = accounts.signOut() { _ = accounts.makeActive(next.id) }
+        openActiveAccount()
+        #else
+        Keychain.remove("token")
+        UserDefaults.standard.removeObject(forKey: "cascade.userId")
+        UserDefaults.standard.removeObject(forKey: "cascade.libraryIds")
+        UserDefaults.standard.removeObject(forKey: "cascade.username")
+        #endif
+    }
+
+    /// Stops everything that belongs to the session: the music, the downloads, the lists.
+    /// Whoever calls it starts another or clears the sign-in without waiting for anything
+    /// in between, so the sign-in screen never flashes past on a switch.
+    private func closeSession() async {
         await player?.stop()
         probeTask?.cancel()
         probeTask = nil
@@ -502,10 +599,6 @@ final class AppState {
         }
         // Stops this account's downloads and hides them from whoever is next.
         offline?.setOwner(nil)
-        Keychain.remove("token")
-        UserDefaults.standard.removeObject(forKey: "cascade.userId")
-        UserDefaults.standard.removeObject(forKey: "cascade.libraryIds")
-        UserDefaults.standard.removeObject(forKey: "cascade.username")
         config = nil
         client = nil
         player = nil
